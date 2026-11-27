@@ -9,3 +9,4 @@ dist/
 data/raw/
 # Blender preview renders
 tools/blender/.out/
+__pycache__/
