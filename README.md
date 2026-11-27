@@ -5,7 +5,7 @@ A browser-based, open-world crime game set in Dhaka (18+). Play as **Mushfiq** a
 Stack: TypeScript, Vite, Three.js, Rapier (WASM physics). There are no external asset files: models, textures, posters, music and sound are all generated in code.
 
 ## Features
-- **Real map**: 1,357 roads, 13,605 buildings, lakes, canals, parks and mosques from OSM, baked into `public/world/dhaka.json`. Real street and area names appear in English and Bangla.
+- **All of Dhaka, 1:1**: every OSM road (30,452), building footprint (558,463), river, canal, jheel, park, railway and named place from Uttara down to the Buriganga, at real scale. The city streams in 400 m tiles around the player from `public/world/dhaka/`. Real street and area names appear in English and Bangla.
 - **Vehicles**:
   - fleet: rickshaw, CNG, local bus, microbus, painted truck, police pickup and sedan
   - each one has raycast-vehicle physics and its own procedural model (rickshaw art, bus liveries, "Horn Please" truck backs)
@@ -41,8 +41,19 @@ npm install
 npm run dev      # http://localhost:5173
 npm run build    # typecheck + production build into dist/
 npm test         # vitest
-npm run bake     # rebuild public/world/dhaka.json from data/raw/dhaka.json (OSM Overpass export)
+npm run bake     # rebuild public/world/dhaka/ from data/raw/bangladesh-latest.osm.pbf (see below)
 npm run models   # rebuild the detailed GLB vehicles in public/models/ with Blender (needs Blender 4+)
+```
+
+## Rebuilding the map
+Download the Geofabrik Bangladesh extract (about 360 MB) to `data/raw/` (gitignored), then bake:
+
+```bash
+curl -L -o data/raw/bangladesh-latest.osm.pbf https://download.geofabrik.de/asia/bangladesh-latest.osm.pbf
+```
+
+```bash
+npm run bake
 ```
 
 ## Controls
@@ -68,7 +79,9 @@ Gamepads with an Xbox layout are supported.
 - `src/ai`: traffic, pedestrians, police
 - `src/game`: game orchestrator, camera, missions, wanted level, effects
 - `src/ui`: HUD, map, menus, age gate
-- `tools/osm-bake.mjs`: converts the OSM export into the game's map format
+- `tools/osm-pbf.mjs`: dependency-free OSM PBF reader
+- `tools/osm-bake.mjs`: bakes the PBF into `public/world/dhaka/index.json` (roads, water, places, landmarks) and `t/<i>_<j>.json` building tiles
+- `src/world/city.ts` + `tiles.ts`: streams tiles around the player; `src/ui/map.ts` draws the city map in lazily rendered cells
 - `tools/blender/`: Blender Python scripts that model the detailed vehicles (CNG, rickshaw); `preview.py` renders a turnaround for review. `src/world/models.ts` loads them and falls back to the procedural models if a GLB is missing
 
 ## Content notes

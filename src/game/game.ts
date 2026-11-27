@@ -151,12 +151,13 @@ export class Game implements MissionHost {
     this.loading.show();
     this.loading.progress(0.01, "Starting physics");
     this.phys = await createPhysics();
-    this.city = await City.load(`${import.meta.env.BASE_URL}world/dhaka.json`, this.scene, this.phys, this.settings.quality, (f, l) => this.loading.progress(0.05 + f * 0.8, l));
+    this.city = await City.load(`${import.meta.env.BASE_URL}world/dhaka/index.json`, this.scene, this.phys, this.settings.quality, SPOTS.start, (f, l) => this.loading.progress(0.05 + f * 0.8, l));
     this.loading.progress(0.86, "Painting the rickshaws");
     await loadVehicleModels(import.meta.env.BASE_URL, (f) => this.loading.progress(0.86 + f * 0.02, "Painting the rickshaws"));
     this.loading.progress(0.88, "Drawing the map");
     await frame();
     this.cityMap = new CityMap(this.city.data);
+    this.city.watchTiles((b) => this.cityMap.addBuildings(b));
     this.loading.progress(0.93, "Waking up the city");
     await frame();
     this.sky = new Sky(this.scene, this.settings.quality);
@@ -694,6 +695,7 @@ export class Game implements MissionHost {
     }
 
     const night = this.sky.night;
+    this.city.stream(this.playerPos.x, this.playerPos.z);
     this.city.update(this.state === "paused" ? 0 : dt, night, this.sky.rain);
     this.particles.update(this.state === "paused" ? 0 : dt);
     this.tracers.update(dt);

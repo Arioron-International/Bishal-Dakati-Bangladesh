@@ -43,17 +43,31 @@ const RAW: [string, string, number, number][] = [
 
 export const DISTRICTS: District[] = RAW.map(([en, bn, lat, lon]) => ({ en, bn, ...toXZ(lat, lon) }));
 
-export function districtAt(x: number, z: number): District {
-  let best = DISTRICTS[0];
+/** OSM suburbs, quarters and neighbourhoods across all of Dhaka (from the baked map index). */
+let OSM_PLACES: District[] = [];
+
+export function registerPlaces(places: { x: number; z: number; n: string; bn: string; k: string }[]): void {
+  OSM_PLACES = places.filter((p) => p.k !== "village").map((p) => ({ en: p.n, bn: p.bn || p.n, x: p.x, z: p.z }));
+}
+
+function nearest(list: District[], x: number, z: number): [District | null, number] {
+  let best: District | null = null;
   let bd = Infinity;
-  for (const d of DISTRICTS) {
+  for (const d of list) {
     const dd = (d.x - x) ** 2 + (d.z - z) ** 2;
     if (dd < bd) {
       bd = dd;
       best = d;
     }
   }
-  return best;
+  return [best, Math.sqrt(bd)];
+}
+
+/** Area name for a point: the hand-picked central districts first, then the nearest OSM place. */
+export function districtAt(x: number, z: number): District {
+  const [d, dd] = nearest(DISTRICTS, x, z);
+  if (dd < 1200 || !OSM_PLACES.length) return d!;
+  return nearest(OSM_PLACES, x, z)[0]!;
 }
 
 /** Named spots used by missions, spawns and landmarks. */

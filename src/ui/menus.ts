@@ -438,7 +438,7 @@ export class PauseMenu {
     });
     c.addEventListener("wheel", (e) => {
       e.preventDefault();
-      this.view.zoom = Math.min(6, Math.max(0.35, this.view.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+      this.view.zoom = Math.min(6, Math.max(0.06, this.view.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
     }, { passive: false });
   }
 
