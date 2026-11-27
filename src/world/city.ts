@@ -5,6 +5,7 @@ import { GeoBuilder, ribbon, flatPoly, upTri, rng, pointInPoly, polyArea, centro
 import * as T from "./textures";
 import { RoadGraph, MAJOR_TYPES, type RoadIn } from "./roadgraph";
 import { SPOTS, registerPlaces } from "./places";
+import { isLandmarkFootprint } from "./landmarks";
 import { bbox, ringDist, splitRuns, tileKey, tileOf, tileSeed, tilesAround, type Box } from "./tiles";
 
 export interface BuildingData {
@@ -456,6 +457,7 @@ export class City {
     const walls = new GeoBuilder();
     const roofs = new GeoBuilder();
     const street = new GeoBuilder();
+    const solid = new GeoBuilder(); // collision-only walls under hand-modelled landmarks
     const tanks: THREE.Matrix4[] = [];
     const domes: THREE.Matrix4[] = [];
     const minarets: THREE.Matrix4[] = [];
@@ -470,6 +472,7 @@ export class City {
       const n = p.length / 2;
       if (n < 3) continue;
       const [cx, cz] = centroid(p);
+      const hidden = isLandmarkFootprint(b.n, cx, cz);
       const pal = b.k === "m" ? [0.95, 0.95, 0.92] : PALETTE[(r() * PALETTE.length) | 0];
       const shade = 0.78 + r() * 0.22;
       const cr = pal[0] * shade, cg = pal[1] * shade, cb = pal[2] * shade;
@@ -500,8 +503,9 @@ export class City {
         const ex = (x2 - x1) / len, ez = (z2 - z1) / len;
         const nx = ez * sign, nz = -ex * sign;
         const u2 = u + len / 12;
-        wallQuad(walls, x1, z1, x2, z2, 0, h, nx, nz, u, u2, 0, h / 12.8, cr, cg, cb);
+        wallQuad(hidden ? solid : walls, x1, z1, x2, z2, 0, h, nx, nz, u, u2, 0, h / 12.8, cr, cg, cb);
         u = u2;
+        if (hidden) continue;
 
         // street-facing walls get shopfronts, signboards and posters
         if (len > 4 && h > 4) {
@@ -532,6 +536,7 @@ export class City {
         }
       }
 
+      if (hidden) continue;
       // roof
       const pts: THREE.Vector2[] = [];
       for (let i = 0; i < n; i++) pts.push(new THREE.Vector2(p[i * 2], p[i * 2 + 1]));
@@ -554,10 +559,11 @@ export class City {
       }
     }
 
-    if (walls.count) {
-      mesh(walls.build(true), this.M.wall, true);
-      t.wallPos = new Float32Array(walls.pos);
-      t.wallIdx = new Uint32Array(walls.idx);
+    if (walls.count) mesh(walls.build(true), this.M.wall, true);
+    if (walls.count || solid.count) {
+      const n = walls.count;
+      t.wallPos = new Float32Array([...walls.pos, ...solid.pos]);
+      t.wallIdx = new Uint32Array([...walls.idx, ...solid.idx.map((i) => i + n)]);
     }
     if (roofs.count) mesh(roofs.build(true), this.M.roof);
     if (street.count) mesh(street.build(true), this.M.street).receiveShadow = false;

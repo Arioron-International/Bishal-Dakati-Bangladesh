@@ -39,6 +39,7 @@ const RAW: [string, string, number, number][] = [
   ["Azimpur", "আজিমপুর", 23.728, 90.385],
   ["Tejgaon", "তেজগাঁও", 23.759, 90.393],
   ["Farmgate", "ফার্মগেট", 23.757, 90.389],
+  ["Sher-e-Bangla Nagar", "শেরেবাংলা নগর", 23.7625, 90.3775],
 ];
 
 export const DISTRICTS: District[] = RAW.map(([en, bn, lat, lon]) => ({ en, bn, ...toXZ(lat, lon) }));

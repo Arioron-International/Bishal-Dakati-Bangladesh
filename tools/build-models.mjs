@@ -5,7 +5,9 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 
-const MODELS = ["cng", "rickshaw"];
+// name -> output path under public/models/
+const OUT = { cng: "cng.glb", rickshaw: "rickshaw.glb", sangsad: "landmarks/sangsad.glb" };
+const MODELS = Object.keys(OUT);
 const root = resolve(import.meta.dirname, "..");
 const want = process.argv.slice(2).length ? process.argv.slice(2) : MODELS;
 
@@ -17,10 +19,10 @@ function blender() {
 }
 
 const [cmd, ...pre] = blender();
-mkdirSync(resolve(root, "public/models"), { recursive: true });
+mkdirSync(resolve(root, "public/models/landmarks"), { recursive: true });
 for (const name of want) {
   if (!MODELS.includes(name)) throw new Error(`unknown model ${name} (have: ${MODELS.join(", ")})`);
-  const out = execFileSync(cmd, [...pre, "-b", "--factory-startup", "--python", resolve(root, `tools/blender/${name}.py`), "--", resolve(root, `public/models/${name}.glb`)], { encoding: "utf8" });
+  const out = execFileSync(cmd, [...pre, "-b", "--factory-startup", "--python", resolve(root, `tools/blender/${name}.py`), "--", resolve(root, `public/models/${OUT[name]}`)], { encoding: "utf8" });
   const line = out.split("\n").find((l) => l.startsWith("EXPORTED"));
   if (!line) throw new Error(`${name}: export failed\n${out.slice(-2000)}`);
   console.log(line.replace(root + "/", ""));

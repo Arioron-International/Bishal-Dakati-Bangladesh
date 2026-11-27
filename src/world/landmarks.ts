@@ -1,0 +1,51 @@
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+/**
+ * Hand-modelled Dhaka landmarks (tools/blender/<id>.py -> public/models/landmarks/<id>.glb).
+ * Each model's origin is the centroid of the landmark's OSM footprint; the city stops drawing
+ * that plain extruded footprint (it still collides) so the model stands in its place.
+ */
+export interface LandmarkDef {
+  id: string;
+  en: string;
+  bn: string;
+  x: number;
+  z: number;
+  yaw: number;
+  /** OSM building names replaced by the model (matched within 80 m of x,z). */
+  hide: string[];
+}
+
+export const LANDMARKS: LandmarkDef[] = [
+  { id: "sangsad", en: "Jatiya Sangsad Bhaban", bn: "জাতীয় সংসদ ভবন", x: -1477.3, z: -2000, yaw: 0, hide: ["National Parliament House"] },
+];
+
+/** True when an OSM building is the footprint of a modelled landmark. */
+export function isLandmarkFootprint(name: string | undefined, x: number, z: number): boolean {
+  if (!name) return false;
+  return LANDMARKS.some((l) => l.hide.includes(name) && Math.hypot(l.x - x, l.z - z) < 80);
+}
+
+export async function loadLandmarks(base: string, parent: THREE.Object3D, onProgress?: (f: number) => void): Promise<void> {
+  const loader = new GLTFLoader();
+  let done = 0;
+  await Promise.all(
+    LANDMARKS.map(async (l) => {
+      try {
+        const gltf = await loader.loadAsync(`${base}models/landmarks/${l.id}.glb`);
+        const g = gltf.scene;
+        g.name = `landmark:${l.id}`;
+        g.position.set(l.x, 0, l.z);
+        g.rotation.y = l.yaw;
+        g.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
+        });
+        parent.add(g);
+      } catch (err) {
+        console.warn(`[landmarks] ${l.id} missing, showing the OSM footprint`, err);
+      }
+      onProgress?.(++done / LANDMARKS.length);
+    }),
+  );
+}
