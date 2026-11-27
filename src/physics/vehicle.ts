@@ -36,7 +36,7 @@ function quad(hx: number, hz: number, inset = 0.1, zInset = 0.5): WheelDef[] {
 }
 
 export const SEDAN: VehicleSpec = {
-  kind: "sedan", name: { en: "Corolla-ish Sedan", bn: "প্রাইভেট কার" },
+  kind: "sedan", name: { en: "Shonar Sedan", bn: "প্রাইভেট কার" },
   halfExtents: [0.9, 0.4, 2.1], wheelRadius: 0.35, suspensionRest: 0.35,
   maxEngineForce: 4500, maxBrake: 140, maxSteer: 0.5, mass: 1100, topSpeed: 150,
 };

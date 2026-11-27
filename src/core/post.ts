@@ -12,7 +12,7 @@ const GradeShader = {
     time: { value: 0 },
     desat: { value: 0 },
     vignette: { value: 0.9 },
-    grain: { value: 0.035 },
+    grain: { value: 0.014 },
     warmth: { value: 1 },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,

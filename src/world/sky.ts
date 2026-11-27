@@ -74,7 +74,7 @@ export class Sky {
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
-    this.dome = new THREE.Mesh(new THREE.SphereGeometry(1400, 32, 16), this.domeMat);
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(540, 32, 16), this.domeMat);
     this.dome.renderOrder = -10;
     this.dome.frustumCulled = false;
     scene.add(this.dome);
@@ -82,7 +82,7 @@ export class Sky {
     const sp: number[] = [];
     for (let i = 0; i < 1200; i++) {
       const a = Math.random() * Math.PI * 2, e = Math.random() * 1.3 + 0.1;
-      sp.push(Math.cos(a) * Math.cos(e) * 1300, Math.sin(e) * 1300, Math.sin(a) * Math.cos(e) * 1300);
+      sp.push(Math.cos(a) * Math.cos(e) * 500, Math.sin(e) * 500, Math.sin(a) * Math.cos(e) * 500);
     }
     const sg = new THREE.BufferGeometry();
     sg.setAttribute("position", new THREE.Float32BufferAttribute(sp, 3));

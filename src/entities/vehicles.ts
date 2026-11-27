@@ -1,0 +1,388 @@
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { SPECS, Vehicle, type VehicleKind, type VehicleSpec } from "../physics/vehicle";
+import type { PhysicsWorld } from "../physics/world";
+import { busLivery, plateTexture, rickshawArt, truckBack, BN_FONT } from "../world/textures";
+import { Character, randomLook, type NpcRole } from "./character";
+
+export interface VehicleModel {
+  root: THREE.Group;
+  wheels: THREE.Object3D[];
+  headlights: THREE.MeshStandardMaterial;
+  brakelights: THREE.MeshStandardMaterial;
+  siren?: [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial];
+  driverSeat: THREE.Vector3; // local position for a seated driver
+  driverPose: "sit" | "pedal";
+  exitSide: THREE.Vector3; // local offset where the driver steps out
+}
+
+const mats = new Map<string, THREE.MeshStandardMaterial>();
+function M(color: number, rough = 0.5, metal = 0.1, extra: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+  const k = `${color}-${rough}-${metal}-${JSON.stringify(extra)}`;
+  let m = mats.get(k);
+  if (!m) mats.set(k, (m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra })));
+  return m;
+}
+const GLASS = () => M(0x1a2027, 0.08, 0.6);
+const TIRE = () => M(0x161616, 0.9);
+const DARK = () => M(0x222222, 0.6, 0.4);
+const CHROME = () => M(0xcfd2d4, 0.25, 0.9);
+
+function rbox(w: number, h: number, d: number, r: number, m: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+  const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2, h / 2, d / 2) - 0.001), m);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+function box(w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  return mesh;
+}
+function plane(w: number, h: number, m: THREE.Material, x: number, y: number, z: number, ry = 0): THREE.Mesh {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
+  mesh.position.set(x, y, z);
+  mesh.rotation.y = ry;
+  return mesh;
+}
+function wheel(r: number, w: number, spoked = false): THREE.Object3D {
+  const g = new THREE.Group();
+  const spin = new THREE.Group();
+  spin.name = "spin";
+  g.add(spin);
+  if (spoked) {
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(r - 0.02, 0.025, 6, 24), TIRE());
+    rim.rotation.y = Math.PI / 2;
+    spin.add(rim);
+    for (let i = 0; i < 8; i++) {
+      const s = box(0.01, r * 2 - 0.05, 0.01, CHROME());
+      s.rotation.x = (i / 8) * Math.PI;
+      spin.add(s);
+    }
+  } else {
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 18), TIRE());
+    t.rotation.z = Math.PI / 2;
+    t.castShadow = true;
+    spin.add(t);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.55, r * 0.55, w + 0.02, 10), M(0x9e9e9e, 0.4, 0.7));
+    hub.rotation.z = Math.PI / 2;
+    spin.add(hub);
+  }
+  return g;
+}
+
+function textPlane(text: string, w: number, h: number, bg: string, fg: string): THREE.MeshStandardMaterial {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = Math.round((512 * h) / w);
+  const g = c.getContext("2d")!;
+  g.fillStyle = bg;
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = fg;
+  g.font = `bold ${Math.floor(c.height * 0.6)}px ${BN_FONT}`;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(text, c.width / 2, c.height / 2);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, transparent: bg === "transparent" });
+}
+
+function lights(model: Partial<VehicleModel>): void {
+  model.headlights = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2d0, emissiveIntensity: 0.4 });
+  model.brakelights = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1a1a, emissiveIntensity: 0.3 });
+}
+
+const BODY_COLORS = [0xf5f5f5, 0xd0d3d6, 0x1c1c1c, 0x7a0f14, 0x1c3f75, 0x6e6e6e, 0xe8e2d0];
+
+export function buildModel(kind: VehicleKind, seed = Math.random() * 1e6): VehicleModel {
+  const spec = SPECS[kind];
+  const [hx, hy, hz] = spec.halfExtents;
+  const root = new THREE.Group();
+  const m: Partial<VehicleModel> = { root, wheels: [], driverPose: "sit" };
+  lights(m);
+  const r = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const plate = new THREE.MeshStandardMaterial({ map: plateTexture(seed | 0), roughness: 0.5 });
+  const bottom = -hy; // chassis bottom in local space
+
+  switch (kind) {
+    case "cng": {
+      const green = M(0x1f8f3a, 0.45, 0.2);
+      root.add(rbox(1.3, 0.55, 2.5, 0.15, green, 0, bottom + 0.45, 0.1));
+      root.add(rbox(1.05, 0.85, 0.55, 0.2, green, 0, bottom + 0.95, -1.05));
+      root.add(plane(0.9, 0.55, GLASS(), 0, bottom + 1.35, -1.33, Math.PI).rotateX(-0.25));
+      root.add(rbox(1.42, 0.07, 2.35, 0.03, M(0x163d22, 0.6), 0, bottom + 1.78, 0.05));
+      for (const [x, z] of [[-0.66, -0.8], [0.66, -0.8], [-0.66, 1.15], [0.66, 1.15]]) root.add(box(0.05, 1.05, 0.05, DARK(), x, bottom + 1.25, z));
+      // the iconic steel cage doors
+      for (const side of [-1, 1]) {
+        for (let z = -0.25; z <= 1.1; z += 0.12) root.add(box(0.02, 0.85, 0.02, DARK(), side * 0.66, bottom + 1.15, z));
+        root.add(box(0.02, 0.03, 1.4, DARK(), side * 0.66, bottom + 0.82, 0.42));
+        root.add(box(0.02, 0.03, 1.4, DARK(), side * 0.66, bottom + 1.55, 0.42));
+      }
+      root.add(rbox(1.2, 0.18, 0.6, 0.06, M(0x3e2723, 0.8), 0, bottom + 0.9, 0.75)); // bench
+      root.add(box(0.15, 0.08, 0.04, m.headlights!, 0, bottom + 1.05, -1.34));
+      root.add(box(0.5, 0.18, 0.02, plate, 0, bottom + 0.55, 1.36).rotateY(Math.PI));
+      root.add(box(0.12, 0.08, 0.02, m.brakelights!, -0.5, bottom + 0.6, 1.36));
+      root.add(box(0.12, 0.08, 0.02, m.brakelights!, 0.5, bottom + 0.6, 1.36));
+      m.driverSeat = new THREE.Vector3(0, bottom + 0.42, -0.55);
+      m.exitSide = new THREE.Vector3(-1.3, 0, -0.4);
+      break;
+    }
+    case "rickshaw": {
+      const art = new THREE.MeshStandardMaterial({ map: rickshawArt(seed | 0), roughness: 0.6, side: THREE.DoubleSide });
+      const vinyl = M([0xc62828, 0x1565c0, 0x2e7d32, 0x6a1b9a][(r() * 4) | 0], 0.35, 0.3, { side: THREE.DoubleSide });
+      // frame
+      root.add(box(0.05, 0.05, 1.9, DARK(), 0, bottom + 0.45, -0.15));
+      root.add(box(0.05, 0.6, 0.05, DARK(), 0, bottom + 0.75, -1.1));
+      root.add(box(0.5, 0.04, 0.04, CHROME(), 0, bottom + 1.08, -1.1)); // handlebar
+      root.add(rbox(0.22, 0.08, 0.3, 0.03, M(0x111111), 0, bottom + 0.98, -0.6)); // puller's saddle
+      // passenger box & seat
+      root.add(rbox(1.15, 0.35, 0.8, 0.06, art, 0, bottom + 0.55, 0.55));
+      root.add(rbox(1.1, 0.15, 0.55, 0.06, vinyl, 0, bottom + 0.82, 0.55));
+      root.add(rbox(1.1, 0.5, 0.1, 0.04, vinyl, 0, bottom + 1.1, 0.85));
+      // folding hood
+      const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 1.15, 16, 1, true, 0, Math.PI), vinyl);
+      hood.rotation.z = Math.PI / 2;
+      hood.rotation.y = Math.PI / 2;
+      hood.position.set(0, bottom + 1.35, 0.7);
+      hood.castShadow = true;
+      root.add(hood);
+      root.add(plane(1.05, 0.5, art, 0, bottom + 0.55, 0.96)); // back panel art
+      // tassels
+      for (let i = -2; i <= 2; i++) root.add(box(0.03, 0.2, 0.03, M(0xffeb3b, 0.5), i * 0.22, bottom + 1.3, 1.28));
+      m.driverSeat = new THREE.Vector3(0, bottom + 0.35, -0.6);
+      m.driverPose = "pedal";
+      m.exitSide = new THREE.Vector3(-1.1, 0, -0.5);
+      break;
+    }
+    case "bus": {
+      const livery = new THREE.MeshStandardMaterial({ map: busLivery(seed | 0), roughness: 0.55, metalness: 0.15 });
+      const base = M(0xb0b0b0, 0.5, 0.2);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.7, 10.2, 4, 4, 24), base);
+      // dents: push some side vertices inward
+      const pos = body.geometry.getAttribute("position");
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        if (Math.abs(Math.abs(x) - 1.25) < 0.01 && r() < 0.25) pos.setX(i, x - Math.sign(x) * r() * 0.07);
+      }
+      body.geometry.computeVertexNormals();
+      body.position.y = bottom + 1.65;
+      body.castShadow = true;
+      root.add(body);
+      root.add(plane(10.1, 2.55, livery, 1.262, bottom + 1.65, 0, Math.PI / 2));
+      root.add(plane(10.1, 2.55, livery, -1.262, bottom + 1.65, 0, -Math.PI / 2));
+      root.add(plane(2.3, 1.1, GLASS(), 0, bottom + 2.3, -5.11, Math.PI));
+      root.add(plane(2.3, 0.35, textPlane("গুলিস্তান", 2.3, 0.35, "#111", "#ff9800"), 0, bottom + 2.95, -5.12, Math.PI));
+      root.add(box(2.2, 0.35, 0.05, DARK(), 0, bottom + 0.75, -5.12));
+      root.add(box(0.25, 0.15, 0.04, m.headlights!, -0.95, bottom + 0.95, -5.13));
+      root.add(box(0.25, 0.15, 0.04, m.headlights!, 0.95, bottom + 0.95, -5.13));
+      root.add(box(0.25, 0.2, 0.04, m.brakelights!, -1.0, bottom + 0.9, 5.12));
+      root.add(box(0.25, 0.2, 0.04, m.brakelights!, 1.0, bottom + 0.9, 5.12));
+      root.add(box(0.6, 0.2, 0.02, plate, 0, bottom + 0.7, 5.12).rotateY(Math.PI));
+      // open door on the left (passenger side in Bangladesh)
+      root.add(plane(0.9, 2.0, M(0x0b0b0b, 0.9), -1.27, bottom + 1.35, -3.7, -Math.PI / 2));
+      root.add(box(2.3, 0.1, 9.5, DARK(), 0, bottom + 3.05, 0.2)); // roof rack
+      m.driverSeat = new THREE.Vector3(0.65, bottom + 0.8, -4.3);
+      m.exitSide = new THREE.Vector3(-2.0, 0, -3.7);
+      break;
+    }
+    case "microbus": {
+      const col = M([0xf2f2f2, 0xbfc3c7, 0x2d2d2d][(r() * 3) | 0], 0.3, 0.5);
+      root.add(rbox(1.85, 1.65, 4.6, 0.18, col, 0, bottom + 1.1, 0));
+      for (const s of [-1, 1]) root.add(plane(3.6, 0.55, GLASS(), s * 0.931, bottom + 1.55, 0.3, s * Math.PI / 2));
+      root.add(plane(1.6, 0.7, GLASS(), 0, bottom + 1.5, -2.31, Math.PI));
+      root.add(box(0.3, 0.12, 0.03, m.headlights!, -0.6, bottom + 0.75, -2.31));
+      root.add(box(0.3, 0.12, 0.03, m.headlights!, 0.6, bottom + 0.75, -2.31));
+      root.add(box(0.12, 0.3, 0.03, m.brakelights!, -0.8, bottom + 0.9, 2.31));
+      root.add(box(0.12, 0.3, 0.03, m.brakelights!, 0.8, bottom + 0.9, 2.31));
+      root.add(box(0.5, 0.15, 0.02, plate, 0, bottom + 0.6, 2.31).rotateY(Math.PI));
+      m.driverSeat = new THREE.Vector3(0.45, bottom + 0.75, -1.4);
+      m.exitSide = new THREE.Vector3(1.6, 0, -1.4);
+      break;
+    }
+    case "truck": {
+      const cab = M([0xf57c00, 0xfbc02d, 0x2e7d32, 0x1565c0][(r() * 4) | 0], 0.45, 0.2);
+      const wood = M(0x8d6e63, 0.9);
+      root.add(rbox(2.2, 1.7, 1.7, 0.15, cab, 0, bottom + 1.35, -2.65));
+      root.add(plane(1.9, 0.7, GLASS(), 0, bottom + 1.75, -3.51, Math.PI));
+      root.add(box(2.25, 0.25, 5.3, DARK(), 0, bottom + 0.62, 0.9));
+      for (const s of [-1, 1]) root.add(box(0.08, 1.1, 5.2, wood, s * 1.08, bottom + 1.3, 0.9));
+      root.add(box(2.2, 1.1, 0.08, wood, 0, bottom + 1.3, -1.7));
+      root.add(plane(2.1, 1.1, new THREE.MeshStandardMaterial({ map: truckBack(seed | 0), roughness: 0.6 }), 0, bottom + 1.3, 3.56));
+      root.add(box(0.3, 0.15, 0.04, m.headlights!, -0.8, bottom + 0.8, -3.51));
+      root.add(box(0.3, 0.15, 0.04, m.headlights!, 0.8, bottom + 0.8, -3.51));
+      root.add(box(0.25, 0.15, 0.04, m.brakelights!, -0.9, bottom + 0.6, 3.58));
+      root.add(box(0.25, 0.15, 0.04, m.brakelights!, 0.9, bottom + 0.6, 3.58));
+      // a load of sacks
+      for (let i = 0; i < 6; i++) root.add(rbox(0.9, 0.45, 0.6, 0.15, M(0xd7ccc8, 0.95), (i % 2 ? 0.5 : -0.5), bottom + 1.0, -1.0 + Math.floor(i / 2) * 1.3));
+      m.driverSeat = new THREE.Vector3(0.55, bottom + 0.95, -2.7);
+      m.exitSide = new THREE.Vector3(2.0, 0, -2.7);
+      break;
+    }
+    case "police": {
+      const white = M(0xf2f2f2, 0.3, 0.4);
+      const blue = M(0x1a3a8a, 0.4, 0.3);
+      root.add(rbox(1.9, 0.75, 5.2, 0.15, white, 0, bottom + 0.6, 0));
+      root.add(rbox(1.75, 0.65, 2.3, 0.15, white, 0, bottom + 1.25, -0.55));
+      for (const s of [-1, 1]) {
+        root.add(plane(2.0, 0.42, GLASS(), s * 0.876, bottom + 1.32, -0.55, s * Math.PI / 2));
+        root.add(plane(4.8, 0.2, blue, s * 0.952, bottom + 0.6, 0, s * Math.PI / 2));
+        root.add(plane(1.2, 0.3, textPlane("পুলিশ", 1.2, 0.3, "#1a3a8a", "#ffffff"), s * 0.953, bottom + 0.82, 0.3, s * Math.PI / 2));
+      }
+      root.add(plane(1.5, 0.55, GLASS(), 0, bottom + 1.3, -1.71, Math.PI).rotateX(-0.3));
+      // open bed rails
+      root.add(box(1.85, 0.4, 0.06, white, 0, bottom + 1.15, 2.58));
+      const red = new THREE.MeshStandardMaterial({ color: 0x330000, emissive: 0xff0000, emissiveIntensity: 0.2, toneMapped: false });
+      const blu = new THREE.MeshStandardMaterial({ color: 0x000033, emissive: 0x2244ff, emissiveIntensity: 0.2, toneMapped: false });
+      root.add(box(0.6, 0.14, 0.3, red, -0.35, bottom + 1.65, -0.6));
+      root.add(box(0.6, 0.14, 0.3, blu, 0.35, bottom + 1.65, -0.6));
+      m.siren = [red, blu];
+      root.add(box(0.3, 0.12, 0.03, m.headlights!, -0.65, bottom + 0.75, -2.61));
+      root.add(box(0.3, 0.12, 0.03, m.headlights!, 0.65, bottom + 0.75, -2.61));
+      root.add(box(0.2, 0.15, 0.03, m.brakelights!, -0.8, bottom + 0.75, 2.62));
+      root.add(box(0.2, 0.15, 0.03, m.brakelights!, 0.8, bottom + 0.75, 2.62));
+      m.driverSeat = new THREE.Vector3(0.4, bottom + 0.6, -0.7);
+      m.exitSide = new THREE.Vector3(1.6, 0, -0.7);
+      break;
+    }
+    case "sedan":
+    default: {
+      const paint = M(BODY_COLORS[(r() * BODY_COLORS.length) | 0], 0.25, 0.6);
+      root.add(rbox(1.78, 0.62, 4.35, 0.2, paint, 0, bottom + 0.55, 0));
+      root.add(rbox(1.55, 0.55, 2.2, 0.22, paint, 0, bottom + 1.08, 0.2));
+      for (const s of [-1, 1]) root.add(plane(1.9, 0.38, GLASS(), s * 0.776, bottom + 1.12, 0.2, s * Math.PI / 2));
+      root.add(plane(1.35, 0.5, GLASS(), 0, bottom + 1.08, -0.92, Math.PI).rotateX(-0.6));
+      root.add(plane(1.35, 0.45, GLASS(), 0, bottom + 1.08, 1.32).rotateX(0.6));
+      root.add(box(0.35, 0.1, 0.03, m.headlights!, -0.6, bottom + 0.7, -2.18));
+      root.add(box(0.35, 0.1, 0.03, m.headlights!, 0.6, bottom + 0.7, -2.18));
+      root.add(box(0.35, 0.1, 0.03, m.brakelights!, -0.6, bottom + 0.72, 2.18));
+      root.add(box(0.35, 0.1, 0.03, m.brakelights!, 0.6, bottom + 0.72, 2.18));
+      root.add(box(0.5, 0.14, 0.02, plate, 0, bottom + 0.48, 2.19).rotateY(Math.PI));
+      root.add(box(1.6, 0.15, 0.06, CHROME(), 0, bottom + 0.35, -2.17));
+      m.driverSeat = new THREE.Vector3(0.38, bottom + 0.42, 0.1);
+      m.exitSide = new THREE.Vector3(1.5, 0, 0.1);
+      break;
+    }
+  }
+
+  // wheels positioned at rest suspension
+  const wheelsDef = spec.wheels ?? [
+    { x: -(hx - 0.1), z: -(hz - 0.5) }, { x: hx - 0.1, z: -(hz - 0.5) },
+    { x: -(hx - 0.1), z: hz - 0.5 }, { x: hx - 0.1, z: hz - 0.5 },
+  ];
+  const wy = -hy + 0.1 - spec.suspensionRest;
+  for (const w of wheelsDef) {
+    const wh = wheel(spec.wheelRadius, kind === "rickshaw" ? 0.05 : kind === "cng" ? 0.16 : 0.24, kind === "rickshaw");
+    wh.position.set(w.x, wy, w.z);
+    root.add(wh);
+    m.wheels!.push(wh);
+  }
+  return m as VehicleModel;
+}
+
+/** A vehicle in the world: either physics-driven (player / parked) or kinematic (traffic). */
+export class VehicleEntity {
+  readonly model: VehicleModel;
+  physics: Vehicle | null = null;
+  driver: Character | null = null;
+  passengers: Character[] = [];
+  health = 1000;
+  sirenOn = false;
+  isPolice: boolean;
+  wanted = false; // stolen and seen
+  private sirenT = 0;
+
+  constructor(readonly spec: VehicleSpec, scene: THREE.Scene, seed?: number) {
+    this.model = buildModel(spec.kind, seed);
+    this.isPolice = spec.kind === "police";
+    scene.add(this.model.root);
+  }
+
+  get kind(): VehicleKind {
+    return this.spec.kind;
+  }
+
+  get position(): THREE.Vector3 {
+    return this.model.root.position;
+  }
+
+  /** Yaw angle (0 = facing -z). */
+  get yaw(): number {
+    const q = this.model.root.quaternion;
+    return Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.x * q.x));
+  }
+
+  forward(out = new THREE.Vector3()): THREE.Vector3 {
+    return out.set(0, 0, -1).applyQuaternion(this.model.root.quaternion);
+  }
+
+  /** Switch to full physics at the current pose. */
+  enablePhysics(phys: PhysicsWorld): Vehicle {
+    if (this.physics) return this.physics;
+    const p = this.model.root.position;
+    this.physics = new Vehicle(phys, this.spec, { x: p.x, y: p.y + 0.3, z: p.z, yaw: this.yaw });
+    return this.physics;
+  }
+
+  setDriver(role: NpcRole | null, character?: Character): void {
+    if (this.driver) this.model.root.remove(this.driver.root);
+    this.driver = character ?? (role ? new Character(randomLook(role)) : null);
+    if (this.driver) {
+      this.driver.pose = this.model.driverPose;
+      this.driver.root.position.copy(this.model.driverSeat);
+      this.driver.root.rotation.set(0, 0, 0);
+      this.model.root.add(this.driver.root);
+    }
+  }
+
+  /** Copy physics pose to the model and animate wheels / lights. */
+  sync(dt: number, braking: boolean, night: number): void {
+    const { model } = this;
+    if (this.physics) {
+      const t = this.physics.body.translation();
+      const r = this.physics.body.rotation();
+      model.root.position.set(t.x, t.y, t.z);
+      model.root.quaternion.set(r.x, r.y, r.z, r.w);
+      const wy = -this.spec.halfExtents[1] + 0.1;
+      model.wheels.forEach((w, i) => {
+        const s = this.physics!.wheelState(i);
+        w.position.y = wy - s.suspensionLength;
+        w.rotation.y = s.steering;
+        const spin = w.getObjectByName("spin");
+        if (spin) spin.rotation.x = s.rotation;
+      });
+    }
+    model.headlights.emissiveIntensity = 0.3 + night * 3;
+    model.brakelights.emissiveIntensity = braking ? 3 : 0.3 + night * 0.8;
+    if (model.siren) {
+      this.sirenT += dt;
+      const on = this.sirenOn;
+      const a = on && Math.floor(this.sirenT * 6) % 2 === 0;
+      model.siren[0].emissiveIntensity = on ? (a ? 6 : 0.2) : 0.2;
+      model.siren[1].emissiveIntensity = on ? (a ? 0.2 : 6) : 0.2;
+    }
+    if (this.driver) {
+      this.driver.speed = this.physics ? this.physics.speedKmh / 3.6 : 3;
+      this.driver.update(dt);
+    }
+  }
+
+  /** Spin wheels for kinematic traffic. */
+  spinWheels(dist: number): void {
+    for (const w of this.model.wheels) {
+      const spin = w.getObjectByName("spin");
+      if (spin) spin.rotation.x -= dist / this.spec.wheelRadius;
+    }
+  }
+
+  dispose(scene: THREE.Scene): void {
+    scene.remove(this.model.root);
+    this.physics?.dispose();
+    this.physics = null;
+  }
+}

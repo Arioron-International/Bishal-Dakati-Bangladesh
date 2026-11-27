@@ -1,4 +1,4 @@
-import "./hud.css";
+import "./ui.css";
 
 const KEY = "bd-age-ok";
 
