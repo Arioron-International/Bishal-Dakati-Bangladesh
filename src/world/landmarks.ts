@@ -13,8 +13,11 @@ export interface LandmarkDef {
   x: number;
   z: number;
   yaw: number;
-  /** OSM building names replaced by the model (matched within 80 m of x,z). */
+  /** OSM building names replaced by the model (matched within `radius`, default 80 m, of x,z). */
   hide: string[];
+  radius?: number;
+  /** Centroids of unnamed OSM footprints the model also replaces (matched within 8 m). */
+  hideAt?: [number, number][];
 }
 
 export const LANDMARKS: LandmarkDef[] = [
@@ -23,12 +26,20 @@ export const LANDMARKS: LandmarkDef[] = [
   { id: "ahsan", en: "Ahsan Manzil", bn: "আহসান মঞ্জিল", x: 1329.2, z: 3917.1, yaw: -0.2356, hide: ["Ahsan Manzil"] },
   // centroid of the 76 x 83 m main block plus the qibla wing to the west
   { id: "mukarram", en: "Baitul Mukarram National Mosque", bn: "বায়তুল মোকাররম জাতীয় মসজিদ", x: 2006.3, z: 1604.6, yaw: 0, hide: ["Baitul Mukarram National Mosque"] },
+  // Pari Bibi's tomb at the centre; the mosque, Diwan-i-Aam and the unnamed south-wall footprint are part of the model
+  {
+    id: "lalbagh", en: "Lalbagh Fort", bn: "লালবাগ কেল্লা", x: -549.0, z: 2783.8, yaw: 0, radius: 130,
+    hide: ["Poribibir Mazar", "Lalbagh Fort Mosque", "Lalbagh Fort Museum"], hideAt: [[-540.8, 2854.4]],
+  },
 ];
 
 /** True when an OSM building is the footprint of a modelled landmark. */
 export function isLandmarkFootprint(name: string | undefined, x: number, z: number): boolean {
-  if (!name) return false;
-  return LANDMARKS.some((l) => l.hide.includes(name) && Math.hypot(l.x - x, l.z - z) < 80);
+  return LANDMARKS.some(
+    (l) =>
+      (!!name && l.hide.includes(name) && Math.hypot(l.x - x, l.z - z) < (l.radius ?? 80)) ||
+      !!l.hideAt?.some(([hx, hz]) => Math.hypot(hx - x, hz - z) < 8),
+  );
 }
 
 export async function loadLandmarks(base: string, parent: THREE.Object3D, onProgress?: (f: number) => void): Promise<void> {

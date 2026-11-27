@@ -6,7 +6,7 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 
 // name -> output path under public/models/
-const OUT = { cng: "cng.glb", rickshaw: "rickshaw.glb", sangsad: "landmarks/sangsad.glb", ahsan: "landmarks/ahsan.glb", mukarram: "landmarks/mukarram.glb" };
+const OUT = { cng: "cng.glb", rickshaw: "rickshaw.glb", sangsad: "landmarks/sangsad.glb", ahsan: "landmarks/ahsan.glb", mukarram: "landmarks/mukarram.glb", lalbagh: "landmarks/lalbagh.glb" };
 const MODELS = Object.keys(OUT);
 const root = resolve(import.meta.dirname, "..");
 const want = process.argv.slice(2).length ? process.argv.slice(2) : MODELS;
