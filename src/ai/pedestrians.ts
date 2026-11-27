@@ -76,6 +76,7 @@ export class Pedestrians {
   addEjected(char: Character, at: THREE.Vector3, role: NpcRole): Ped {
     const hit = this.city.graph.nearestEdge(at.x, at.z)!;
     char.pose = "walk";
+    char.root.visible = true;
     char.root.position.set(0, 0, 0);
     this.scene.add(char.root);
     const ped: Ped = {
@@ -247,7 +248,10 @@ export class Pedestrians {
 
       p.char.root.position.copy(p.pos);
       p.char.root.rotation.set(0, p.yaw, 0);
-      p.char.update(dt);
+      // distance culling keeps draw calls down in dense crowds
+      const vis = p.state === "chase" || Math.abs(p.pos.x - player.x) + Math.abs(p.pos.z - player.z) < 120;
+      p.char.root.visible = vis;
+      if (vis) p.char.update(dt);
     }
   }
 

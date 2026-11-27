@@ -52,6 +52,8 @@ export class RoadGraph {
   readonly edges: GEdge[] = [];
   private readonly keyMap = new Map<string, number>();
   private readonly grid = new Map<string, number[]>();
+  /** Neighbour lists that ignore one-way restrictions (police, GPS on foot). */
+  private readonly undirected: { to: number; len: number }[][] = [];
 
   constructor(readonly roads: RoadIn[]) {
     roads.forEach((r, ri) => {
@@ -67,6 +69,11 @@ export class RoadGraph {
         prev = n;
       }
     });
+    for (const n of this.nodes) this.undirected[n.id] = [];
+    for (const e of this.edges) {
+      this.undirected[e.a].push({ to: e.b, len: e.len });
+      this.undirected[e.b].push({ to: e.a, len: e.len });
+    }
   }
 
   private nodeAt(x: number, z: number): number {
@@ -167,7 +174,8 @@ export class RoadGraph {
   }
 
   /** A* shortest path, returns node ids (inclusive) or [] if unreachable. */
-  path(from: number, to: number, maxIter = 40000): number[] {
+  /** A* over the road network. `ignoreOneWay` lets police (and pedestrians) go against traffic. */
+  path(from: number, to: number, maxIter = 40000, ignoreOneWay = false): number[] {
     if (from === to) return [from];
     const goal = this.nodes[to];
     const g = new Map<number, number>([[from, 0]]);
@@ -191,13 +199,13 @@ export class RoadGraph {
       if (closed.has(cur)) continue;
       closed.add(cur);
       const gc = g.get(cur)!;
-      for (const ei of this.nodes[cur].out) {
-        const e = this.edges[ei];
-        const ng = gc + e.len;
-        if (ng < (g.get(e.b) ?? Infinity)) {
-          g.set(e.b, ng);
-          came.set(e.b, cur);
-          open.push(e.b, ng + h(e.b));
+      const next = ignoreOneWay ? this.undirected[cur] : this.nodes[cur].out.map((ei) => ({ to: this.edges[ei].b, len: this.edges[ei].len }));
+      for (const { to: nb, len } of next) {
+        const ng = gc + len;
+        if (ng < (g.get(nb) ?? Infinity)) {
+          g.set(nb, ng);
+          came.set(nb, cur);
+          open.push(nb, ng + h(nb));
         }
       }
     }

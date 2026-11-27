@@ -266,6 +266,12 @@ export class Traffic {
       if (gone) continue;
       car.ent.spinWheels(car.speed * dt);
       this.place(car, dt);
+      const close = dPlayer < 75;
+      if (car.ent.driver) car.ent.driver.root.visible = close;
+      for (const c of car.ent.passengers) {
+        c.root.visible = close;
+        if (close) c.update(dt);
+      }
       car.ent.sync(dt, want < car.speed - 0.5, night);
     }
   }

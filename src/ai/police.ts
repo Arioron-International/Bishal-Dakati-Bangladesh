@@ -115,15 +115,26 @@ export class Police {
           u.repath = 2;
           const a = this.city.graph.nearestNode(pos.x, pos.z);
           const b = this.city.graph.nearestNode(player.x, player.z);
-          u.path = this.city.graph.path(a, b, 6000);
+          u.path = this.city.graph.path(a, b, 8000, true);
           u.wp = 1;
         }
         let tx = player.x, tz = player.z;
+        let turnAhead = 0;
         if (dist > 35 && u.path.length > u.wp) {
-          const n = this.city.graph.nodes[u.path[u.wp]];
+          const g = this.city.graph;
+          // skip waypoints we've already passed (closest-ahead)
+          while (u.wp < u.path.length - 1 && Math.hypot(g.nodes[u.path[u.wp]].x - pos.x, g.nodes[u.path[u.wp]].z - pos.z) < 9) u.wp++;
+          const n = g.nodes[u.path[u.wp]];
           tx = n.x;
           tz = n.z;
-          if (Math.hypot(n.x - pos.x, n.z - pos.z) < 8) u.wp++;
+          const nn = u.path[u.wp + 1] !== undefined ? g.nodes[u.path[u.wp + 1]] : null;
+          if (nn) {
+            const a1 = Math.atan2(n.x - pos.x, n.z - pos.z), a2 = Math.atan2(nn.x - n.x, nn.z - n.z);
+            let d = Math.abs(a2 - a1) % (Math.PI * 2);
+            if (d > Math.PI) d = Math.PI * 2 - d;
+            const wd = Math.hypot(n.x - pos.x, n.z - pos.z);
+            if (wd < 30) turnAhead = d;
+          }
         }
         const f = u.ent.forward(new THREE.Vector3());
         const dx = tx - pos.x, dz = tz - pos.z;
@@ -131,13 +142,19 @@ export class Police {
         const s = (f.x * dz - f.z * dx) / dl;
         const c = (f.x * dx + f.z * dz) / dl;
         const ang = Math.atan2(s, c);
-        steer = THREE.MathUtils.clamp(ang * 1.6, -1, 1);
-        throttle = Math.abs(ang) < 1.3 ? 1 : 0.35;
+        steer = THREE.MathUtils.clamp(ang * 2, -1, 1);
+        // speed control: fast on straights, slow for corners and when close
+        let want = 95 - Math.min(1, turnAhead / 1.2) * 60 - Math.min(1, Math.abs(ang) / 0.9) * 55;
+        if (dist < 40) want = Math.min(want, 25 + dist);
+        want = Math.max(18, want);
+        const kmh = v.speedKmh;
+        throttle = kmh < want ? 1 : 0;
+        if (Math.abs(ang) > 1.6) throttle = 0.5;
+        brake = kmh > want + 12;
         if (!playerVehicle && dist < 14) {
           throttle = 0;
           brake = true;
         }
-        if (Math.abs(ang) > 0.6 && v.speedKmh > 45) brake = true;
 
         // unstick
         if (throttle > 0 && v.speedKmh < 2) u.stuck += dt;

@@ -172,7 +172,7 @@ export class City {
       roughness: 0.85,
       vertexColors: true,
     });
-    this.nightMats.push({ m: wallMat, k: 1.4 });
+    this.nightMats.push({ m: wallMat, k: 1.15 });
     const roofMat = new THREE.MeshStandardMaterial({ map: T.roofTexture(), roughness: 0.95, vertexColors: true });
 
     const atlas = T.streetAtlas();
@@ -185,7 +185,7 @@ export class City {
       polygonOffset: true,
       polygonOffsetFactor: -2,
     });
-    this.nightMats.push({ m: streetMat, k: 1.6 });
+    this.nightMats.push({ m: streetMat, k: 0.9 });
     this.streetAtlas = atlas;
     this.streetMat = streetMat;
 

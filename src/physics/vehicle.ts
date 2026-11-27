@@ -38,7 +38,7 @@ function quad(hx: number, hz: number, inset = 0.1, zInset = 0.5): WheelDef[] {
 export const SEDAN: VehicleSpec = {
   kind: "sedan", name: { en: "Shonar Sedan", bn: "প্রাইভেট কার" },
   halfExtents: [0.9, 0.4, 2.1], wheelRadius: 0.35, suspensionRest: 0.35,
-  maxEngineForce: 4500, maxBrake: 140, maxSteer: 0.5, mass: 1100, topSpeed: 150,
+  maxEngineForce: 3000, maxBrake: 140, maxSteer: 0.5, mass: 1100, topSpeed: 150,
 };
 
 export const SPECS: Record<VehicleKind, VehicleSpec> = {
@@ -46,7 +46,7 @@ export const SPECS: Record<VehicleKind, VehicleSpec> = {
   cng: {
     kind: "cng", name: { en: "CNG Auto-Rickshaw", bn: "সিএনজি" },
     halfExtents: [0.68, 0.45, 1.35], wheelRadius: 0.27, suspensionRest: 0.3,
-    maxEngineForce: 2200, maxBrake: 60, maxSteer: 0.65, mass: 450, topSpeed: 65,
+    maxEngineForce: 1150, maxBrake: 60, maxSteer: 0.65, mass: 450, topSpeed: 65,
     wheels: [
       { x: 0, z: -1.05, front: true, drive: false },
       { x: -0.6, z: 0.85, front: false, drive: true },
@@ -66,25 +66,25 @@ export const SPECS: Record<VehicleKind, VehicleSpec> = {
   bus: {
     kind: "bus", name: { en: "Local Bus", bn: "লোকাল বাস" },
     halfExtents: [1.25, 1.1, 5.1], wheelRadius: 0.5, suspensionRest: 0.4,
-    maxEngineForce: 30000, maxBrake: 900, maxSteer: 0.42, mass: 8000, topSpeed: 75,
+    maxEngineForce: 14000, maxBrake: 900, maxSteer: 0.42, mass: 8000, topSpeed: 75,
     wheels: quad(1.25, 5.1, 0.12, 1.4),
   },
   microbus: {
     kind: "microbus", name: { en: "Microbus", bn: "মাইক্রোবাস" },
     halfExtents: [0.92, 0.7, 2.3], wheelRadius: 0.36, suspensionRest: 0.35,
-    maxEngineForce: 6000, maxBrake: 160, maxSteer: 0.5, mass: 1500, topSpeed: 120,
+    maxEngineForce: 3800, maxBrake: 160, maxSteer: 0.5, mass: 1500, topSpeed: 120,
     wheels: quad(0.92, 2.3, 0.1, 0.55),
   },
   truck: {
     kind: "truck", name: { en: "Painted Truck", bn: "ট্রাক" },
     halfExtents: [1.1, 0.9, 3.6], wheelRadius: 0.5, suspensionRest: 0.4,
-    maxEngineForce: 22000, maxBrake: 700, maxSteer: 0.45, mass: 6000, topSpeed: 80,
+    maxEngineForce: 11000, maxBrake: 700, maxSteer: 0.45, mass: 6000, topSpeed: 80,
     wheels: quad(1.1, 3.6, 0.1, 0.9),
   },
   police: {
     kind: "police", name: { en: "Police Pickup", bn: "পুলিশের পিকআপ" },
     halfExtents: [0.95, 0.5, 2.6], wheelRadius: 0.4, suspensionRest: 0.35,
-    maxEngineForce: 8000, maxBrake: 180, maxSteer: 0.5, mass: 1700, topSpeed: 150,
+    maxEngineForce: 4600, maxBrake: 180, maxSteer: 0.5, mass: 1700, topSpeed: 150,
     wheels: quad(0.95, 2.6, 0.1, 0.65),
   },
 };
@@ -115,6 +115,9 @@ export class Vehicle {
     world.createCollider(rapier.ColliderDesc.cuboid(hx, hy, hz).setMass(spec.mass).setFriction(0.6), this.body);
 
     this.controller = world.createVehicleController(this.body);
+    // Our chassis faces -z; Rapier's default forward axis is x, which made engine
+    // force push sideways into the tyre grip. Forward = local z (index 2).
+    (this.controller as unknown as { setIndexForwardAxis: number }).setIndexForwardAxis = 2;
     this.wheels = spec.wheels ?? quad(hx, hz);
     const dir = { x: 0, y: -1, z: 0 };
     const axle = { x: -1, y: 0, z: 0 };
@@ -124,6 +127,10 @@ export class Vehicle {
       this.controller.setWheelSuspensionStiffness(i, 30);
       this.controller.setWheelFrictionSlip(i, spec.kind === "rickshaw" ? 2.2 : 3.5);
       this.controller.setWheelMaxSuspensionTravel(i, 0.3);
+      this.controller.setWheelSuspensionCompression(i, 2.5);
+      this.controller.setWheelSuspensionRelaxation(i, 3.5);
+      // Rapier caps suspension force at 6 kN by default: far too low for a loaded bus or truck
+      this.controller.setWheelMaxSuspensionForce(i, (spec.mass * 9.81 * 4) / this.wheels.length);
     });
   }
 

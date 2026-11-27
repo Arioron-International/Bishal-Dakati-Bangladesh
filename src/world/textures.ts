@@ -422,8 +422,8 @@ export function streetAtlas(): StreetAtlas {
       g.fillStyle = "#c8b08a";
       g.fillRect(x, y + 216, 256, 40); // counter
       ge.fillStyle = "#ffcf8a";
-      ge.globalAlpha = 0.55;
-      ge.fillRect(x, y, 256, 216);
+      ge.globalAlpha = 0.3;
+      ge.fillRect(x + 14, y + 40, 228, 170);
       ge.globalAlpha = 1;
     }
     shopfronts.push(rect(x, y, 256, 256));

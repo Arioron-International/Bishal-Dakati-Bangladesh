@@ -366,7 +366,7 @@ export class VehicleEntity {
       model.siren[0].emissiveIntensity = on ? (a ? 6 : 0.2) : 0.2;
       model.siren[1].emissiveIntensity = on ? (a ? 0.2 : 6) : 0.2;
     }
-    if (this.driver) {
+    if (this.driver && this.driver.root.visible) {
       this.driver.speed = this.physics ? this.physics.speedKmh / 3.6 : 3;
       this.driver.update(dt);
     }
