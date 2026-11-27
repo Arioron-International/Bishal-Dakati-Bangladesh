@@ -4,7 +4,7 @@ import type { PhysicsWorld } from "../physics/world";
 import { GeoBuilder, ribbon, flatPoly, upTri, rng, pointInPoly, polyArea, centroid } from "./geo";
 import * as T from "./textures";
 import { RoadGraph, MAJOR_TYPES, type RoadIn } from "./roadgraph";
-import { SPOTS, registerPlaces } from "./places";
+import { registerPlaces } from "./places";
 import { isLandmarkFootprint } from "./landmarks";
 import { bbox, ringDist, splitRuns, tileKey, tileOf, tileSeed, tilesAround, type Box } from "./tiles";
 
@@ -167,7 +167,6 @@ export class City {
     await yieldFrame();
     city.buildWaterAndParks();
     city.buildSignals();
-    city.buildLandmarks();
     await city.prime(start.x, start.z, (f) => progress(0.25 + f * 0.75, "Raising the buildings"));
     progress(1, "Ready");
     return city;
@@ -738,68 +737,6 @@ export class City {
       else this.col.setRGB(0.18 + r() * 0.1, 0.35 + r() * 0.15, 0.12 + r() * 0.06);
       crown.setColorAt(k, this.col);
     }
-  }
-
-  // ---------------------------------------------------------------- landmarks
-  private buildLandmarks(): void {
-    // Central Shaheed Minar (simplified): marble platform, five frames, red sun disc
-    const g = new THREE.Group();
-    const marble = new THREE.MeshStandardMaterial({ color: 0xf4f2ee, roughness: 0.35 });
-    const plat = new THREE.Mesh(new THREE.BoxGeometry(34, 1.2, 18), marble);
-    plat.position.y = 0.6;
-    plat.receiveShadow = true;
-    g.add(plat);
-    const steps = new THREE.Mesh(new THREE.BoxGeometry(38, 0.5, 22), marble);
-    steps.position.y = 0.25;
-    g.add(steps);
-    const frame = (w: number, h: number, bend: number) => {
-      const f = new THREE.Group();
-      const bar = (x: number, y: number, bw: number, bh: number) => {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.5), marble);
-        m.position.set(x, y, 0);
-        m.castShadow = true;
-        f.add(m);
-      };
-      bar(-w / 2, h / 2, 0.6, h);
-      bar(w / 2, h / 2, 0.6, h);
-      for (let y = 2; y < h; y += 1.4) bar(0, y, w, 0.12); // the iron-grill lattice look
-      if (bend) {
-        const top = new THREE.Group();
-        const tb = (x: number) => {
-          const m = new THREE.Mesh(new THREE.BoxGeometry(0.6, 5, 0.5), marble);
-          m.position.set(x, 2.5, 0);
-          top.add(m);
-        };
-        tb(-w / 2);
-        tb(w / 2);
-        const cross = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.6, 0.5), marble);
-        cross.position.y = 5;
-        top.add(cross);
-        top.position.y = h;
-        top.rotation.x = bend;
-        f.add(top);
-      }
-      return f;
-    };
-    const centre = frame(4.6, 14, 0.55);
-    centre.position.set(0, 1.2, 0);
-    g.add(centre);
-    for (const [x, h, z, ry] of [[-6, 11, 1.5, 0.25], [-11, 9, 3.5, 0.4], [6, 11, 1.5, -0.25], [11, 9, 3.5, -0.4]]) {
-      const f = frame(3, h, 0);
-      f.position.set(x, 1.2, z);
-      f.rotation.y = ry;
-      g.add(f);
-    }
-    const sun = new THREE.Mesh(
-      new THREE.CircleGeometry(4.2, 40),
-      new THREE.MeshStandardMaterial({ color: 0xd32f2f, emissive: 0x8a1010, emissiveIntensity: 0.4, side: THREE.DoubleSide }),
-    );
-    sun.position.set(0, 10, -2.5);
-    g.add(sun);
-    const { x, z } = SPOTS.shaheedMinar;
-    g.position.set(x, 0, z);
-    g.rotation.y = Math.PI;
-    this.group.add(g);
   }
 
   // ---------------------------------------------------------------- runtime
