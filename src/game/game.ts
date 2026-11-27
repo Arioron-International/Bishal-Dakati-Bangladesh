@@ -109,6 +109,8 @@ export class Game implements MissionHost {
   private lastStreet = "";
   private slowmo = 1;
   private hurtCD = 0;
+  private readonly timers: { t: number; fn: () => void }[] = [];
+  private startArmed = false;
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.quality !== "low", powerPreference: "high-performance" });
@@ -148,7 +150,7 @@ export class Game implements MissionHost {
     this.loading.show();
     this.loading.progress(0.01, "Starting physics");
     this.phys = await createPhysics();
-    this.city = await City.load("/world/dhaka.json", this.scene, this.phys, this.settings.quality, (f, l) => this.loading.progress(0.05 + f * 0.8, l));
+    this.city = await City.load(`${import.meta.env.BASE_URL}world/dhaka.json`, this.scene, this.phys, this.settings.quality, (f, l) => this.loading.progress(0.05 + f * 0.8, l));
     this.loading.progress(0.88, "Drawing the map");
     await frame();
     this.cityMap = new CityMap(this.city.data);
@@ -253,6 +255,7 @@ export class Game implements MissionHost {
 
   private resetWorld(): void {
     this.endMission(null);
+    this.timers.length = 0;
     this.police.clear();
     this.wanted.clear();
     this.pickups.clear();
@@ -486,6 +489,7 @@ export class Game implements MissionHost {
     const next = nextMission(this.done);
     if (!next) return;
     this.startMarker = new Marker(this.scene, next.start.x, next.start.z, 2.5, 0xffd23f);
+    this.startArmed = false; // must step out of it before it can trigger
   }
 
   private startMission(def: MissionDef): void {
@@ -509,10 +513,10 @@ export class Game implements MissionHost {
       this.log.push(`Passed: ${def.title.en} · +${formatMoney(def.reward)}`);
       this.save();
       if (!nextMission(this.done))
-        setTimeout(() => {
+        this.later(6.5, () => {
           this.hud.titleCard("STORY COMPLETE", "Bishal Dakati", "ঢাকা এখন তোমাদের", 8);
           this.help("You finished the story. Dhaka is yours: keep exploring, keep causing trouble. Thanks for playing!", 10);
-        }, 6500);
+        });
     } else if (result) {
       this.audio.sting("fail");
       this.hud.showBig("failed", "MISSION FAILED", result.fail, "", 5, false);
@@ -522,7 +526,23 @@ export class Game implements MissionHost {
     this.gps(null);
     this.objective(null);
     for (const c of [...this.companions]) this.removeCompanion(c);
-    setTimeout(() => this.refreshStartMarker(), 4000);
+    this.later(4, () => this.refreshStartMarker());
+  }
+
+  /** Run something after `secs` of game time (pauses with the game, cleared on quit). */
+  private later(secs: number, fn: () => void): void {
+    this.timers.push({ t: secs, fn });
+  }
+
+  private tickTimers(dt: number): void {
+    for (let i = this.timers.length - 1; i >= 0; i--) {
+      const tm = this.timers[i];
+      tm.t -= dt;
+      if (tm.t <= 0) {
+        this.timers.splice(i, 1);
+        tm.fn();
+      }
+    }
   }
 
   // =========================================================================== crime & helpers
@@ -741,6 +761,7 @@ export class Game implements MissionHost {
     const alive = this.state === "playing";
     this.dialogueBusy -= rawDt;
     this.hurtCD -= dt;
+    this.tickTimers(rawDt);
 
     if (alive) {
       if (input.hit("Escape") || input.hit("KeyP")) return this.openPause("map");
@@ -882,7 +903,8 @@ export class Game implements MissionHost {
     }
     if (alive && this.startMarker) {
       this.startMarker.update(dt);
-      if (this.startMarker.contains(ppos)) {
+      if (!this.startMarker.contains(ppos)) this.startArmed = true;
+      else if (this.startArmed) {
         const next = nextMission(this.done);
         if (next && this.wanted.level === 0) this.startMission(next);
         else if (next) this.hud.help("Lose the police before starting a job.", 2);
