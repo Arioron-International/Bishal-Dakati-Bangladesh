@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { instantiateBody, instantiateWheel, MODEL_KINDS, type VehicleTemplate } from "../src/world/models";
+import { LANDMARKS } from "../src/world/landmarks";
 
 const GLBS = import.meta.glob<string>("../public/models/*.glb", { query: "?inline", import: "default", eager: true });
+const LANDMARK_GLBS = import.meta.glob("../public/models/landmarks/*.glb", { query: "?url", import: "default" });
 
 /** Read the JSON chunk of a .glb file (imported as a base64 data URI). */
 function glbJson(kind: string): { nodes: { name?: string; extras?: Record<string, unknown> }[] } {
@@ -16,7 +18,9 @@ function glbJson(kind: string): { nodes: { name?: string; extras?: Record<string
 }
 
 describe("Blender vehicle models", () => {
-  for (const kind of MODEL_KINDS) {
+  // kinds without a GLB yet keep their procedural model; the CNG and rickshaw must always have one
+  const modelled = MODEL_KINDS.filter((k) => GLBS[`../public/models/${k}.glb`] || k === "cng" || k === "rickshaw");
+  for (const kind of modelled) {
     it(`${kind}.glb has body + wheel and a seat anchor`, () => {
       const j = glbJson(kind);
       const body = j.nodes.find((n) => n.name === "body");
@@ -44,5 +48,20 @@ describe("Blender vehicle models", () => {
     // geometry is shared with the template, not copied
     expect((inst.children[0] as THREE.Mesh).geometry).toBe((body.children[0] as THREE.Mesh).geometry);
     expect(instantiateWheel(t).getObjectByName("spin")).toBeDefined();
+  });
+});
+
+describe("landmark registry", () => {
+  it("has a model for every landmark and no duplicate ids", () => {
+    expect(new Set(LANDMARKS.map((l) => l.id)).size).toBe(LANDMARKS.length);
+    for (const l of LANDMARKS) expect(LANDMARK_GLBS[`../public/models/landmarks/${l.id}.glb`], `${l.id}.glb missing`).toBeDefined();
+  });
+
+  it("stays inside the baked map", () => {
+    for (const l of LANDMARKS) {
+      expect(Math.abs(l.x)).toBeLessThan(20000);
+      expect(Math.abs(l.z)).toBeLessThan(20000);
+      expect(l.hide.length + (l.hideAt?.length ?? 0)).toBeGreaterThan(0);
+    }
   });
 });

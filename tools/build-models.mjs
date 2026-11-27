@@ -2,13 +2,20 @@
 // Usage: npm run models [-- cng rickshaw]   (default: every model)
 // Blender is found via $BLENDER, then `blender` on PATH, then the Flathub app.
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
-// name -> output path under public/models/
-const OUT = { cng: "cng.glb", rickshaw: "rickshaw.glb", sangsad: "landmarks/sangsad.glb", ahsan: "landmarks/ahsan.glb", mukarram: "landmarks/mukarram.glb", lalbagh: "landmarks/lalbagh.glb" };
-const MODELS = Object.keys(OUT);
+// Every tools/blender/<name>.py except the helpers is a model. Vehicle kinds go to public/models/<kind>.glb,
+// everything else is a landmark in public/models/landmarks/<name>.glb.
 const root = resolve(import.meta.dirname, "..");
+const VEHICLES = new Set(["sedan", "cng", "rickshaw", "bus", "microbus", "truck", "police"]);
+const HELPERS = new Set(["lib", "preview"]);
+const MODELS = readdirSync(resolve(root, "tools/blender"))
+  .filter((f) => f.endsWith(".py"))
+  .map((f) => f.slice(0, -3))
+  .filter((n) => !HELPERS.has(n))
+  .sort();
+const OUT = Object.fromEntries(MODELS.map((n) => [n, VEHICLES.has(n) ? `${n}.glb` : `landmarks/${n}.glb`]));
 const want = process.argv.slice(2).length ? process.argv.slice(2) : MODELS;
 
 function blender() {
