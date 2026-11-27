@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { addGround, createPhysics, type PhysicsWorld } from "../src/physics/world";
-import { SEDAN, Vehicle } from "../src/physics/vehicle";
+import { SEDAN, SPECS, Vehicle } from "../src/physics/vehicle";
 import type { DriveInput } from "../src/core/input";
 
 const IDLE: DriveInput = { throttle: 0, steer: 0, brake: false, reset: false };
@@ -44,10 +44,22 @@ describe("Vehicle", () => {
     expect(car.speedKmh).toBeLessThan(3);
   });
 
-  it("reset returns the car to its spawn", () => {
-    run(phys, car, { ...IDLE, reset: true }, 1 / 60);
+  it("respawn returns the car to its spawn", () => {
+    car.respawn();
     const t = car.body.translation();
     expect(Math.abs(t.x)).toBeLessThan(0.5);
     expect(Math.abs(t.z)).toBeLessThan(0.5);
+  });
+
+  it("every Bangladeshi vehicle settles and drives", () => {
+    for (const spec of Object.values(SPECS)) {
+      const v = new Vehicle(phys, spec, { x: 50 + Math.random() * 400, y: 3, z: 50 });
+      run(phys, v, IDLE, 2);
+      const z0 = v.body.translation().z;
+      run(phys, v, { ...IDLE, throttle: 1 }, 3);
+      expect(v.body.translation().z, spec.kind).toBeLessThan(z0 - 1);
+      expect(v.speedKmh, spec.kind).toBeLessThanOrEqual(spec.topSpeed + 15);
+      v.dispose();
+    }
   });
 });
