@@ -33,7 +33,7 @@ export interface MapIndex {
   tile: number;
   attribution: string;
   roads: RoadIn[];
-  rails: { t: string; p: number[]; b?: number; n?: string }[];
+  rails: { t: string; p: number[]; b?: number; n?: string; e?: number[] }[];
   canals: { p: number[]; w?: number; n?: string }[];
   water: Area[];
   parks: Area[];
@@ -112,8 +112,8 @@ export class City {
   readonly signals: Signal[] = [];
   private tileWatch: ((b: BuildingData[]) => void) | null = null;
   private readonly tiles = new Map<string, Tile>();
-  private readonly roadRuns = new Map<string, { road: number; p: number[] }[]>();
-  private readonly railRuns = new Map<string, number[][]>();
+  private readonly roadRuns = new Map<string, Run[]>();
+  private readonly railRuns = new Map<string, { t: string; p: number[]; e?: number[] }[]>();
   private readonly bigAreas: { a: Area; box: Box; park: boolean }[] = [];
   private readonly potGrid = new Map<string, Pothole[]>();
   private readonly fixed: RAPIER.RigidBody;
@@ -139,9 +139,10 @@ export class City {
     this.G = makeSharedGeometry();
     this.nightMats.push(...this.M.night);
     data.roads.forEach((r, road) => {
-      for (const run of splitRuns(r.p, this.size)) push(this.roadRuns, run.key, { road, p: run.p });
+      for (const run of splitRuns(r.p, this.size)) push(this.roadRuns, run.key, { road, p: run.p, e: sliceLift(r.e, run.i0, run.p) });
     });
-    for (const r of data.rails) for (const run of splitRuns(r.p, this.size)) push(this.railRuns, run.key, run.p);
+    for (const r of data.rails)
+      for (const run of splitRuns(r.p, this.size)) push(this.railRuns, run.key, { t: r.t, p: run.p, e: sliceLift(r.e, run.i0, run.p) });
     for (const a of data.parks) this.bigAreas.push({ a, box: bbox(a.p), park: true });
     for (const a of data.water) this.bigAreas.push({ a, box: bbox(a.p), park: false });
     registerPlaces(data.places);
@@ -405,14 +406,16 @@ export class City {
       return im;
     };
 
-    // roads, pavements, railway
+    // roads, pavements, railway; flyovers, ramps and the metro viaduct on concrete decks and piers
     const runs = this.roadRuns.get(t.key) ?? [];
     const road = new GeoBuilder();
     const walk = new GeoBuilder();
+    const ev: Elevated = { deck: new GeoBuilder(), col: new GeoBuilder(), piers: [], caps: [] };
     for (const run of runs) {
       const rd = this.data.roads[run.road];
-      ribbon(road, run.p, rd.w, (ROAD_Y[rd.t] ?? 0.05) + (run.road % 7) * 0.0008, 16);
-      if (MAJOR_TYPES.has(rd.t) && !rd.t.endsWith("_link")) ribbon(walk, run.p, rd.w + 6, 0.03, 4);
+      ribbon(road, run.p, rd.w, (ROAD_Y[rd.t] ?? 0.05) + (run.road % 7) * 0.0008, 16, undefined, run.e);
+      if (run.e) elevatedDeck(ev, run.p, run.e, rd.w, 1.1, r);
+      else if (MAJOR_TYPES.has(rd.t) && !rd.t.endsWith("_link")) ribbon(walk, run.p, rd.w + 6, 0.03, 4);
     }
     if (road.count) mesh(road.build(false), this.M.asphalt);
     if (walk.count) mesh(walk.build(false), this.M.paver);
@@ -420,14 +423,18 @@ export class City {
     if (rails) {
       const bed = new GeoBuilder();
       const steel = new GeoBuilder();
-      for (const p of rails) {
-        ribbon(bed, p, 4.2, 0.04, 3);
-        ribbon(steel, offsetLine(p, 0.72), 0.12, 0.2, 4);
-        ribbon(steel, offsetLine(p, -0.72), 0.12, 0.2, 4);
+      for (const { t: kind, p, e } of rails) {
+        ribbon(bed, p, 4.2, 0.04, 3, undefined, e);
+        ribbon(steel, offsetLine(p, 0.72), 0.12, 0.2, 4, undefined, e);
+        ribbon(steel, offsetLine(p, -0.72), 0.12, 0.2, 4, undefined, e);
+        if (e) elevatedDeck(ev, p, e, kind === "subway" || kind === "light_rail" ? 5.6 : 5, 1.6, r);
       }
       mesh(bed.build(false), this.M.ballast);
       mesh(steel.build(false), this.M.rail);
     }
+    if (ev.deck.count) mesh(ev.deck.build(false), this.M.concrete, true);
+    inst(this.G.unit, this.M.concrete, ev.piers, true);
+    inst(this.G.unit, this.M.concrete, ev.caps, true);
 
     // small lakes, ponds and parks
     if (d.parks.length) {
@@ -442,7 +449,12 @@ export class City {
     }
 
     this.buildBuildings(t, d, r, mesh, inst);
-    this.buildStreetLife(t, runs, r, g, mesh, inst);
+    if (ev.col.count) {
+      const n = t.wallPos ? t.wallPos.length / 3 : 0;
+      t.wallPos = new Float32Array([...(t.wallPos ?? []), ...ev.col.pos]);
+      t.wallIdx = new Uint32Array([...(t.wallIdx ?? []), ...ev.col.idx.map((i) => i + n)]);
+    }
+    this.buildStreetLife(t, runs.filter((run) => !run.e), r, g, mesh, inst);
     this.buildTrees(t, d, r, inst);
 
     this.group.add(g);
@@ -573,7 +585,7 @@ export class City {
     inst(this.G.cap, this.M.dome, caps);
   }
 
-  private buildStreetLife(t: Tile, runs: { road: number; p: number[] }[], r: () => number, g: THREE.Group, mesh: MeshFn, inst: InstFn): void {
+  private buildStreetLife(t: Tile, runs: Run[], r: () => number, g: THREE.Group, mesh: MeshFn, inst: InstFn): void {
     if (!runs.length) return;
     const lampSpacing = this.quality === "low" ? 60 : 38;
     const lampM: THREE.Matrix4[] = [];
@@ -854,6 +866,7 @@ function makeMaterials() {
     grass: new THREE.MeshStandardMaterial({ map: T.grassTexture(), roughness: 1 }),
     water: new THREE.MeshStandardMaterial({ map: T.waterTexture(), roughness: 0.08, metalness: 0.35, color: 0x9fb7ad }),
     ballast: new THREE.MeshStandardMaterial({ color: 0x5d564e, roughness: 1 }),
+    concrete: new THREE.MeshStandardMaterial({ color: 0xa29d94, emissive: 0x2a2824, roughness: 0.95, side: THREE.DoubleSide }),
     rail: new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 0.35, metalness: 0.8 }),
     tank: new THREE.MeshStandardMaterial({ color: 0x1b1b1d, roughness: 0.6 }),
     dome: new THREE.MeshStandardMaterial({ color: 0x2e7d4f, roughness: 0.45, metalness: 0.2 }),
@@ -894,7 +907,96 @@ function makeSharedGeometry() {
     cap: new THREE.ConeGeometry(0.9, 2, 10),
     trunk: new THREE.CylinderGeometry(0.18, 0.28, 4, 6).translate(0, 2, 0),
     crown: new THREE.IcosahedronGeometry(2.6, 1).translate(0, 5.2, 0),
+    unit: new THREE.BoxGeometry(1, 1, 1),
   };
+}
+
+/** A road or rail run inside one tile; `e` is the height per point when it is up on a deck. */
+interface Run {
+  road: number;
+  p: number[];
+  e?: number[];
+}
+
+/** The slice of a way's per-point heights that a tile run covers (undefined when the run is at grade). */
+function sliceLift(e: number[] | undefined, i0: number, p: number[]): number[] | undefined {
+  if (!e) return undefined;
+  const s = e.slice(i0, i0 + p.length / 2);
+  return Math.max(...s) > 0.3 ? s : undefined;
+}
+
+interface Elevated {
+  deck: GeoBuilder;
+  col: GeoBuilder;
+  piers: THREE.Matrix4[];
+  caps: THREE.Matrix4[];
+}
+
+const PARAPET = 1.0;
+const PIER_SPACING = 32;
+
+/**
+ * Concrete box-girder deck under an elevated road or track: fascia and parapets on both edges,
+ * a soffit underneath, and a pier with a cap every ~32 m where the deck is high enough to stand on one.
+ * The driving surface and parapets also go into `col` for the tile's trimesh collider.
+ */
+function elevatedDeck(ev: Elevated, p: number[], lift: number[], width: number, thick: number, r: () => number): void {
+  const half = width / 2;
+  const below = lift.map((y) => y - thick);
+  const top = lift.map((y) => y + PARAPET);
+  const inner = lift.map((y) => y + 0.02);
+  ribbon(ev.deck, p, width + 0.6, -thick, 8, undefined, lift); // soffit
+  for (const side of [1, -1]) {
+    const outer = offsetLine(p, side * (half + 0.3));
+    const face = offsetLine(p, side * half);
+    vstrip(ev.deck, outer, below, top);
+    vstrip(ev.deck, face, inner, top);
+    ribbon(ev.deck, offsetLine(p, side * (half + 0.15)), 0.3, PARAPET, 8, undefined, lift);
+    vstrip(ev.col, face, inner, top);
+  }
+  ribbon(ev.col, p, width, 0, 8, undefined, lift);
+
+  const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  let acc = r() * PIER_SPACING;
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const x0 = p[i], z0 = p[i + 1], x1 = p[i + 2], z1 = p[i + 3];
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    if (len < 0.01) continue;
+    q.setFromAxisAngle(up, Math.atan2(-(x1 - x0), -(z1 - z0)));
+    while (acc < len) {
+      const f = acc / len;
+      const h = lift[i / 2] + (lift[i / 2 + 1] - lift[i / 2]) * f - thick;
+      if (h > 2.6) {
+        const x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f;
+        const pw = Math.min(2.2, 1 + width * 0.06);
+        ev.piers.push(new THREE.Matrix4().compose(new THREE.Vector3(x, h / 2, z), q, new THREE.Vector3(pw, h, pw)));
+        ev.caps.push(new THREE.Matrix4().compose(new THREE.Vector3(x, h - 0.5, z), q, new THREE.Vector3(width * 0.85, 1, pw + 0.4)));
+        box(ev.col, x, h / 2, z, pw, h, pw);
+      }
+      acc += PIER_SPACING;
+    }
+    acc -= len;
+  }
+}
+
+/** Vertical strip hanging along a polyline between per-point heights y0 and y1 (render double-sided). */
+function vstrip(b: GeoBuilder, line: number[], y0: number[], y1: number[]): void {
+  const n = line.length / 2;
+  let pb = -1, pt = -1;
+  let dist = 0;
+  for (let i = 0; i < n; i++) {
+    const x = line[i * 2], z = line[i * 2 + 1];
+    const a = Math.max(0, i - 1), c = Math.min(n - 1, i + 1);
+    const dx = line[c * 2] - line[a * 2], dz = line[c * 2 + 1] - line[a * 2 + 1];
+    const l = Math.hypot(dx, dz) || 1;
+    if (i > 0) dist += Math.hypot(x - line[i * 2 - 2], z - line[i * 2 - 1]);
+    const B = b.vert(x, y0[i], z, dz / l, 0, -dx / l, dist / 8, 0);
+    const T = b.vert(x, y1[i], z, dz / l, 0, -dx / l, dist / 8, 1);
+    if (pb >= 0) b.quad(pb, B, T, pt);
+    pb = B;
+    pt = T;
+  }
 }
 
 /** A polyline shifted sideways by d metres. */

@@ -80,9 +80,9 @@ Gamepads with an Xbox layout are supported.
 - `src/game`: game orchestrator, camera, missions, wanted level, effects
 - `src/ui`: HUD, map, menus, age gate
 - `tools/osm-pbf.mjs`: dependency-free OSM PBF reader
-- `tools/osm-bake.mjs`: bakes the PBF into `public/world/dhaka/index.json` (roads, water, places, landmarks) and `t/<i>_<j>.json` building tiles
+- `tools/osm-bake.mjs`: bakes the PBF into `public/world/dhaka/index.json` (roads, water, places, landmarks) and `t/<i>_<j>.json` building tiles. Bridges, flyovers, the Elevated Expressway and the Metro Line 6 viaduct get a height per point (`e`) from their OSM `bridge`/`layer` tags, ramping down to where they touch the street network; the game builds them as concrete decks on piers that you can drive on
 - `src/world/city.ts` + `tiles.ts`: streams tiles around the player; `src/ui/map.ts` draws the city map in lazily rendered cells
-- `tools/blender/`: Blender Python scripts that model the detailed vehicles (CNG, rickshaw) and landmarks (`sangsad.py` Jatiya Sangsad Bhaban, `ahsan.py` Ahsan Manzil; placed by `src/world/landmarks.ts` on its real OSM footprint); `preview.py` renders a turnaround for review. `src/world/models.ts` loads them and falls back to the procedural models if a GLB is missing
+- `tools/blender/`: Blender Python scripts that model the detailed vehicles (CNG, rickshaw) and landmarks (`sangsad.py` Jatiya Sangsad Bhaban, `ahsan.py` Ahsan Manzil, `mukarram.py` Baitul Mukarram National Mosque; placed by `src/world/landmarks.ts` on its real OSM footprint); `preview.py` renders a turnaround for review. `src/world/models.ts` loads them and falls back to the procedural models if a GLB is missing
 
 ## Content notes
 This is fiction. All posters, billboards, brands, parties, politicians and characters in the game are invented. Real place names are used for geography only. Map data © OpenStreetMap contributors (ODbL).

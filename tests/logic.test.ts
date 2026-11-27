@@ -1,10 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { RoadGraph, type RoadIn } from "../src/world/roadgraph";
+import { RoadGraph, walkable, type RoadIn } from "../src/world/roadgraph";
 import { districtAt, toXZ } from "../src/world/places";
 import { BARKS, pickBark } from "../src/content/barks";
 import { Wanted } from "../src/game/wanted";
 
 const road = (p: number[], o = 0, n = "Test Road"): RoadIn => ({ t: "primary", w: 10, n, bn: "", o, p });
+
+describe("RoadGraph flyovers", () => {
+  // a street along x, and a flyover crossing it at (0,0) 7.5 m up with ramps touching down at z = +-100
+  const g = new RoadGraph([
+    road([-100, 0, 0, 0, 100, 0], 0, "Street"),
+    { ...road([0, -100, 0, 0, 0, 100], 0, "Flyover"), b: 1, e: [0, 7.5, 0] },
+  ]);
+
+  it("keeps the flyover apart from the street it crosses", () => {
+    const at = g.nodes.filter((n) => n.x === 0 && n.z === 0);
+    expect(at).toHaveLength(2);
+    expect(at.map((n) => n.y).sort()).toEqual([0, 7.5]);
+    for (const n of at) expect(n.out).toHaveLength(2);
+  });
+
+  it("interpolates deck height along ramps", () => {
+    const hit = g.nearestEdge(0.5, -50, (e) => g.roads[e.road].n === "Flyover")!;
+    expect(hit.y).toBeCloseTo(3.75);
+    expect(hit.edge.elev).toBe(true);
+    expect(walkable(hit.edge)).toBe(false);
+    expect(walkable(g.nearestEdge(-50, 0.5, (e) => g.roads[e.road].n === "Street")!.edge)).toBe(true);
+  });
+});
 
 describe("RoadGraph", () => {
   const g = new RoadGraph([

@@ -90,7 +90,7 @@ export class Traffic {
     this.addPassengers(ent, kind);
     const [hx, hy, hz] = spec.halfExtents;
     const ride = hy - 0.1 + spec.suspensionRest + spec.wheelRadius;
-    const body = this.phys.world.createRigidBody(this.phys.rapier.RigidBodyDesc.kinematicPositionBased().setTranslation(hit.x, ride, hit.z));
+    const body = this.phys.world.createRigidBody(this.phys.rapier.RigidBodyDesc.kinematicPositionBased().setTranslation(hit.x, ride + hit.y, hit.z));
     this.phys.world.createCollider(this.phys.rapier.ColliderDesc.cuboid(hx, hy, hz), body);
     const road = this.city.data.roads[hit.edge.road];
     const half = hit.edge.width / 2;
@@ -139,9 +139,10 @@ export class Traffic {
     const target = Math.atan2(-edge.dx, -edge.dz);
     car.yaw = dt > 0 ? lerpAngle(car.yaw, target, Math.min(1, dt * 5)) : target;
     const q = yawQuat(car.yaw);
-    car.body.setNextKinematicTranslation({ x, y: car.ride, z });
+    const y = car.ride + this.city.graph.heightOn(edge, car.t);
+    car.body.setNextKinematicTranslation({ x, y, z });
     car.body.setNextKinematicRotation(q);
-    car.ent.model.root.position.set(x, car.ride, z);
+    car.ent.model.root.position.set(x, y, z);
     car.ent.model.root.quaternion.set(q.x, q.y, q.z, q.w);
   }
 

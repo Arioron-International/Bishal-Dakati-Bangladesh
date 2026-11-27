@@ -40,6 +40,7 @@ const RAW: [string, string, number, number][] = [
   ["Tejgaon", "তেজগাঁও", 23.759, 90.393],
   ["Farmgate", "ফার্মগেট", 23.757, 90.389],
   ["Sher-e-Bangla Nagar", "শেরেবাংলা নগর", 23.7625, 90.3775],
+  ["Paltan", "পল্টন", 23.7305, 90.4135],
 ];
 
 export const DISTRICTS: District[] = RAW.map(([en, bn, lat, lon]) => ({ en, bn, ...toXZ(lat, lon) }));
@@ -78,7 +79,7 @@ export const SPOTS = {
   karwanBazar: toXZ(23.751, 90.3932),
   hospital: toXZ(23.7392, 90.3962), // BIRDEM, Shahbag
   thana: toXZ(23.7388, 90.3942), // fictionalised Shahbag police station
-  shaheedMinar: toXZ(23.7268, 90.3966),
+  shaheedMinar: toXZ(23.72721, 90.39664), // OSM monument node
   bank: toXZ(23.7468, 90.3952), // fictional "Bishal Bank", Bangla Motor
   garage: toXZ(23.7455, 90.3805), // Dhanmondi lake side
   newMarket: toXZ(23.733, 90.3843),

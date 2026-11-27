@@ -70,7 +70,7 @@ export class Police {
       if (!hit || hit.dist > 30) continue;
       const ent = new VehicleEntity(SPECS.police, this.scene);
       ent.setDriver("police");
-      ent.model.root.position.set(hit.x, 1.2, hit.z);
+      ent.model.root.position.set(hit.x, hit.y + 1.2, hit.z);
       ent.model.root.rotation.y = Math.atan2(-hit.edge.dx, -hit.edge.dz);
       ent.enablePhysics(this.phys);
       ent.sirenOn = true;

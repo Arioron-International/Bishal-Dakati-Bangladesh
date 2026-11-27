@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { City } from "../world/city";
 import type { GEdge } from "../world/roadgraph";
-import { MAJOR_TYPES } from "../world/roadgraph";
+import { MAJOR_TYPES, walkable } from "../world/roadgraph";
 import { Character, randomLook, type NpcRole } from "../entities/character";
 import type { VehicleEntity } from "../entities/vehicles";
 import type { BarkKind } from "../content/barks";
@@ -64,7 +64,7 @@ export class Pedestrians {
 
   spawnAround(player: THREE.Vector3, minD: number, maxD: number): void {
     const a = this.rnd() * Math.PI * 2, d = minD + this.rnd() * (maxD - minD);
-    const hit = this.city.graph.nearestEdge(player.x + Math.cos(a) * d, player.z + Math.sin(a) * d, undefined, 2);
+    const hit = this.city.graph.nearestEdge(player.x + Math.cos(a) * d, player.z + Math.sin(a) * d, walkable, 2);
     if (!hit || hit.dist > 30) return;
     const r = this.rnd();
     const role: NpcRole = r < 0.08 ? "rickshawalla" : r < 0.11 ? "mastan" : r < 0.13 ? "police" : "civilian";
@@ -74,7 +74,7 @@ export class Pedestrians {
 
   /** Someone thrown out of their vehicle: they stumble out and run (or shout). */
   addEjected(char: Character, at: THREE.Vector3, role: NpcRole): Ped {
-    const hit = this.city.graph.nearestEdge(at.x, at.z)!;
+    const hit = this.city.graph.nearestEdge(at.x, at.z, walkable)!;
     char.pose = "walk";
     char.root.visible = true;
     char.root.position.set(0, 0, 0);
@@ -89,7 +89,7 @@ export class Pedestrians {
 
   /** On-foot cop that runs at the player. */
   spawnCop(at: THREE.Vector3): Ped {
-    const hit = this.city.graph.nearestEdge(at.x, at.z)!;
+    const hit = this.city.graph.nearestEdge(at.x, at.z, walkable)!;
     const p = this.make("police", hit.edge, hit.t, 1, "chase");
     p.pos.copy(at);
     return p;
@@ -269,7 +269,7 @@ export class Pedestrians {
   private walk(p: Ped, dt: number): void {
     p.t += p.speed * dt;
     if (p.t >= p.edge.len) {
-      const next = this.city.graph.nextEdge(p.edge.b, p.edge, this.rnd);
+      const next = this.city.graph.nextEdge(p.edge.b, p.edge, this.rnd, walkable);
       if (!next) {
         // turn around: use the reverse edge if it exists
         const back = this.city.graph.nodes[p.edge.b].out.map((i) => this.city.graph.edges[i]).find((e) => e.b === p.edge.a);
@@ -296,7 +296,7 @@ export class Pedestrians {
   }
 
   private rejoin(p: Ped): void {
-    const hit = this.city.graph.nearestEdge(p.pos.x, p.pos.z);
+    const hit = this.city.graph.nearestEdge(p.pos.x, p.pos.z, walkable);
     if (!hit) return this.remove(p);
     p.edge = hit.edge;
     p.t = hit.t;
@@ -311,7 +311,7 @@ export class Pedestrians {
       if (this.trafficPosts.has(s.node)) continue;
       if (Math.hypot(s.x - player.x, s.z - player.z) > 140) continue;
       if (s.node % 3 !== 0) continue; // only some junctions are manned
-      const hit = this.city.graph.nearestEdge(s.x, s.z)!;
+      const hit = this.city.graph.nearestEdge(s.x, s.z, walkable)!;
       const p = this.make("trafficPolice", hit.edge, hit.t, 1, "traffic");
       p.pos.set(s.x + 2, 0, s.z + 2);
       p.yaw = Math.random() * Math.PI * 2;

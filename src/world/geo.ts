@@ -79,7 +79,11 @@ export function centroid(p: number[]): [number, number] {
 }
 
 /** Flat ribbon along a polyline (roads, sidewalks, canals). UV: u across, v along (metres / vScale). */
-export function ribbon(b: GeoBuilder, p: number[], width: number, y: number, vScale: number, color: [number, number, number] = [1, 1, 1]): void {
+/** Flat strip along a polyline; `lift` raises each point (flyovers, ramps, viaducts). */
+export function ribbon(
+  b: GeoBuilder, p: number[], width: number, y: number, vScale: number,
+  color: [number, number, number] = [1, 1, 1], lift?: number[],
+): void {
   const n = p.length / 2;
   if (n < 2) return;
   const half = width / 2;
@@ -116,8 +120,9 @@ export function ribbon(b: GeoBuilder, p: number[], width: number, y: number, vSc
     nx *= half * m;
     nz *= half * m;
     const v = dist / vScale;
-    const L = b.vert(x + nx, y, z + nz, 0, 1, 0, 0, v, ...color);
-    const R = b.vert(x - nx, y, z - nz, 0, 1, 0, 1, v, ...color);
+    const yy = y + (lift ? lift[i] : 0);
+    const L = b.vert(x + nx, yy, z + nz, 0, 1, 0, 0, v, ...color);
+    const R = b.vert(x - nx, yy, z - nz, 0, 1, 0, 1, v, ...color);
     if (prevL >= 0) {
       // CCW seen from above
       b.tri(prevL, prevR, R);

@@ -6,12 +6,18 @@ export interface RoadIn {
   bn: string;
   o: number;
   p: number[];
+  /** 1 on bridges and flyovers. */
+  b?: number;
+  /** Height above ground per point, for elevated roads (tools/osm-bake.mjs). */
+  e?: number[];
 }
 
 export interface GNode {
   id: number;
   x: number;
   z: number;
+  /** Height above ground (flyovers). */
+  y: number;
   out: number[];
   major: boolean;
 }
@@ -26,6 +32,8 @@ export interface GEdge {
   dz: number;
   width: number;
   speed: number; // m/s typical
+  /** Part of a flyover or ramp above street level; pedestrians stay off it. */
+  elev: boolean;
 }
 
 const SPEED: Record<string, number> = {
@@ -43,7 +51,11 @@ export interface EdgeHit {
   dist: number;
   x: number;
   z: number;
+  y: number;
 }
+
+/** Edges people can walk along (not up on flyovers). */
+export const walkable = (e: GEdge): boolean => !e.elev;
 
 const CELL = 40;
 
@@ -60,7 +72,7 @@ export class RoadGraph {
       const major = MAJOR_TYPES.has(r.t);
       let prev = -1;
       for (let i = 0; i < r.p.length; i += 2) {
-        const n = this.nodeAt(r.p[i], r.p[i + 1]);
+        const n = this.nodeAt(r.p[i], r.p[i + 1], r.e ? r.e[i / 2] : 0);
         if (major) this.nodes[n].major = true;
         if (prev >= 0 && prev !== n) {
           this.addEdge(prev, n, ri, r);
@@ -76,12 +88,13 @@ export class RoadGraph {
     }
   }
 
-  private nodeAt(x: number, z: number): number {
-    const k = `${Math.round(x * 2)},${Math.round(z * 2)}`;
+  /** Nodes are shared by position and deck level, so a flyover never joins the road under it. */
+  private nodeAt(x: number, z: number, y: number): number {
+    const k = `${Math.round(x * 2)},${Math.round(z * 2)},${Math.round(y / 3)}`;
     let id = this.keyMap.get(k);
     if (id === undefined) {
       id = this.nodes.length;
-      this.nodes.push({ id, x, z, out: [], major: false });
+      this.nodes.push({ id, x, z, y, out: [], major: false });
       this.keyMap.set(k, id);
     }
     return id;
@@ -96,6 +109,7 @@ export class RoadGraph {
       id: this.edges.length, a, b, len, road,
       dx: (B.x - A.x) / len, dz: (B.z - A.z) / len,
       width: r.w, speed: SPEED[r.t] ?? 8,
+      elev: Math.max(A.y, B.y) > 0.5,
     };
     this.edges.push(e);
     A.out.push(e.id);
@@ -132,13 +146,19 @@ export class RoadGraph {
             const px = A.x + e.dx * t;
             const pz = A.z + e.dz * t;
             const d = Math.hypot(x - px, z - pz);
-            if (!best || d < best.dist) best = { edge: e, t, dist: d, x: px, z: pz };
+            if (!best || d < best.dist) best = { edge: e, t, dist: d, x: px, z: pz, y: this.heightOn(e, t) };
           }
         }
       }
       if (best && best.dist < r * CELL) break;
     }
     return best;
+  }
+
+  /** Deck height `t` metres along an edge. */
+  heightOn(e: GEdge, t: number): number {
+    const A = this.nodes[e.a];
+    return A.y + (this.nodes[e.b].y - A.y) * (t / e.len);
   }
 
   roadNameAt(x: number, z: number, maxDist = 30): { en: string; bn: string } | null {

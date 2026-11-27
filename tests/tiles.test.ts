@@ -34,3 +34,11 @@ describe("streamed tile grid", () => {
     expect(tileSeed(4, -7)).not.toBe(tileSeed(-7, 4));
   });
 });
+
+describe("tile runs", () => {
+  it("records where each run starts in the source polyline", () => {
+    // segment midpoints at x = 200, 400, 600, 800 fall in tiles 0, 1, 1, 2
+    const runs = splitRuns([100, 50, 300, 50, 500, 50, 700, 50, 900, 50], 400);
+    expect(runs.map((r) => r.i0)).toEqual([0, 1, 3]);
+  });
+});

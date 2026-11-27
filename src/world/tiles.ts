@@ -6,16 +6,17 @@ export const tileOf = (x: number, z: number, size: number): [number, number] => 
 /**
  * Split a polyline [x0,z0,x1,z1,...] into runs of consecutive segments, one run per stretch inside a
  * tile (a segment belongs to the tile holding its midpoint). Neighbouring runs share their joint point,
- * so the ribbons built from them meet without gaps.
+ * so the ribbons built from them meet without gaps. `i0` is the index of the run's first point in `p`,
+ * for slicing per-point data such as elevations.
  */
-export function splitRuns(p: number[], size: number): { key: string; p: number[] }[] {
-  const out: { key: string; p: number[] }[] = [];
-  let cur: { key: string; p: number[] } | null = null;
+export function splitRuns(p: number[], size: number): { key: string; p: number[]; i0: number }[] {
+  const out: { key: string; p: number[]; i0: number }[] = [];
+  let cur: { key: string; p: number[]; i0: number } | null = null;
   for (let i = 0; i + 3 < p.length; i += 2) {
     const [ti, tj] = tileOf((p[i] + p[i + 2]) / 2, (p[i + 1] + p[i + 3]) / 2, size);
     const key = tileKey(ti, tj);
     if (!cur || cur.key !== key) {
-      cur = { key, p: [p[i], p[i + 1]] };
+      cur = { key, p: [p[i], p[i + 1]], i0: i / 2 };
       out.push(cur);
     }
     cur.p.push(p[i + 2], p[i + 3]);

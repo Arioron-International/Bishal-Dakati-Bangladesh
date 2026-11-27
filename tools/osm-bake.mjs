@@ -126,20 +126,104 @@ function find(id) {
   }
   return -1;
 }
-/** Projected path; ways that leave the box keep their longest inside run. */
-function path(refs) {
-  let best = [], cur = [];
+/** Projected path; ways that leave the box keep their longest inside run. ids (optional) receives the kept node ids. */
+function path(refs, ids = null) {
+  let best = [], cur = [], bestIds = [], curIds = [];
   for (const id of refs) {
     const i = find(id);
     if (i < 0) {
-      if (cur.length > best.length) best = cur;
+      if (cur.length > best.length) [best, bestIds] = [cur, curIds];
       cur = [];
+      curIds = [];
       continue;
     }
     cur.push(r1(nodeX[i]), r1(nodeZ[i]));
+    curIds.push(id);
   }
-  return cur.length > best.length ? cur : best;
+  if (cur.length > best.length) [best, bestIds] = [cur, curIds];
+  if (ids) ids.push(...bestIds);
+  return best;
 }
+
+// ---------------------------------------------------------------- elevation: flyovers, expressway, metro viaduct
+// Elevated ways (bridge / viaduct / layer > 0) rise from "touchdown" nodes they share with ground-level ways at a
+// road-like slope, up to a deck height set by their layer. Short canal bridges become gentle humps; flyovers get
+// real ramps; Metro Line 6 (railway=subway on a viaduct) sits on its 12 m deck.
+const isElevated = (t) => !t.tunnel && ((t.bridge && t.bridge !== "no") || Number(t.layer) > 0);
+const isRoad = (t) => t.highway && ROAD_WIDTH[t.highway];
+const isRail = (t) => t.railway === "rail" || t.railway === "subway" || t.railway === "light_rail";
+const deckOf = (t) => (isRail(t) ? (t.railway === "subway" || t.railway === "light_rail" ? 12 : 7.5) : 7.5 * Math.max(1, Math.min(3, Number(t.layer) || 1)));
+
+function elevationField(kind, slope) {
+  const touch = new Set();
+  const adj = new Map(); // node id -> [[id, metres]]
+  const link = (a, b, d) => {
+    if (!adj.has(a)) adj.set(a, []);
+    adj.get(a).push([b, d]);
+  };
+  for (const w of ways) {
+    if (!kind(w.tags)) continue;
+    if (!isElevated(w.tags)) {
+      for (const id of w.refs) touch.add(id);
+      continue;
+    }
+    for (let k = 1; k < w.refs.length; k++) {
+      const a = find(w.refs[k - 1]), b = find(w.refs[k]);
+      if (a < 0 || b < 0) continue;
+      const d = Math.hypot(nodeX[a] - nodeX[b], nodeZ[a] - nodeZ[b]);
+      link(w.refs[k - 1], w.refs[k], d);
+      link(w.refs[k], w.refs[k - 1], d);
+    }
+  }
+  // multi-source Dijkstra from touchdowns over the elevated network
+  const dist = new Map();
+  const heap = [];
+  const pushH = (d, id) => {
+    heap.push([d, id]);
+    for (let i = heap.length - 1; i > 0;) {
+      const p = (i - 1) >> 1;
+      if (heap[p][0] <= heap[i][0]) break;
+      [heap[p], heap[i]] = [heap[i], heap[p]];
+      i = p;
+    }
+  };
+  const popH = () => {
+    const top = heap[0], last = heap.pop();
+    if (heap.length) {
+      heap[0] = last;
+      for (let i = 0; ;) {
+        const l = i * 2 + 1, r = l + 1;
+        let m = i;
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+        if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+        if (m === i) break;
+        [heap[m], heap[i]] = [heap[i], heap[m]];
+        i = m;
+      }
+    }
+    return top;
+  };
+  for (const id of adj.keys()) if (touch.has(id)) { dist.set(id, 0); pushH(0, id); }
+  while (heap.length) {
+    const [d, id] = popH();
+    if (d > dist.get(id)) continue;
+    for (const [n, w] of adj.get(id)) {
+      const nd = d + w;
+      if (nd < (dist.get(n) ?? Infinity)) { dist.set(n, nd); pushH(nd, n); }
+    }
+  }
+  return (id, deck) => (adj.has(id) ? Math.min(deck, slope * (dist.get(id) ?? Infinity)) : 0);
+}
+const roadLift = elevationField(isRoad, 0.065);
+const railLift = elevationField(isRail, 0.035);
+/** Heights for an elevated way's kept points, or null when it stays (nearly) on the ground. */
+function lift(w, ids, fn) {
+  if (!isElevated(w.tags)) return null;
+  const deck = deckOf(w.tags);
+  const e = ids.map((id) => r1(fn(id, deck)));
+  return Math.max(...e) > 0.3 ? e : null;
+}
+let elevated = 0;
 
 // ---------------------------------------------------------------- classify
 const roads = [], canals = [], rails = [];
@@ -191,20 +275,34 @@ function addArea(pick, big, p, name) {
 
 for (const w of ways) {
   const t = w.tags;
-  const p = path(w.refs);
+  const ids = [];
+  const p = path(w.refs, ids);
   if (p.length < 4) continue;
   if (t.highway && ROAD_WIDTH[t.highway]) {
     const lanes = Number(t.lanes);
     let width = ROAD_WIDTH[t.highway];
     if (lanes > 0) width = Math.max(width * 0.6, lanes * 3.3);
     const r = { t: t.highway, w: r1(width), n: t["name:en"] ?? t.name ?? "", bn: t["name:bn"] ?? "", o: t.oneway === "yes" ? 1 : 0, p };
-    if (t.bridge === "yes" || Number(t.layer) > 0) r.b = 1;
+    if (isElevated(t)) r.b = 1;
+    const e = lift(w, ids, roadLift);
+    if (e) {
+      r.e = e;
+      elevated++;
+    }
     roads.push(r);
     for (let i = 0; i < p.length; i += 2) {
       minX = Math.min(minX, p[i]); maxX = Math.max(maxX, p[i]);
       minZ = Math.min(minZ, p[i + 1]); maxZ = Math.max(maxZ, p[i + 1]);
     }
-  } else if (t.railway) rails.push({ t: t.railway, p, b: t.bridge === "yes" || Number(t.layer) > 0 ? 1 : 0, n: t.name ?? "" });
+  } else if (t.railway) {
+    const r = { t: t.railway, p, b: isElevated(t) ? 1 : 0, n: t["name:en"] ?? t.name ?? "" };
+    const e = lift(w, ids, railLift);
+    if (e) {
+      r.e = e;
+      elevated++;
+    }
+    rails.push(r);
+  }
   else if (t.building) addBuilding(w.id, t, p);
   else if (t.natural === "water") addArea((x) => x.water, bigWater, p, t.name);
   else if (t.waterway) canals.push({ p, w: t.waterway === "river" ? 30 : t.waterway === "canal" ? 10 : 4 });
@@ -271,6 +369,7 @@ const index = {
 };
 const is = JSON.stringify(index);
 writeFileSync(`${OUT}/index.json`, is);
+console.log(`elevated ways ${elevated}`);
 console.log(`roads ${roads.length}, rails ${rails.length}, canals ${canals.length}, big water ${bigWater.length}, big parks ${bigParks.length}`);
 console.log(`buildings ${nb} in ${tiles.size} tiles (${tagged} with real heights), multipolygon rings ${relDone}`);
 console.log(`places ${places.length}, landmarks ${landmarks.length}`);
