@@ -19,6 +19,8 @@ export interface LandmarkDef {
 
 export const LANDMARKS: LandmarkDef[] = [
   { id: "sangsad", en: "Jatiya Sangsad Bhaban", bn: "জাতীয় সংসদ ভবন", x: -1477.3, z: -2000, yaw: 0, hide: ["National Parliament House"] },
+  // Rangmahal footprint is 54 x 30 m, long axis 13.5 deg off east-west; +z of the model faces the Buriganga
+  { id: "ahsan", en: "Ahsan Manzil", bn: "আহসান মঞ্জিল", x: 1329.2, z: 3917.1, yaw: -0.2356, hide: ["Ahsan Manzil"] },
 ];
 
 /** True when an OSM building is the footprint of a modelled landmark. */

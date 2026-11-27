@@ -267,3 +267,86 @@ def out_path():
     if not argv:
         raise SystemExit("usage: blender -b --python script.py -- <out.glb>")
     return argv[0]
+
+
+# ---- architecture helpers (landmarks) -----------------------------------------
+
+def prism(name, pts, axis, length, m):
+    """Extrude a 2D outline through the origin along a game axis. pts are (x, y) for axis 'z', (z, y) for 'x'."""
+    verts = []
+    for side in (-length / 2, length / 2):
+        for a, b in pts:
+            verts.append(G(a, b, side) if axis == "z" else G(side, b, a))
+    n = len(pts)
+    faces = [list(range(n)), list(range(2 * n - 1, n - 1, -1))]
+    for i in range(n):
+        j = (i + 1) % n
+        faces.append([i, j, n + j, n + i])
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(v) for v in verts], [], faces)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(ob)
+    ob.data.materials.append(m)
+    return ob
+
+
+def circle_pts(r, cy, seg=40):
+    return [(r * math.cos(2 * math.pi * i / seg), cy + r * math.sin(2 * math.pi * i / seg)) for i in range(seg)]
+
+
+def tri_pts(s, cy):
+    h = s * math.sqrt(3) / 2
+    return [(-s / 2, cy - h / 3), (s / 2, cy - h / 3), (0, cy + 2 * h / 3)]
+
+
+def arch_pts(w, base, top, seg=16):
+    """Rectangle from y=base up to a semicircular head peaking at y=top."""
+    r = w / 2
+    spring = top - r
+    pts = [(-r, base), (r, base)]
+    for i in range(seg + 1):
+        a = math.pi * i / seg
+        pts.append((r * math.cos(a), spring + r * math.sin(a)))
+    return pts
+
+
+def select_only(ob):
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    bpy.context.view_layer.objects.active = ob
+    ob.select_set(True)
+
+
+def cut(target, cutters):
+    """Boolean-subtract cutters from target; cut faces take the cutter's (dark) material."""
+    c = join("cutter", cutters) if len(cutters) > 1 else cutters[0]
+    mod = target.modifiers.new("cut", "BOOLEAN")
+    mod.operation = "DIFFERENCE"
+    mod.solver = "EXACT"
+    mod.use_self = True  # bands overlap the walls inside the joined mesh
+    mod.use_hole_tolerant = True
+    mod.object = c
+    select_only(target)
+    bpy.ops.object.modifier_apply(modifier="cut")
+    bpy.data.objects.remove(c, do_unlink=True)
+    return target
+
+
+def place(ob, x, z, yaw):
+    """Rotate about the block's own vertical axis, then move it to (x, z). Origins may sit mid-height."""
+    select_only(ob)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    ob.rotation_euler = (0, 0, yaw)
+    ob.location = G(x, 0, z)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    return ob
+
+
+def flat(ob):
+    ob.data.polygons.foreach_set("use_smooth", [False] * len(ob.data.polygons))
+    return ob

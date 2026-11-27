@@ -155,7 +155,7 @@ export class Game implements MissionHost {
     this.city = await City.load(`${import.meta.env.BASE_URL}world/dhaka/index.json`, this.scene, this.phys, this.settings.quality, SPOTS.start, (f, l) => this.loading.progress(0.05 + f * 0.8, l));
     this.loading.progress(0.86, "Painting the rickshaws");
     await loadVehicleModels(import.meta.env.BASE_URL, (f) => this.loading.progress(0.86 + f * 0.01, "Painting the rickshaws"));
-    await loadLandmarks(import.meta.env.BASE_URL, this.city.group, (f) => this.loading.progress(0.87 + f * 0.01, "Raising Sangsad Bhaban"));
+    await loadLandmarks(import.meta.env.BASE_URL, this.city.group, (f) => this.loading.progress(0.87 + f * 0.01, "Raising the landmarks"));
     this.loading.progress(0.88, "Drawing the map");
     await frame();
     this.cityMap = new CityMap(this.city.data);
