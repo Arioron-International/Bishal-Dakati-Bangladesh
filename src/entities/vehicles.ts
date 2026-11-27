@@ -4,6 +4,16 @@ import { SPECS, Vehicle, type VehicleKind, type VehicleSpec } from "../physics/v
 import type { PhysicsWorld } from "../physics/world";
 import { busLivery, plateTexture, rickshawArt, truckBack, BN_FONT } from "../world/textures";
 import { Character, randomLook, type NpcRole } from "./character";
+import { instantiateBody, instantiateWheel, vehicleTemplate } from "../world/models";
+
+/** Canvas textures default to flipY; glTF UVs expect the image unflipped. */
+const forGltf = (t: THREE.Texture): THREE.Texture => {
+  const c = t.clone();
+  c.flipY = false;
+  c.needsUpdate = true;
+  return c;
+};
+const VINYL_COLOURS = [0x1a1a1a, 0xc62828, 0x1565c0, 0x2e7d32, 0x6a1b9a, 0xf9a825, 0xd81b60];
 
 export interface VehicleModel {
   root: THREE.Group;
@@ -110,7 +120,21 @@ export function buildModel(kind: VehicleKind, seed = Math.random() * 1e6): Vehic
   const plate = new THREE.MeshStandardMaterial({ map: plateTexture(seed | 0), roughness: 0.5 });
   const bottom = -hy; // chassis bottom in local space
 
-  switch (kind) {
+  const tpl = vehicleTemplate(kind);
+  if (tpl) {
+    // detailed Blender model; this vehicle gets its own plate, art and vinyl colours
+    const pick = <T,>(a: T[]) => a[(r() * a.length) | 0];
+    root.add(instantiateBody(tpl, {
+      headlight: m.headlights!,
+      brakelight: m.brakelights!,
+      plate: new THREE.MeshStandardMaterial({ map: forGltf(plateTexture(seed | 0)), roughness: 0.5 }),
+      rickshaw_art: new THREE.MeshStandardMaterial({ map: forGltf(rickshawArt(seed | 0)), roughness: 0.6, side: THREE.DoubleSide }),
+      recolour: { hood_vinyl: pick(VINYL_COLOURS), seat_vinyl: pick(VINYL_COLOURS) },
+    }));
+    m.driverSeat = tpl.seat?.clone() ?? new THREE.Vector3(0, bottom + 0.4, -0.5);
+    m.exitSide = tpl.exit?.clone() ?? new THREE.Vector3(-(hx + 0.6), 0, 0);
+    if (tpl.pose) m.driverPose = tpl.pose;
+  } else switch (kind) {
     case "cng": {
       const green = M(0x1f8f3a, 0.45, 0.2);
       root.add(rbox(1.3, 0.55, 2.5, 0.15, green, 0, bottom + 0.45, 0.1));
@@ -277,7 +301,7 @@ export function buildModel(kind: VehicleKind, seed = Math.random() * 1e6): Vehic
   ];
   const wy = -hy + 0.1 - spec.suspensionRest;
   for (const w of wheelsDef) {
-    const wh = wheel(spec.wheelRadius, kind === "rickshaw" ? 0.05 : kind === "cng" ? 0.16 : 0.24, kind === "rickshaw");
+    const wh = tpl ? instantiateWheel(tpl) : wheel(spec.wheelRadius, kind === "rickshaw" ? 0.05 : kind === "cng" ? 0.16 : 0.24, kind === "rickshaw");
     wh.position.set(w.x, wy, w.z);
     root.add(wh);
     m.wheels!.push(wh);

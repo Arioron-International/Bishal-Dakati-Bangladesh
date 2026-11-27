@@ -42,6 +42,7 @@ npm run dev      # http://localhost:5173
 npm run build    # typecheck + production build into dist/
 npm test         # vitest
 npm run bake     # rebuild public/world/dhaka.json from data/raw/dhaka.json (OSM Overpass export)
+npm run models   # rebuild the detailed GLB vehicles in public/models/ with Blender (needs Blender 4+)
 ```
 
 ## Controls
@@ -68,6 +69,7 @@ Gamepads with an Xbox layout are supported.
 - `src/game`: game orchestrator, camera, missions, wanted level, effects
 - `src/ui`: HUD, map, menus, age gate
 - `tools/osm-bake.mjs`: converts the OSM export into the game's map format
+- `tools/blender/`: Blender Python scripts that model the detailed vehicles (CNG, rickshaw); `preview.py` renders a turnaround for review. `src/world/models.ts` loads them and falls back to the procedural models if a GLB is missing
 
 ## Content notes
 This is fiction. All posters, billboards, brands, parties, politicians and characters in the game are invented. Real place names are used for geography only. Map data © OpenStreetMap contributors (ODbL).

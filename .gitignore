@@ -7,3 +7,5 @@ dist/
 .DS_Store
 # raw OSM downloads (re-fetched by tools/osm-fetch)
 data/raw/
+# Blender preview renders
+tools/blender/.out/

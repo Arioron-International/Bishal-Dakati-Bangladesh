@@ -3,6 +3,7 @@ import { createPhysics, type PhysicsWorld } from "../physics/world";
 import { SPECS, type VehicleKind } from "../physics/vehicle";
 import { City, type Quality } from "../world/city";
 import { Sky } from "../world/sky";
+import { loadVehicleModels } from "../world/models";
 import { SPOTS, districtAt } from "../world/places";
 import { Post } from "../core/post";
 import { Input, type DriveInput } from "../core/input";
@@ -151,6 +152,8 @@ export class Game implements MissionHost {
     this.loading.progress(0.01, "Starting physics");
     this.phys = await createPhysics();
     this.city = await City.load(`${import.meta.env.BASE_URL}world/dhaka.json`, this.scene, this.phys, this.settings.quality, (f, l) => this.loading.progress(0.05 + f * 0.8, l));
+    this.loading.progress(0.86, "Painting the rickshaws");
+    await loadVehicleModels(import.meta.env.BASE_URL, (f) => this.loading.progress(0.86 + f * 0.02, "Painting the rickshaws"));
     this.loading.progress(0.88, "Drawing the map");
     await frame();
     this.cityMap = new CityMap(this.city.data);
