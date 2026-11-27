@@ -3,8 +3,11 @@ import { Input } from "./core/input";
 import { startLoop } from "./core/loop";
 import { addGround, createPhysics } from "./physics/world";
 import { SEDAN, Vehicle } from "./physics/vehicle";
+import { ageGate } from "./ui/agegate";
+import { createHud } from "./ui/hud";
 
 async function boot(): Promise<void> {
+  await ageGate();
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -47,7 +50,8 @@ async function boot(): Promise<void> {
   scene.add(carMesh);
 
   const input = new Input();
-  const speedEl = document.getElementById("speed")!;
+  const hud = createHud();
+  let clockMinutes = 17 * 60 + 30; // evening start: hazy golden hour
   const camPos = new THREE.Vector3();
 
   window.addEventListener("resize", () => {
@@ -75,7 +79,21 @@ async function boot(): Promise<void> {
       camera.position.copy(camPos);
       camera.lookAt(t.x, t.y + 1, t.z);
 
-      speedEl.textContent = Math.round(car.speedKmh).toString();
+      clockMinutes = (clockMinutes + 1 / 30) % (24 * 60); // 1 game minute per 2 real seconds
+      hud.update({
+        speedKmh: car.speedKmh,
+        health: 1,
+        armor: 0.6,
+        money: 25000,
+        wanted: 0,
+        hour: Math.floor(clockMinutes / 60),
+        minute: clockMinutes % 60,
+        street: "Test Road",
+        district: "Dhaka",
+        heading: Math.atan2(back.x, back.z) + Math.PI,
+        x: t.x,
+        z: t.z,
+      });
       renderer.render(scene, camera);
     },
   });
