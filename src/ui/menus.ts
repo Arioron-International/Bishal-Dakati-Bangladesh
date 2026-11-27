@@ -5,9 +5,8 @@ import { formatClock, formatMoney } from "./format";
 
 const LOGO = (cls = "") => `
   <div class="logo ${cls}">
-    <span class="l1">Bishal</span><span class="l2">Dakati</span>
     <span class="bnl">বিশাল ডাকাতি</span>
-    <span class="country">BANGLADESH</span>
+    <span class="en"><i class="flag"></i>Bishal Dakati · Bangladesh</span>
   </div>`;
 
 const TIPS: [string, string][] = [
@@ -69,23 +68,18 @@ function paintSkyline(c: HTMLCanvasElement): void {
   const W = (c.width = innerWidth * Math.min(devicePixelRatio, 1.5));
   const H = (c.height = innerHeight * Math.min(devicePixelRatio, 1.5));
   const g = c.getContext("2d")!;
-  const sky = g.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, "#1a0f2e");
-  sky.addColorStop(0.35, "#6b1f5c");
-  sky.addColorStop(0.6, "#e2524b");
-  sky.addColorStop(0.78, "#ffb257");
-  sky.addColorStop(1, "#ffd98a");
-  g.fillStyle = sky;
-  g.fillRect(0, 0, W, H);
-  // smoggy sun
-  const sx = W * 0.68, sy = H * 0.66;
-  const sun = g.createRadialGradient(sx, sy, 0, sx, sy, H * 0.35);
-  sun.addColorStop(0, "rgba(255,240,200,1)");
-  sun.addColorStop(0.08, "rgba(255,210,140,.9)");
-  sun.addColorStop(0.3, "rgba(255,150,90,.25)");
-  sun.addColorStop(1, "rgba(255,120,80,0)");
-  g.fillStyle = sun;
-  g.fillRect(0, 0, W, H);
+  // flat poster-style sky bands, like a rickshaw-art backboard
+  const bands: [number, string][] = [[0, "#2b2340"], [0.3, "#5a2e55"], [0.48, "#b8443f"], [0.62, "#e8803f"], [0.74, "#f3b45a"]];
+  for (let i = 0; i < bands.length; i++) {
+    const y0 = bands[i][0] * H, y1 = (bands[i + 1]?.[0] ?? 1) * H;
+    g.fillStyle = bands[i][1];
+    g.fillRect(0, y0, W, y1 - y0 + 1);
+  }
+  // flat sun disc
+  g.fillStyle = "#ffe2a0";
+  g.beginPath();
+  g.arc(W * 0.68, H * 0.62, H * 0.07, 0, Math.PI * 2);
+  g.fill();
   let seed = 7;
   const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const layer = (base: number, maxH: number, col: string, details: boolean) => {
@@ -143,12 +137,6 @@ function paintSkyline(c: HTMLCanvasElement): void {
     g.quadraticCurveTo(bx, by + s * 0.25, bx - s, by - s * 0.4);
     g.fill();
   }
-  const vg = g.createLinearGradient(0, 0, W, 0);
-  vg.addColorStop(0, "rgba(5,4,10,.85)");
-  vg.addColorStop(0.5, "rgba(5,4,10,.1)");
-  vg.addColorStop(1, "rgba(5,4,10,0)");
-  g.fillStyle = vg;
-  g.fillRect(0, 0, W, H);
 }
 
 export class LoadingScreen {
@@ -279,7 +267,8 @@ export class MainMenu {
     this.el.id = "menu";
     this.el.className = "screen";
     this.el.innerHTML = `
-      <div class="logo-wrap">${LOGO()}</div>
+      <div class="side-panel">
+      ${LOGO()}
       <nav>
         <button class="mi" data-a="story">Story Mode<small>গল্প</small></button>
         <div class="sub" data-sub="story">
@@ -291,11 +280,14 @@ export class MainMenu {
         <button class="mi" data-a="controls">Controls<small>নিয়ন্ত্রণ</small></button>
         <button class="mi" data-a="credits">Credits<small>ক্রেডিট</small></button>
       </nav>
-      <div class="news"><h4>DHAKA TODAY</h4>
-        <div class="bn">হাতিরঝিলে রহস্যময় ডাকাত দল। পুলিশ বলছে "আমরা কাজ করছি।"</div>
-        <div style="opacity:.7;margin-top:6px">Mystery crew spotted near Hatirjheel. Police say they are "working on it." Traffic jam at Karwan Bazar enters its 14th year.</div>
+      <div class="foot">v0.9 · Vortarz Games · Arioron International · 18+<br>Map data © OpenStreetMap contributors (ODbL)</div>
       </div>
-      <div class="foot"><span>v0.9 · Vortarz Games · Arioron International · 18+</span><span>Map data © OpenStreetMap contributors (ODbL)</span></div>`;
+      <div class="news"><h4>দৈনিক হট্টগোল <small>আজকের ঢাকা</small></h4>
+        <div class="item"><div class="bn">হাতিরঝিলে রহস্যময় ডাকাত দল। পুলিশ বলছে "আমরা কাজ করছি।"</div>
+          <div class="en">Mystery crew spotted near Hatirjheel. Police say they are "working on it."</div></div>
+        <div class="item"><div class="bn">কারওয়ান বাজারের জ্যাম ১৪ বছরে পা দিল। কেক কাটবেন যাত্রীরা।</div>
+          <div class="en">Karwan Bazar traffic jam turns 14. Commuters to cut a cake.</div></div>
+      </div>`;
     document.body.appendChild(this.el);
     this.el.querySelectorAll<HTMLButtonElement>(".mi").forEach((b) => {
       b.addEventListener("mouseenter", () => actions.uiSound("hover"));

@@ -11,16 +11,16 @@ export function ageGate(): Promise<void> {
     gate.id = "age-gate";
     gate.innerHTML = `
       <div class="card">
-        <h1>BISHAL DAKATI</h1>
-        <h2>BANGLADESH</h2>
-        <div class="badge">18+</div>
+        <h1 class="bn">বিশাল ডাকাতি</h1>
+        <div>Bishal Dakati · Bangladesh</div>
+        <div class="badge">১৮+</div>
         <p>
           This game is for adults only. It contains strong violence, strong language
           (including Bangla profanity), drug and alcohol references, and mature themes.
           All characters, brands, parties and events are fictional.
         </p>
-        <button class="primary" id="age-yes">I AM 18 OR OLDER</button>
-        <button id="age-no">LEAVE</button>
+        <button class="primary" id="age-yes">আমার বয়স ১৮+ · I am 18 or older</button>
+        <button id="age-no">চলে যাই · Leave</button>
       </div>`;
     document.body.appendChild(gate);
 
@@ -31,7 +31,7 @@ export function ageGate(): Promise<void> {
     });
     gate.querySelector("#age-no")!.addEventListener("click", () => {
       gate.querySelector(".card")!.innerHTML =
-        "<h1>SEE YOU LATER</h1><p>You must be 18 or older to play.</p>";
+        "<h1 class='bn'>পরে দেখা হবে</h1><p>You must be 18 or older to play.</p>";
     });
   });
 }

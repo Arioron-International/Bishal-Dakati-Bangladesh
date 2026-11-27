@@ -509,7 +509,7 @@ export class Game implements MissionHost {
       this.done.push(def.id);
       this.addMoney(def.reward);
       this.audio.missionPassed();
-      this.hud.showBig("passed", "MISSION PASSED", def.title.bn, `<div class="reward">+${formatMoney(def.reward)}</div>`, 6, false);
+      this.hud.showBig("passed", def.title.bn, `Mission passed · ${def.title.en}`, `<div class="reward">+${formatMoney(def.reward)}</div>`, 6);
       this.log.push(`Passed: ${def.title.en} · +${formatMoney(def.reward)}`);
       this.save();
       if (!nextMission(this.done))
@@ -519,7 +519,7 @@ export class Game implements MissionHost {
         });
     } else if (result) {
       this.audio.sting("fail");
-      this.hud.showBig("failed", "MISSION FAILED", result.fail, "", 5, false);
+      this.hud.showBig("failed", "কাজ হয় নাই!", `Mission failed · ${result.fail}`, "", 5);
       this.log.push(`Failed: ${def.title.en} — ${result.fail}`);
     }
     this.marker(null);
@@ -1131,11 +1131,11 @@ export class Game implements MissionHost {
     if (this.mission) this.endMission({ fail: kind === "wasted" ? "You died." : "You got arrested." });
     if (kind === "wasted") {
       this.audio.sting("wasted");
-      this.hud.showBig("wasted", "খতম", "YOU'RE FINISHED", "<p>Taken to BIRDEM Hospital, Shahbag</p>", 5.4);
+      this.hud.showBig("wasted", "খতম!", "You're finished", "<p>Taken to BIRDEM Hospital, Shahbag</p>", 5.4);
       if (!this.player.vehicle) this.player.char.pose = "knocked";
     } else {
       this.audio.sting("busted");
-      this.hud.showBig("busted", "ধরা খাইছস!", "ARRESTED", "<p>Taken to Shahbag Thana</p>", 5.4);
+      this.hud.showBig("busted", "ধরা খাইছস!", "Arrested", "<p>Taken to Shahbag Thana</p>", 5.4);
       if (!this.player.vehicle) this.player.char.pose = "hands-up";
     }
   }

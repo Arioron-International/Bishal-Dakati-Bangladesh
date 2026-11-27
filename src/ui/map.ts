@@ -57,10 +57,7 @@ export class CityMap {
 
   private render(): void {
     const ctx = this.image.getContext("2d")!;
-    const g = ctx.createLinearGradient(0, 0, this.w, this.h);
-    g.addColorStop(0, "#1d2433");
-    g.addColorStop(1, "#262033");
-    ctx.fillStyle = g;
+    ctx.fillStyle = "#1f2433";
     ctx.fillRect(0, 0, this.w, this.h);
     ctx.fillStyle = "#2c5a3a";
     for (const p of this.data.parks) {

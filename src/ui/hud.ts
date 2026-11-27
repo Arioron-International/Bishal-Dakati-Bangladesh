@@ -24,6 +24,38 @@ export interface HudFrame {
   speedMap: number;
 }
 
+export type ResultKind = "wasted" | "busted" | "passed" | "failed";
+
+const STAMPS: Record<ResultKind, string> = {
+  wasted: "খতম · FINISHED",
+  busted: "গ্রেফতার · ARRESTED",
+  passed: "সফল · MISSION PASSED",
+  failed: "ব্যর্থ · MISSION FAILED",
+};
+
+/** Satirical front-page lines for the fictional "Daily Hullabaloo". */
+const HEADLINES: Record<ResultKind, [string, string][]> = {
+  wasted: [
+    ["রাস্তায় আরেকজন বীর শহীদ, জ্যাম যথারীতি অটুট", "Another road hero falls; the traffic jam survives unharmed"],
+    ["হাসপাতালের বিল দেখে রোগী আবার অজ্ঞান", "Patient sees hospital bill, faints a second time"],
+    ["প্রত্যক্ষদর্শী: \"আমি তো শুধু ভিডিও করতেছিলাম\"", "Eyewitness: \"I was only filming it\""],
+  ],
+  busted: [
+    ["থানায় চা-নাস্তার খরচ বাড়ল, আসামি হতাশ", "Cost of 'tea money' at the thana goes up; suspect disappointed"],
+    ["পুলিশ: \"অপরাধী ধরা পড়েছে, জ্যাম এখনো পলাতক\"", "Police: \"Suspect caught. The traffic jam is still at large\""],
+    ["গ্রেফতারের পর আসামির প্রথম প্রশ্ন: \"ওয়াইফাই আছে?\"", "Suspect's first question after arrest: \"Is there Wi-Fi?\""],
+  ],
+  passed: [
+    ["শহরে রহস্যময় দলের নতুন কাণ্ড, পুলিশ বলছে \"তদন্ত চলছে\"", "Mystery crew strikes again; police say \"investigation ongoing\""],
+    ["এলাকাবাসী: \"আমরা কিছু দেখি নাই, কিছু শুনি নাই\"", "Locals: \"We saw nothing, we heard nothing\""],
+    ["বিশাল ভাই খুশি, এলাকায় মিষ্টি বিতরণ", "Bishal bhai pleased; sweets handed out in the neighbourhood"],
+  ],
+  failed: [
+    ["পরিকল্পনা ছিল, বাস্তবায়ন ছিল না", "There was a plan. There was no execution"],
+    ["বিশাল ভাই ফোন ধরছেন না", "Bishal bhai is not picking up the phone"],
+  ],
+};
+
 const el = <T extends HTMLElement = HTMLElement>(root: ParentNode, sel: string) => root.querySelector(sel) as T;
 
 /** The in-game heads-up display. All DOM, drawn over the WebGL canvas. */
@@ -163,10 +195,15 @@ export class Hud {
     this.hurt = Math.min(1, this.hurt + amount);
   }
 
-  /** Full-screen result: finished / arrested / mission passed / failed. */
-  showBig(kind: "wasted" | "busted" | "passed" | "failed", h1: string, h2: string, extra = "", secs = 5, bnTitle = true): void {
+  /** Result card (finished / arrested / mission passed / failed), styled as a clipping from a fictional tabloid. */
+  showBig(kind: ResultKind, h1: string, h2: string, extra = "", secs = 5): void {
+    const [bn, en] = HEADLINES[kind][Math.floor(Math.random() * HEADLINES[kind].length)];
     this.big.className = `on ${kind}`;
-    this.big.innerHTML = `<div class="band"><h1 class="${bnTitle ? "bn" : ""}">${h1}</h1><h2>${h2}</h2>${extra}</div>`;
+    this.big.innerHTML = `<div class="paper">
+      <div class="mast"><b class="bn">দৈনিক হট্টগোল</b><span>ঢাকা · দাম ৫ টাকা</span></div>
+      <div class="stamp">${STAMPS[kind]}</div>
+      <h1 class="bn">${h1}</h1><h2>${esc(h2)}</h2>
+      <div class="head"><span class="bn">${bn}</span><small>${en}</small></div>${extra}</div>`;
     this.bigTimer = secs;
   }
 
@@ -176,7 +213,7 @@ export class Hud {
   }
 
   titleCard(t1: string, t2: string, t3: string, secs = 6): void {
-    this.title.innerHTML = `<div class="t1">${t1}</div><div class="t2">${t2}</div><div class="t3">${t3}</div>`;
+    this.title.innerHTML = `<div class="t1">${t1}</div><div class="t3">${t3}</div><div class="t2">${t2}</div>`;
     this.title.classList.add("on");
     this.titleTimer = secs;
   }
