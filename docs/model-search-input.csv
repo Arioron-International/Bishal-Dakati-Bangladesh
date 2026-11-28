@@ -1,0 +1,501 @@
+rank,name,category,x,z,height_m,footprint_m2
+1,Bangladesh Insulator and Sanitaryware Factory Ltd. (BISF),Industrial / factory / utility,-4247.7,-7287.4,19.2,45999
+2,Jamuna Future Park,Other named building,3136.9,-7658.7,19.2,45377
+3,Salimullah Muslim Hall,Other named building,-246.6,1616.9,6.4,18110
+4,Centrepoint,Mall / market / shopping,1319.6,-11995.2,48,13756
+5,National Institute of Diseases of the Chest,Hospital / clinic / medical,1752.9,-3612.2,51.2,13584
+6,Hajj Camp,Other named building,1906.3,-11765.2,41.6,11086
+7,BUET Old Academic Building (OAB),Other named building,-9.9,1792.3,48,10737
+8,NAC (North Academic Building),Other named building,3356.9,-7868.8,35.2,10199
+9,Government Printing Press,Culture / museum / library / media,777.0,-1944.3,28.8,9721
+10,GPO,Government / office / bank,1858.9,1659.1,22.4,9115
+11,Bongo Bazar Shopping Complex,Mall / market / shopping,1324.1,2228.4,35.2,8327
+12,HURDCO International School,School,3280.2,-7498.8,51.2,8165
+13,National Board Of Revenue (NBR),Government / office / bank,1645.4,964.6,44.8,8000
+14,JW Marriott,Other named building,2967.2,-7736.5,38.4,7963
+15,Mugda Medical College & Hospital,Hospital / clinic / medical,3768.8,1273.7,28.8,7419
+16,CAAB MT,Other named building,801.8,-12345.3,19.2,7204
+17,BIMAN MT,Other named building,909.3,-12160.5,22.4,7163
+18,Supreme Court Annex Building,Government / office / bank,882.0,1327.2,6.4,6950
+19,SKS Tower,Mall / market / shopping,386.4,-3822.1,28.8,6888
+20,Dhaka Trade Center,Mall / market / shopping,1871.7,2271.8,12.8,6868
+21,City Corporation Market,Mall / market / shopping,-2316.4,-7743.5,16,6762
+22,"Dr. Muhammad Shahidullah Hall, Dhaka University",University / college,877.4,2009.7,9.6,6683
+23,Walton Hi-Tech Industries PLC,Industrial / factory / utility,4556.5,-7797.7,19.2,6423
+24,Museum of Independence,Culture / museum / library / media,557.9,1111.7,3.2,6351
+25,Kurmitola General Hospital,Hospital / clinic / medical,1674.1,-8313.8,28.8,6297
+26,"Fazlul Haque Muslim Hall, Dhaka University",University / college,1075.1,1971.3,9.6,6079
+27,Z.H Sikder hospital,Hospital / clinic / medical,-3474.0,333.8,41.6,5847
+28,South Plaza,Mall / market / shopping,-1456.7,-1853.2,3.2,5709
+29,Shaheed Suhrawardi Indoor Stadium,Sports / stadium / club,-2709.1,-7476.5,32,5702
+30,BAF Officers Club,Government / office / bank,-167.8,-3098.3,40,5653
+31,Bhaban -2,University / college,-658.7,1606.5,35.2,5648
+32,Kallyanpur 132/33kV Grid Station,Transport / station / terminal,-4634.7,-4188.7,28.8,5611
+33,Gulshan 1 DNCC Mall,Mall / market / shopping,2315.1,-3948.0,41.6,5566
+34,SBG Industrial HQ,Industrial / factory / utility,4479.1,-8049.6,22.4,5516
+35,Shishu Mela Children's Park,Other named building,-2559.6,-3206.4,28.8,5359
+36,uiu,Other named building,5785.9,-5958.0,41.6,5286
+37,Ahsanullah University of Science and Technology (AUST),University / college,1411.1,-2174.1,36,5240
+38,Mirpur Vehicle Inspection Center (VIC),Mall / market / shopping,-1844.6,-6748.7,19.2,5034
+39,Channel I TV / Impress,Culture / museum / library / media,700.2,-2711.2,44.8,4977
+40,National Institute of Ophthalmology & Hospital (NIOH),Hospital / clinic / medical,-2396.5,-3388.2,35.2,4968
+41,National Institute of Traumatology and Orthopaedic Rehabilitation,Hospital / clinic / medical,-2348.3,-3178.3,6.4,4878
+42,Saidabad Super Market,Mall / market / shopping,3382.5,3090.6,35.2,4698
+43,United Group Office,Government / office / bank,6649.9,-6408.6,48,4593
+44,DIT Market,Mall / market / shopping,232.1,-855.8,38.4,4432
+45,"Glenrich International School, Satarkul",School,6358.3,-5360.3,28.8,4405
+46,Shahid Abu Sayed International Convention Centre,Mall / market / shopping,357.0,214.2,25.6,4353
+47,Aarong,Other named building,557.7,-2426.1,41.6,4303
+48,Gulshan Shopping Center,Mall / market / shopping,2383.7,-3977.0,28.8,4267
+49,National Institute of Cardiovascular Diseases,Hospital / clinic / medical,-2480.0,-3034.0,51.2,4250
+50,Sundarbon Square Super Market,Mall / market / shopping,1857.8,2363.0,12.8,4221
+51,BIHS General Hospital,Hospital / clinic / medical,-4095.0,-4241.1,22.4,4159
+52,মশুরীখোলা দরবার শরীফ,Other named building,2819.9,3353.1,22.4,4158
+53,1,Other named building,3904.2,-7283.8,38.4,4077
+54,Sadharon Bima Corporation,Government / office / bank,2723.8,1978.7,28.8,3998
+55,Under Constructions,Other named building,-872.0,215.1,25.6,3993
+56,New Market,Mall / market / shopping,-893.1,1131.2,3.2,3966
+57,Shapnocura,Other named building,30.0,-6750.6,28.8,3946
+58,Fakihul Millat Abdur Rahman Jame Masjid,Mosque / religious,7221.7,-7710.3,38.4,3939
+59,Suvastu Nazar Valley,Other named building,3307.9,-5061.9,35.2,3891
+60,Apon Mart,Other named building,3685.4,-8603.6,6.4,3889
+61,National Institute of Traumatology and Orthopaedic Rehabilitation,Hospital / clinic / medical,-2390.2,-3218.2,6.4,3840
+62,"ECE Building, BUET",Other named building,-453.4,1915.9,35.2,3828
+63,Mokarram Hossain Khandakar Bhaban,University / college,563.9,1756.1,25.6,3753
+64,National Board of Revenue,Government / office / bank,-2219.9,-3428.1,38.4,3686
+65,Rupali Tannery,Industrial / factory / utility,-2618.0,1037.3,25.6,3678
+66,New Market,Mall / market / shopping,-915.4,1204.7,3.2,3674
+67,Gausul Azam Market,Mall / market / shopping,-618.6,1126.5,19.2,3668
+68,Police Plaza Concord,Mall / market / shopping,2343.8,-3198.9,48,3652
+69,CO-Operative Shopping Mall,Mall / market / shopping,-4124.1,-5948.2,35.2,3648
+70,Nawabpur Government High School,School,2055.3,2455.7,38.4,3613
+71,Bangladesh Garment Manufacturers and Exporters Association (BGMEA),Transport / station / terminal,-2307.6,-11502.4,51.2,3612
+72,Jatiyo Natyashala,Other named building,1350.0,1081.0,25.6,3592
+73,Bangladesh Institute of Glass & Ceramic,Hospital / clinic / medical,653.9,-1530.1,38.4,3586
+74,United Hospital Limited,Hospital / clinic / medical,2300.8,-6726.2,32,3582
+75,"Super Specialized Hospital, BSMMU",Hospital / clinic / medical,227.2,385.7,28.8,3564
+76,Bangladesh Jute Research Institute,University / college,-1379.8,-1395.4,32,3532
+77,Government Employees Hospital,Hospital / clinic / medical,1245.0,2094.3,32,3514
+78,Darus Salaam Furfura Sharif Jame Mosque,Mosque / religious,-3891.3,-3623.3,22.4,3512
+79,"Balaka, Biman Bangladesh Airlines HQ",Other named building,1663.2,-11428.9,12.8,3510
+80,Bangladesh University,University / college,-2583.2,-1947.9,22.4,3505
+81,Kakrail Mosque,Mosque / religious,1083.4,781.4,19.2,3501
+82,Armed Forces Medical College,Hospital / clinic / medical,1495.5,-8243.5,32,3481
+83,Bangladesh-Korea technical Training Institute,University / college,-4141.3,-3994.0,12.8,3480
+84,"Latif Hall, DPI",University / college,941.4,-1754.7,48,3474
+85,Radisson Blu Dhaka Water Garden,Industrial / factory / utility,1606.3,-7964.5,48,3451
+86,Nagor Plaza Fulbaria Super Market,Mall / market / shopping,1586.9,2349.8,9.6,3446
+87,Krishi Samprasaran Adhidaptar,Other named building,-872.5,-1712.8,22.4,3426
+88,Osmany Hall,Other named building,-3051.8,-10273.8,25.6,3425
+89,Dhaka Furniture Market,Mall / market / shopping,2820.9,2609.1,32,3397
+90,Bikrampur Plaza,Mall / market / shopping,4324.3,5601.8,28.8,3354
+91,Registrar Building,Other named building,-276.7,990.9,9.6,3319
+92,Mohammandpur Goverment College,University / college,-2775.1,-971.3,22.4,3315
+93,Housing and Building Research Institute,University / college,-3994.2,-4119.8,16,3300
+94,City Plaza Fulbaria Super Market,Mall / market / shopping,1463.5,2342.9,9.6,3280
+95,Bangladesh International School and College,University / college,68.6,-7464.2,32,3272
+96,Railway head office,Government / office / bank,3361.3,2190.6,25.6,3264
+97,Shimanto Square Building 2,Mall / market / shopping,-1601.9,732.1,38.4,3247
+98,Sheikh Hasina National Institute of Burn & Plastic Surgery,Hospital / clinic / medical,860.7,2207.4,48,3230
+99,Borobag Bazar বড়বাগ বাজার,Mall / market / shopping,-2925.2,-6665.9,38.4,3222
+100,Mukti Joddha Market,Mall / market / shopping,-4209.7,-5979.6,25.6,3205
+101,Millennium International School,School,-3781.6,346.3,41.6,3204
+102,pm office,Government / office / bank,-91.7,-2751.4,35.2,3190
+103,Bangladesh Navy Headquarter,Government / office / bank,1083.0,-6558.8,32,3142
+104,"Sarak Bhaban, Roads & Highways Department Head Office",University / college,1584.5,-2244.3,38.4,3135
+105,Chandrima Super Market,Mall / market / shopping,-930.0,1052.6,12.8,3133
+106,Bashubdhara Group House,Other named building,4166.4,-7521.1,35.2,3105
+107,Viquarunnisa Noon School Jr. Section,School,1397.9,-9.4,38.4,3100
+108,Brick Field,Other named building,-6028.9,-1609.5,35.2,3094
+109,Senaprangon,Other named building,589.3,-8129.4,32,3076
+110,Banani Super Market,Mall / market / shopping,1343.7,-5442.0,35.2,3048
+111,Toba Garments,Industrial / factory / utility,4035.4,-3068.8,38.4,3046
+112,AZIZ Supermarket,Mall / market / shopping,11.7,577.0,38.4,3038
+113,Ispahani Islamia Eye Institute and Hospital,Hospital / clinic / medical,-813.3,-1604.2,9.6,3035
+114,Sony Square,Mall / market / shopping,-3832.0,-6246.0,41.6,3028
+115,Bangladesh Public Service Commission,Government / office / bank,-1803.9,-3991.4,25.6,3024
+116,Houses of MP's,Other named building,-1623.6,-1949.5,9.6,3022
+117,Mirpur New Market,Mall / market / shopping,-3947.7,-6153.3,25.6,3008
+118,Jaker Super Market,Mall / market / shopping,1661.9,2345.9,9.6,3002
+119,Monem Business District,Other named building,-77.4,-532.9,41.6,2985
+120,BCS Computer City,Other named building,-1391.2,-3831.4,12.8,2968
+121,Concord Salimullah Arcade,Mall / market / shopping,-547.9,2443.7,35.2,2967
+122,Mouchak Market,Mall / market / shopping,1927.9,-141.5,25.6,2956
+123,"Dr. Jamilur Reza Choudhury Civil Engineering Building, BUET",Other named building,-44.1,1932.9,19.2,2949
+124,Bengal Indigo,Other named building,958.9,-15091.3,16,2920
+125,GP House (GrameenPhone),Other named building,3369.2,-7539.4,38.4,2917
+126,There is also a Yatim Khana Adjacent To This Mosque.,Mosque / religious,-483.9,-14131.1,51.2,2916
+127,Biman hanger,Other named building,-399.4,-3284.7,41.6,2904
+128,Mollick Tower,Mall / market / shopping,-4104.2,-6512.2,44.8,2899
+129,Scholastica Senior Campus Mirpur,Other named building,-1682.6,-6800.8,19.2,2897
+130,MIST Tower-4,Mall / market / shopping,-3651.8,-10400.1,32,2895
+131,Army Golf Club,Government / office / bank,2119.7,-8290.0,35.2,2889
+132,Millennium Center,Mall / market / shopping,1793.6,-2902.9,35.2,2872
+133,Rangs Workshop,Other named building,457.1,-1733.9,44.8,2872
+134,Purabi Super Market,Mall / market / shopping,-2875.1,-8311.6,25.6,2832
+135,Uttara girls school field,School,1074.9,-14300.6,48,2803
+136,Supreme Court Bar Association Building,Government / office / bank,897.4,1449.3,19.2,2802
+137,"Mechanical Engineering (ME) Building, BUET",Other named building,-47.6,1994.4,19.2,2784
+138,Institute of Food Science and Technology (IFST),Hospital / clinic / medical,-873.0,504.4,48,2781
+139,Ahsan Ullah Hall,Other named building,-9.3,2126.8,22.4,2777
+140,Polwel Super Market,Mall / market / shopping,874.9,-14897.5,19.2,2770
+141,Dhaka Govt. Polytechnic Institute,University / college,688.6,-1679.4,12.8,2731
+142,BTRC (Bangladesh Telecommunication Regulatory Commission),Government / office / bank,-1675.7,-3562.0,44.8,2724
+143,Southeast University,University / college,1195.6,-2772.6,38.4,2715
+144,BAF Central Mosque,Mosque / religious,-152.3,-9841.0,28.8,2706
+145,Golf Garden,Other named building,2062.4,-8303.5,28.8,2696
+146,University of Information Technology and Sciences (UITS),University / college,3378.1,-6344.9,25.6,2694
+147,Bangladesh Rifles (BDR) Headquarter,Residential complex / housing,-1706.1,828.4,35.2,2668
+148,UIU Mosque,Mosque / religious,5615.4,-6146.7,25.6,2666
+149,Retired Army Officer's Welfare Association (RAOWA) Club Complex,Mall / market / shopping,266.8,-3734.2,25.6,2665
+150,Jahurul Haque Hall,Other named building,-450.9,1436.5,12.8,2665
+151,Ibn Sina Hospital,Hospital / clinic / medical,-2460.2,-835.6,41.6,2663
+152,Bangladesh Bureau of Statistics (BBS,Government / office / bank,-1733.4,-3999.7,32,2662
+153,Homebound,Other named building,1158.6,-2492.6,32,2653
+154,BJRI Green House Area,Other named building,-1467.8,-1461.7,44.8,2652
+155,Partex Bldg,Other named building,1804.2,-3959.1,32,2637
+156,Monipur High School - Branch 3,School,-1828.6,-5617.9,41.6,2636
+157,Shanta Western Tower,Mall / market / shopping,1352.1,-2902.7,42,2630
+158,"Darbar Hall, BGB",University / college,-2118.9,1285.8,48,2623
+159,HAL,Other named building,-3993.8,-7023.4,51.2,2606
+160,School Building,School,-1208.1,874.9,6.4,2604
+161,Mohanagar Nattomoncho,Other named building,2014.2,2231.7,25.6,2594
+162,Baily Ritz,Other named building,1786.1,173.2,44.8,2594
+163,R H Home Centre,Mall / market / shopping,-384.5,-1150.6,45,2566
+164,Sonali Bank,Government / office / bank,2862.2,1956.0,19.2,2551
+165,National Institute of Neurosciences Hospital (NINH),Hospital / clinic / medical,-2235.8,-3549.3,35.2,2523
+166,Bangladesh Betar,Other named building,376.5,425.3,12.8,2508
+167,Khilgaon RAB 3 Training School,School,3024.8,-251.7,32,2475
+168,Eastern Plaza,Mall / market / shopping,-137.5,14.1,25.6,2465
+169,Purbachal Fire Service & Civil Defence,Other named building,9465.6,-10530.7,28.8,2449
+170,BRTC Market,Mall / market / shopping,-3256.9,-3870.0,3.2,2440
+171,Aarong E-Commerce,Other named building,1976.1,-3014.5,41.6,2440
+172,Biman Admin Building,Other named building,1271.8,-11797.7,48,2436
+173,Jamila Ayeenul Ananda High School & College,University / college,-2751.9,-3150.8,28.8,2434
+174,Institute of Business Administration,Hospital / clinic / medical,75.3,997.4,12.8,2422
+175,Green Peace,Other named building,2028.7,312.0,57.6,2416
+176,Bangamata Sheikh Fazilatunnesa Mujib Hall,Other named building,-1207.1,1280.1,48,2412
+177,Army Officer's Club,Government / office / bank,474.6,-7081.2,9.6,2405
+178,Navana HR Tower,Mall / market / shopping,1845.2,-3016.8,38.4,2400
+179,Police Head Quarter,Government / office / bank,1419.4,2201.7,12.8,2391
+180,UCEP Hesamuddin Ahmed School,School,-4284.5,-1381.7,51.2,2391
+181,Padma PolyCotton,Other named building,1295.1,-1937.6,25.6,2387
+182,Bangladesh Election Commission Bhaban,University / college,-1874.8,-3753.8,44.8,2387
+183,Holy Family Red Crescent Medical College,Hospital / clinic / medical,866.1,-221.1,35.2,2363
+184,Gausul Azam Masjid,Mosque / religious,1635.6,-4056.0,51.2,2360
+185,Meyor Mohammad Sayed Khokon Center,Mall / market / shopping,3032.9,4007.1,22.4,2355
+186,CSD Big,Other named building,250.2,-6398.4,38.4,2352
+187,ইউরোপিয়ান বিশ্ববিদ্যালয় বাংলাদেশ,Other named building,-4871.3,-4447.4,41.6,2349
+188,Red Rose Party Center,Mall / market / shopping,-2131.1,4813.1,41.6,2321
+189,সেন্ট যোসেফ উচ্চ মাধ্যমিক বিদ্যালয়,Other named building,-2310.6,-1727.3,25.6,2312
+190,Bangladesh Telecommunications Company Limited (BTCL),Other named building,1763.1,2201.4,38.4,2308
+191,Bangladesh Film Archive,Other named building,-2314.6,-3682.3,22.4,2305
+192,Uttara University,University / college,-3222.1,-15463.3,35.2,2303
+193,Faculty of Social Science,Other named building,131.5,1025.2,35.2,2299
+194,Rajanigandha Apartment,Hotel / resort / residence,-3711.8,-7834.5,35.2,2268
+195,House Tutors' Resident,Hotel / resort / residence,-522.1,1192.6,38.4,2247
+196,Baitul Aman Jame Mosque,Mosque / religious,-1448.1,-43.7,48,2245
+197,O.G.S.B Hospital,Hospital / clinic / medical,-1101.8,-7087.7,16,2244
+198,Bangladesh University of Health Sciences,Hospital / clinic / medical,-4039.1,-4298.3,16,2240
+199,22 Tola Garment ( Standard Group),Transport / station / terminal,-1828.4,-8568.5,60.8,2229
+200,DEEN COMMERCE LTD.,Other named building,-3002.9,-9474.5,9.6,2221
+201,IEB Bhaban,University / college,828.3,1219.6,28.8,2216
+202,Supreme Court Judges Complex,Mall / market / shopping,1332.9,664.1,80,2208
+203,Shadhona Owshodhaloy,Other named building,3172.9,4501.2,3.2,2204
+204,Navana Toyota 3S Centre,Mall / market / shopping,1761.4,-2934.1,28.8,2203
+205,Power Grid Company of Bangladesh Limited,Industrial / factory / utility,3604.1,-2735.4,57.6,2198
+206,Hazrat Shah Ali Market,Mall / market / shopping,-4209.5,-5898.1,35.2,2194
+207,Eastern Bonobithi Shopping Complex,Mall / market / shopping,4907.2,-1510.4,51.2,2192
+208,Rajdhani Unnayan Kartripakkha,Other named building,2325.2,1955.5,25.6,2192
+209,Faculty of Agriculture,Other named building,-1810.5,-3002.0,32,2188
+210,D Building,Other named building,3586.1,-8609.3,41.6,2188
+211,Office Building,Government / office / bank,-1391.6,-1471.2,51.2,2186
+212,University of Asia Pacific,University / college,-360.9,-1199.7,28.8,2184
+213,AFR extention,Other named building,-477.1,1163.0,16,2182
+214,Dhaka Pediatric Hospital,Hospital / clinic / medical,-2485.8,-3200.9,22.4,2169
+215,Arnexco Tower,Mall / market / shopping,1292.1,2170.0,16,2168
+216,mirpur 11 mohammadia market,Mall / market / shopping,-2381.5,-8048.2,38.4,2163
+217,Square Hospitals,Hospital / clinic / medical,-1157.4,-992.4,48,2160
+218,Dhaka Hide and Silk LTD,Other named building,-2623.2,1131.8,51.2,2160
+219,Motijheel Metro Station,Transport / station / terminal,2639.2,1750.6,9.6,2156
+220,Ramna Century Market,Mall / market / shopping,1633.8,-418.0,25.6,2138
+221,NAM Villa,Other named building,1948.4,-4084.8,16,2137
+222,Senamalancha,Other named building,754.4,-6539.8,28.8,2134
+223,Grameen Telecom Building,Other named building,-4352.1,-7095.2,48,2133
+224,Purnima Cinema Hall,Culture / museum / library / media,-75.2,-810.9,25.6,2118
+225,Junior Hostel,Residential complex / housing,-2606.4,-2210.8,6.4,2118
+226,Bangla Tannery,Industrial / factory / utility,-2657.2,1207.9,22.4,2117
+227,qudrat-e-khuda house,Other named building,-2541.6,-2228.0,6.4,2110
+228,Tokyo Square,Mall / market / shopping,-3523.0,-2314.4,22.4,2102
+229,BCSIR High School,School,-664.6,414.3,22.4,2096
+230,Dhaka South City Corporation regional office,Government / office / bank,3713.9,-214.7,22.4,2083
+231,"Institution of Diploma Engineers, Bangladesh",Other named building,1379.0,763.6,44.8,2076
+232,তথ্য ভবন,Other named building,1518.2,516.1,25.6,2073
+233,Science Library,Culture / museum / library / media,636.4,1729.2,6.4,2058
+234,Biman Bhaban,University / college,2485.9,1753.1,51.2,2037
+235,Manarat International University,University / college,2843.7,-5155.5,19.2,2034
+236,171/1,Other named building,2186.8,421.9,41.6,2033
+237,BCIC School,School,-4473.1,-7313.5,35.2,2028
+238,Bismillah Tower,Mall / market / shopping,590.4,3293.0,54.4,2005
+239,Kallol Group of Companies,Other named building,1824.9,-2826.3,41.6,2003
+240,BKTTC Staff Quarter,Residential complex / housing,-4306.4,-4090.2,48,2000
+241,"A K Hall, Dhaka Alia Madrash",University / college,229.0,2408.7,9.6,2000
+242,Phoenix Leather Complex,Mall / market / shopping,-2565.6,1094.4,51.2,1997
+243,Gulistan Shopping Complex,Mall / market / shopping,1899.9,2148.6,44.8,1995
+244,Shah Ali Market,Mall / market / shopping,-2439.7,-6926.2,28.8,1989
+245,Bangladesh Medical Association,Hospital / clinic / medical,1461.2,1491.9,35.2,1988
+246,Udayan Uchacha Maddhomik Bidyalaya,Other named building,-58.9,1622.7,19.2,1987
+247,Sir Salimullah Medical College And Hospital,Hospital / clinic / medical,861.6,3669.5,35.2,1984
+248,bti LANDMARK,Other named building,2398.4,-4320.1,35.2,1978
+249,Siddheswari College,University / college,1680.5,-359.1,35.2,1977
+250,International Mother Language Institute,University / college,1161.1,951.8,48,1975
+251,Eastern Molikka Shopping Complex,Mall / market / shopping,-692.2,761.6,35.2,1966
+252,Park International School & College,University / college,5570.6,1867.5,32,1963
+253,Ban Bhaban (Bangladesh Forest Department),University / college,-1429.4,-3760.3,16,1962
+254,Kabi Jasim Uddin Hall,Other named building,-54.0,785.8,16,1959
+255,Mirpur Garden Towers,Mall / market / shopping,-3512.1,-5889.3,32,1947
+256,Agargaon Bazar,Mall / market / shopping,-1525.8,-4364.8,44.8,1946
+257,BSMMU Block D,Other named building,229.4,625.6,22.4,1946
+258,Nurani Jame Masjid,Mosque / religious,-3256.6,-7159.7,48,1942
+259,Bhumi Bhaban,University / college,691.1,-1347.0,44.8,1941
+260,Karim Tannery LTD,Industrial / factory / utility,-2560.3,1044.4,25.6,1929
+261,Mirpur DOHS Shopping Complex,Mall / market / shopping,-1787.8,-10385.5,28.8,1929
+262,Burigonga Bhabon,Other named building,1415.4,4009.2,16,1928
+263,Concord Twin Tower,Mall / market / shopping,2049.1,167.8,70.4,1923
+264,Shimanto Square,Mall / market / shopping,-1611.7,652.8,19.2,1918
+265,Helmet Bhaban,University / college,699.8,-6995.1,38.4,1916
+266,Institute of Epidemiology Disease Control And Research IEDCR,Hospital / clinic / medical,739.0,-3948.7,41.6,1912
+267,RAB CPC-3,Government / office / bank,-996.3,3236.2,22.4,1899
+268,Mohsin Hall Residencial Block I,Hotel / resort / residence,-431.3,1024.8,19.2,1896
+269,State Guest House Jamuna,Hotel / resort / residence,716.3,234.7,6.4,1882
+270,BUET Gymnasium,Sports / stadium / club,-238.3,2099.8,22.4,1881
+271,Mohanagar Mohila College,University / college,2136.7,3857.2,35.2,1880
+272,"Meyor shaed khokon community center, Gandariya dhupkhola Dhaka -1204",Mall / market / shopping,3025.6,4008.1,35.2,1876
+273,Nabab Nawab Ali Chowdhury Senate Building,Other named building,-302.1,1005.8,9.6,1873
+274,TCB Bhaban,University / college,239.1,-766.5,51.2,1870
+275,Bijoy 71 Building,Other named building,836.9,1328.4,22.4,1869
+276,Keari Buruj,Other named building,-3277.2,-3700.5,44.8,1854
+277,Building No. 6,Other named building,1632.5,1586.1,35.2,1846
+278,Uttara North Metro Station,Transport / station / terminal,-2593.7,-13837.7,28.8,1842
+279,Hosaf Convention Center,Mall / market / shopping,2167.0,-53.3,19.2,1839
+280,Dhaka WASA,Other named building,-1960.3,-6982.1,28.8,1837
+281,পূর্ব পাড়া জামে মসজিদ,Other named building,8753.9,-6326.2,28.8,1837
+282,College Building,University / college,1011.4,-9423.9,9.6,1831
+283,Police Head Quarter,Government / office / bank,1425.8,2246.5,44.8,1829
+284,BTMC Bhaban,University / college,103.6,-728.4,22.4,1828
+285,RUOAYAN Trade Center,Mall / market / shopping,226.4,-190.2,51.2,1823
+286,Academic Bhaban,University / college,41.4,-5583.2,6.4,1820
+287,Shaheed Monsur Ali Medical College and Hospital,Hospital / clinic / medical,-53.9,-14914.8,32,1813
+288,Prasaad Baibhab,Other named building,2617.1,-5645.0,48,1810
+289,National Institute of Preventive and Social Medicine (NIPSOM),Hospital / clinic / medical,643.8,-3829.4,28.8,1809
+290,Dhaka Cotton Mill Adarsha High School,School,3447.9,5629.4,6.4,1802
+291,Dhaka Mahanagar General Hospital,Hospital / clinic / medical,1219.1,3302.5,9.6,1801
+292,Farmview Super Market,Mall / market / shopping,-326.3,-1517.3,22.4,1796
+293,WASA Bhaban,University / college,-37.0,-1016.1,19.2,1794
+294,Ford Workshop,Other named building,788.4,-14890.9,51.2,1793
+295,Fortune Shopping Complex,Mall / market / shopping,1950.1,-246.5,32,1791
+296,BCIC Bhaban,University / college,2739.3,1902.1,32,1786
+297,Health Building,Hospital / clinic / medical,1620.8,-3978.8,48,1781
+298,Rupayan Shopping Square,Mall / market / shopping,3729.2,-8827.2,38.4,1778
+299,Dhaka Residential Mode,Hotel / resort / residence,-2383.4,-2412.0,44.8,1777
+300,Inter Services Selection Board (ISSB),Government / office / bank,1527.3,-9220.1,22.4,1772
+301,Shyamoli Square,Mall / market / shopping,-2805.4,-3378.9,28.8,1772
+302,Rupayan Lake Castle,Other named building,4171.7,-7610.9,22.4,1768
+303,Khilgaon Community Center,Mall / market / shopping,3493.2,-336.6,44.8,1767
+304,Bangladesh Parjatan Corporation,Government / office / bank,1035.5,-4037.7,25.6,1754
+305,PP & PDC,Other named building,-801.8,350.1,22.4,1749
+306,Academic building_senior,Other named building,-2504.8,-2462.7,41.6,1748
+307,Purabi Cinema Hall,Government / office / bank,-2886.6,-8353.6,44.8,1745
+308,Green Supermarket,Mall / market / shopping,-462.4,-1134.6,12.8,1741
+309,Hatirjheel Multi-Storey Car Parking Building,Other named building,1998.8,-3085.4,22.4,1731
+310,Government Dormitory Bhaban,University / college,-745.6,-495.3,12.8,1731
+311,Wills Little Flower School and College,University / college,1498.9,619.0,19.2,1727
+312,Shaheed Monsur Ali Medical College and Hospital,Hospital / clinic / medical,13.1,-14914.0,48,1723
+313,Hasan Heritage,Other named building,-1155.0,124.7,36.5,1723
+314,Kendrio Jam E Mosjid,Other named building,-1460.5,-6992.6,44.8,1723
+315,Faculty of Business Studies,Other named building,-21.0,981.3,16,1720
+316,"Songit, Abritti o Nrityokola Kendra",Other named building,1212.5,1095.3,41.6,1718
+317,Annex 1,Other named building,3490.9,-8580.7,19.2,1718
+318,Eastern Plus Market,Mall / market / shopping,2236.7,558.8,25.6,1714
+319,Central Library Building I,Culture / museum / library / media,191.6,1118.7,9.6,1710
+320,Department of Public Health Engineering,Hospital / clinic / medical,1166.8,782.3,32,1709
+321,Gausia Plaza,Mall / market / shopping,1886.9,2710.2,22.4,1707
+322,Fire Service & Civil Defence,Other named building,1357.3,2352.8,12.8,1707
+323,Sher-E-Bangla Nagar Government Girls' High School,School,-1940.3,-3322.8,25.6,1705
+324,Dhaka Club Limited,Sports / stadium / club,432.1,579.8,44.8,1698
+325,Bangladesh Computer Council,Government / office / bank,-1890.9,-3838.7,35.2,1697
+326,Concord IK Tower,Mall / market / shopping,2425.2,-5670.9,22.4,1697
+327,Satmasjid Supermarket,Mosque / religious,-3273.3,-1487.8,48,1696
+328,Pallima Sangsad,Other named building,2651.2,-896.0,38.4,1694
+329,Dhanshiri,Other named building,-795.5,-1512.2,25.6,1691
+330,Nasreen Tower,Mall / market / shopping,1062.2,-2883.4,35.2,1689
+331,Zoom Sweaters Ltd. & Irene Knitwear Ltd.,Other named building,9135.3,2625.5,19.2,1688
+332,Zoom Sweaters Ltd. & Irene Knitwear Ltd.,Other named building,9125.6,2578.2,19.2,1685
+333,MetLife Bangladesh,Other named building,2881.9,2049.0,35.2,1683
+334,Mohsin Hall Extension,Other named building,-418.0,1083.9,3.2,1679
+335,Ahsan Ullah Market,Mall / market / shopping,-4114.4,-2654.9,10,1676
+336,Sher E Bangla Nogor Adorso Mohila Degree College,University / college,-1423.8,-3490.5,25.6,1676
+337,Munir Chowdhury Bhaban,University / college,-79.5,1441.5,38.4,1674
+338,Cyber Police Center,Mall / market / shopping,2160.4,99.1,41.6,1672
+339,City center,Mall / market / shopping,2507.1,1627.8,118,1672
+340,Akij Service centre,Mall / market / shopping,727.8,-1414.8,19.2,1670
+341,Wooden Floor Gymnasium,Sports / stadium / club,2204.4,2029.6,22.4,1670
+342,Badda Alatunnessa School & College (Girls Section),University / college,3093.9,-3599.8,19.2,1643
+343,BIRDEM,Other named building,352.6,520.0,51.2,1639
+344,Handball Stadium,Sports / stadium / club,2212.7,1864.2,32,1637
+345,Delta Hospital,Hospital / clinic / medical,-4018.0,-4883.3,22.4,1636
+346,Airport Road Super Market,Mall / market / shopping,-433.3,-2089.4,16,1634
+347,East Bengal Super Market,Mall / market / shopping,1822.2,4178.2,28.8,1628
+348,College Building 3,University / college,-2352.2,-2247.5,44.8,1628
+349,National Press Club,Sports / stadium / club,1410.3,1612.7,38.4,1627
+350,Tritech Building Services Ltd.,Other named building,4649.6,-7805.1,32,1622
+351,BAF Shaheen Hall,Other named building,-161.5,-3521.4,35.2,1615
+352,"Registrar Building, BUET",Other named building,53.1,1994.2,9.6,1613
+353,Pink CIty Building,Other named building,2316.3,-5341.4,35.2,1606
+354,Dhanmondi Eidgah Mosque,Mosque / religious,-1874.1,99.7,19.2,1604
+355,Ibrahim Medical College,Hospital / clinic / medical,339.4,622.1,25.6,1602
+356,Ideal School and College,University / college,3990.7,-2135.8,12.8,1602
+357,7th March Building,Other named building,59.3,1359.0,35.2,1599
+358,"National Institute of Ear, Nose And Throat (ENT), Bangladesh",Hospital / clinic / medical,1288.9,-2139.9,30,1595
+359,Dhanmondi Hawkers Market,Mall / market / shopping,-839.7,1002.1,25.6,1593
+360,Janata Housing,Residential complex / housing,-3616.8,-6277.9,25.6,1592
+361,"Deffodil International University, DT-4",University / college,-1545.5,-980.8,19.2,1592
+362,Ananya Shopping Complex,Mall / market / shopping,2086.1,-7204.6,38.4,1591
+363,BRAC,Other named building,9007.8,2757.7,38.4,1586
+364,Bangladesh Judicial Service Commission,Government / office / bank,1203.2,1891.2,25.6,1584
+365,সেচ ভবন,Other named building,-1448.8,-1537.8,41.6,1582
+366,Baitus-Saraf Jame Mosque,Mosque / religious,-418.0,-1838.5,19.2,1576
+367,Telejogajog Bhaban,University / college,364.3,162.7,19.2,1575
+368,Sagorika Multipurpose Hall,Other named building,1316.6,-6442.3,28.8,1572
+369,Engineering University Girls School,University / college,-328.1,2053.1,22.4,1572
+370,Baikali,Other named building,4243.4,-10144.4,48,1571
+371,Gymnesium,Other named building,546.2,1877.6,6.4,1567
+372,Monipur High School & College Branch-1,University / college,-3827.5,-7603.9,28.8,1567
+373,Central Library Building II,Culture / museum / library / media,214.7,1168.7,9.6,1563
+374,NAVANA Zohura Square,Mall / market / shopping,111.3,-233.8,38.4,1556
+375,Survey of Bangladesh,Other named building,501.1,-1382.6,15,1556
+376,SBNS Indoor,Other named building,-2847.0,-6917.4,25.6,1554
+377,Moon Complex,Mall / market / shopping,1559.5,3895.4,16,1548
+378,Bangladesh Medical Research Center (BMRC),Hospital / clinic / medical,1317.8,-3653.5,38.4,1546
+379,Tennis Gallery,Culture / museum / library / media,546.0,574.0,6.4,1544
+380,Institute of Modern Language,Hospital / clinic / medical,115.0,1150.4,12.8,1541
+381,American International School Dhaka,School,2713.6,-6268.1,12.8,1536
+382,Iris Noorjahan,Other named building,1663.2,586.6,57.6,1534
+383,NSU Auditorium,Culture / museum / library / media,3453.9,-7918.2,32,1530
+384,UGC Building,Other named building,-1951.1,-3976.1,19.2,1529
+385,Sepal Platinum Tower,Mall / market / shopping,1233.5,-2919.7,35.2,1527
+386,Sir Salimullah Medical College,Hospital / clinic / medical,925.7,3703.4,12.8,1522
+387,Daily Needs 17,Other named building,9891.2,-7299.7,44.8,1522
+388,Petro Bangla,Other named building,163.9,-761.7,48,1521
+389,Motalib Plaza,Mall / market / shopping,-83.4,231.2,19.2,1520
+390,Gulshan Central Masjid (Azad Masjid),Mosque / religious,2198.8,-5096.6,28.8,1517
+391,Magnito,Other named building,2523.5,-3484.9,22.4,1514
+392,D.I.T Market,Mall / market / shopping,1316.3,3215.2,9.6,1501
+393,Coast Gaurd HQ,Other named building,-2118.6,-3757.4,28.8,1500
+394,Lalmatia Jame Mosque (Bibir Masjid),Mosque / religious,-2775.5,-1267.7,35.2,1499
+395,Beximco Media Complex,Mall / market / shopping,1369.7,-2389.0,46,1497
+396,MIST Admin Building,Other named building,-3490.3,-10492.6,32,1496
+397,Academic Building,Other named building,-1285.2,840.7,19.2,1495
+398,"Monipur High School & College, Girls Section",University / college,-2821.0,-6259.4,19.2,1493
+399,BSEC Bhaban,University / college,14.2,-830.4,35.2,1487
+400,Outdoor Building,Other named building,876.0,3620.6,9.6,1485
+401,Department of Electrical & Electronic Engineering,Government / office / bank,804.1,1838.6,9.6,1484
+402,BDRCS Prefab building,Other named building,1171.4,-1186.4,3,1481
+403,1st building,Other named building,-1816.6,-1501.5,25.6,1478
+404,M H Samorita Hospital and Medical College,Hospital / clinic / medical,1034.7,-2080.5,44.8,1477
+405,"Digital Mapping Center, Survey of Bangladesh",Mall / market / shopping,-469.1,-6634.1,60,1472
+406,"Architecture Building, BUET",Other named building,-192.7,1823.7,16,1469
+407,Rupayan Golden Age,Other named building,2354.0,-4902.4,44.8,1468
+408,New Curzon Buinding,Other named building,798.1,1958.0,64,1466
+409,Banani Bazar,Mall / market / shopping,1537.3,-5444.2,41.6,1463
+410,sonali bank quarter,Government / office / bank,1117.3,-14723.0,22.4,1460
+411,Bangladesh Kidney Foundation Hospital and Research Institute,Hospital / clinic / medical,-3339.3,-6483.0,32,1460
+412,"মডস জোন-৮, ঢাকা ওয়াসা",Other named building,3232.2,-5865.9,51.2,1460
+413,DUCSU Building,Other named building,84.1,1091.8,3.2,1457
+414,The Asian Development Bank,Government / office / bank,-2037.0,-3335.6,32,1456
+415,Swissôtel,Other named building,2046.8,-3129.5,38.4,1453
+416,Dhaka Regency,Other named building,2683.7,-9440.9,25.6,1448
+417,Yunous Center,Mall / market / shopping,2434.8,1921.8,22.4,1440
+418,Mahanagar Child Hospital,Hospital / clinic / medical,-36.9,2863.2,25.6,1439
+419,Rabindra Hall (East Hall) Building,Government / office / bank,162.4,1687.2,32,1437
+420,Bangladesh Railway Bhaban,University / college,1277.7,1850.1,25.6,1437
+421,Fazlul Haque Hall,Other named building,-2766.8,-2502.0,44.8,1436
+422,Neer Chaya Bithi,Other named building,3291.9,2475.7,41.6,1435
+423,New Market,Mall / market / shopping,-1002.5,1262.0,3.2,1428
+424,Road Building Central Jame Mosque,Mosque / religious,1376.4,-2312.1,6.4,1427
+425,SHANTA Forum,Other named building,1427.4,-2849.7,95,1424
+426,Bangladesh House Building Finance Corporation (BHBFC),Government / office / bank,1869.1,1497.6,51.2,1421
+427,Ali Asgar Hospital,Hospital / clinic / medical,3116.6,3993.4,32,1419
+428,Darussalam Tower,Mall / market / shopping,-3773.6,-3824.6,48,1415
+429,Dhaka Transport Coordination Authority (DTCA) Headquarter,Government / office / bank,1443.2,-2358.3,41.6,1414
+430,Mill Barak Police Line,Government / office / bank,2654.4,4867.5,44.8,1407
+431,Institute of Architects Bangladesh,Hospital / clinic / medical,-1743.0,-3736.9,8,1407
+432,District Judge Court,Government / office / bank,1849.2,3682.3,41.6,1405
+433,Shapla,Other named building,4231.6,-9951.8,50,1405
+434,National Institute of Traumatology and Orthopaedic Rehabilitation,Hospital / clinic / medical,-2266.8,-3224.1,6.4,1400
+435,Meradia Bazar Biponi Bitan,Mall / market / shopping,5178.0,-1977.7,19.2,1400
+436,Mirpur BRTC Bus Dipo,Other named building,-2872.8,-9408.3,28.8,1399
+437,F Type Colony,Residential complex / housing,-1830.2,-3434.3,51.2,1398
+438,NN TOWER,Mall / market / shopping,-3241.1,-1107.0,19.2,1397
+439,Sher E Bangla Nagar Telephone Exchange,Other named building,-1097.0,-1545.2,19.2,1396
+440,"Burn & Plastic Surgery Unit, Hospital, Secretariate Road, Dhaka Medical College Hospital, Dhaka",Hospital / clinic / medical,656.0,2125.2,41.6,1395
+441,"Machine Shop, BUET",Other named building,9.4,1894.3,32,1391
+442,Palashi Bazar,Mall / market / shopping,-339.1,1882.2,19.2,1388
+443,UCEP-Bangladesh,Other named building,-3535.8,-6295.1,22.4,1388
+444,ঙ এবং ছ নং কৃষি পণ্যের পাইকারী বাজার,Other named building,-3449.0,-2429.2,32,1384
+445,The ACME Laboratories Ltd,Other named building,-3076.5,-3785.0,32,1379
+446,Hall Market,Mall / market / shopping,-2839.0,-3355.1,32,1378
+447,RAJUK Uttara Office,Government / office / bank,1257.1,-13828.0,38.4,1377
+448,Department of Land Records and Survey,Government / office / bank,586.3,-1347.1,51.2,1377
+449,Aparajita,Other named building,-20.8,1259.6,9.6,1375
+450,Bay's Galleria,Other named building,2382.0,-4226.5,19.2,1374
+451,Baliyadi Market,Mall / market / shopping,669.0,3114.9,3.2,1368
+452,Mohakhali D.O.H.S. Mosque,Mosque / religious,332.3,-4294.6,41.6,1366
+453,B-4,Other named building,-2105.8,-3528.0,28.8,1366
+454,Shahjalal Islami Bank Tower,Mall / market / shopping,2350.2,-4975.4,25.6,1365
+455,BUP FBS Building,Other named building,-3590.5,-10537.5,48,1365
+456,Lakecity Shopping Complex,Mall / market / shopping,4330.6,-9857.1,48,1360
+457,St. Gregory's High School,School,2191.8,3963.1,25.6,1359
+458,Tajmahal Market,Mall / market / shopping,556.4,3150.5,22.4,1358
+459,SAHIC,Other named building,656.7,-3672.0,16,1356
+460,Supreme Court Bar Association Annex Building,Government / office / bank,865.4,1457.6,32,1354
+461,Bangladesh Agricultural Research Council (BARC),Government / office / bank,-421.1,-1701.2,12.8,1352
+462,Local Government Engineering Department (LGED),Government / office / bank,-1539.6,-3702.6,48,1350
+463,Sessions Judge Court,Government / office / bank,1860.0,3751.0,38.4,1349
+464,ক এবং গ নং কৃষি পণ্যের পাইকারী বাজার,Other named building,-3439.7,-2397.8,32,1348
+465,Northern University (pernament campus),University / college,3190.6,-11652.2,38.4,1346
+466,Somsher group,Other named building,3300.5,-4283.0,22.4,1344
+467,Impetus Center,Mall / market / shopping,1103.4,-2948.0,28.8,1342
+468,Admin Building,Other named building,-3598.7,-10570.8,16,1342
+469,International Club Dhaka,Sports / stadium / club,2081.6,-6741.8,25.6,1336
+470,MRF Tyres,Other named building,9236.3,5595.9,25.6,1334
+471,খাদ্য ভবন,Other named building,1360.7,1732.5,28.8,1332
+472,Anik Tower,Mall / market / shopping,1396.6,-3070.6,48,1330
+473,Mona Complex,Mall / market / shopping,979.6,3517.7,25.6,1328
+474,The World Bank,Government / office / bank,-2004.5,-3281.3,32,1325
+475,"Brain Station 23, Mirpur DOHS Branch",Transport / station / terminal,-2735.4,-10285.9,9.6,1325
+476,Mogbazar T&T Colony Jame Mosque,Mosque / religious,1787.0,-1070.3,9.6,1324
+477,Golf Heights,Other named building,1017.1,-6231.7,51.2,1324
+478,Khilgaon Puraton Paka Jame Masjid Market,Mosque / religious,3216.0,-723.6,12.8,1322
+479,Navana Newbury Place,Other named building,-1702.1,-1286.2,48,1322
+480,MBA Building,Other named building,-41.5,938.4,32,1319
+481,Ambosia,Other named building,-1232.1,450.6,3.2,1318
+482,"Department of Soil, Water & Environment.",Government / office / bank,1112.2,1902.9,9.6,1315
+483,Pro-Active Medical College & Hospital Ltd.,Hospital / clinic / medical,9290.0,5580.0,25.6,1311
+484,Tennis Court,Government / office / bank,1863.0,-5602.4,38.4,1310
+485,Dhalpur Community Centre,Mall / market / shopping,3926.4,2936.5,9.6,1310
+486,Ninakabbo,Other named building,1086.3,-3021.0,51.2,1310
+487,National Sports Council (NSC) Building,Government / office / bank,2155.8,1581.8,51.2,1305
+488,Bangladesh Development Bank Limited,Government / office / bank,43.5,-751.9,57.6,1305
+489,Metro Shopping Mall,Mall / market / shopping,-1602.5,-928.0,48,1304
+490,Australian High Commission,Government / office / bank,2020.1,-6178.8,6.4,1303
+491,Dhaka Complex,Mall / market / shopping,4297.6,312.9,16,1303
+492,Mohammadpur Central University College,University / college,-3409.4,-2015.6,38.4,1302
+493,"Joynagar Officers Apartment, Building-1",Hotel / resort / residence,-1048.9,-7188.1,48,1301
+494,Mirpur City Center,Mall / market / shopping,-3990.3,-5773.9,48,1296
+495,ISCON,Other named building,3035.6,3332.2,22.4,1293
+496,Maternal & Child Health Training & Research Institute,Hospital / clinic / medical,-4757.8,-4925.1,44.8,1292
+497,Bangladesh Air Forces Shaheen College,University / college,1071.1,-9470.2,16,1292
+498,Katabon Mosque Complex,Mosque / religious,-178.2,623.5,22.4,1289
+499,Ambit Rahman Tower-2,Mall / market / shopping,2100.5,967.5,2.8,1288
+500,পরিবহন পুল,Other named building,1414.1,1672.4,28.8,1285
