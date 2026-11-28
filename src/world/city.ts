@@ -510,6 +510,8 @@ export class City {
     const roofs = new GeoBuilder();
     const street = new GeoBuilder();
     const solid = new GeoBuilder(); // collision-only walls under hand-modelled landmarks
+    const boards = new GeoBuilder(); // rooftop hoardings facing the main roads
+    const frames = new GeoBuilder();
     const tanks: THREE.Matrix4[] = [];
     const blueTanks: THREE.Matrix4[] = [];
     const domes: THREE.Matrix4[] = [];
@@ -557,6 +559,7 @@ export class City {
       const parapet = !hidden && !isGlass && b.k !== "m" && h > 4.5;
       const wallTarget = hidden ? solid : isGlass ? glassWalls : isBrick ? brickWalls : walls;
       let u = Math.floor(r() * 8) / 8;
+      let hoarded = false;
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
         const x1 = p[i * 2], z1 = p[i * 2 + 1], x2 = p[j * 2], z2 = p[j * 2 + 1];
@@ -609,6 +612,11 @@ export class City {
               const py = 1.1 + r() * 1.2;
               const px = x1 + ex * at, pz = z1 + ez * at;
               wallQuad(street, px, pz, px + ex * pw, pz + ez * pw, py, py + pw * 1.0, nx, nz, ps.u0, ps.u1, ps.v0, ps.v1, 1, 1, 1, 0.09 + k * 0.004, true);
+            }
+            // a billboard on the roof, angled at main-road traffic
+            if (!hoarded && h >= 6 && h <= 28 && len > 6.5 && MAJOR_TYPES.has(this.data.roads[hit.edge.road].t) && r() < 0.5) {
+              hoarded = true;
+              hoarding(boards, frames, x1, z1, ex, ez, len, nx, nz, h + (parapet ? 0.9 : 0), (r() * 8) | 0, r);
             }
           }
         }
@@ -663,6 +671,8 @@ export class City {
     }
     if (roofs.count) mesh(roofs.build(true), this.M.roof);
     if (street.count) mesh(street.build(true), this.M.street).receiveShadow = false;
+    if (boards.count) mesh(boards.build(true), this.M.hoarding, true);
+    if (frames.count) mesh(frames.build(true), this.M.compound, true);
     inst(this.G.tank, this.M.tank, tanks, true);
     inst(this.G.tank, this.M.blueTank, blueTanks, true);
     inst(this.G.dome, this.M.dome, domes, true);
@@ -1097,6 +1107,8 @@ function makeMaterials() {
   const banner = street.clone();
   banner.side = THREE.DoubleSide;
   banner.polygonOffset = false;
+  const hoardMap = T.hoardingTexture();
+  const hoarding = new THREE.MeshStandardMaterial({ map: hoardMap, emissiveMap: hoardMap, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.55 });
   const lampHead = new THREE.MeshStandardMaterial({ color: 0x3b3429, emissive: 0xffb347, emissiveIntensity: 0, toneMapped: false });
   return {
     atlas, wall, brickWall, glassWall, street, banner, lampHead,
@@ -1119,6 +1131,7 @@ function makeMaterials() {
     goods: new THREE.MeshStandardMaterial({ roughness: 0.8, flatShading: true }),
     umbrella: new THREE.MeshStandardMaterial({ roughness: 0.7, flatShading: true, side: THREE.DoubleSide }),
     sand: new THREE.MeshStandardMaterial({ color: 0xc9a56e, roughness: 1, flatShading: true }),
+    hoarding,
     zebra: new THREE.MeshStandardMaterial({ map: T.zebraTexture(), roughness: 0.7, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
     compound: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
     railing: new THREE.MeshStandardMaterial({ map: T.railingTexture(), color: 0x2a2c2a, roughness: 0.6, metalness: 0.4, alphaTest: 0.5 }),
@@ -1127,7 +1140,7 @@ function makeMaterials() {
     wire: new THREE.LineBasicMaterial({ color: 0x151515 }),
     trunk: new THREE.MeshStandardMaterial({ color: 0x4e3b2a, roughness: 1 }),
     crown: new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }),
-    night: [{ m: wall, k: 1.0 }, { m: brickWall, k: 1.0 }, { m: glassWall, k: 1.1 }, { m: street, k: 1.1 }, { m: banner, k: 0.45 }, { m: lampHead, k: 8 }],
+    night: [{ m: wall, k: 1.0 }, { m: brickWall, k: 1.0 }, { m: glassWall, k: 1.1 }, { m: street, k: 1.1 }, { m: banner, k: 0.45 }, { m: hoarding, k: 0.5 }, { m: lampHead, k: 8 }],
   };
 }
 
@@ -1266,6 +1279,32 @@ function offsetLine(p: number[], d: number): number[] {
 }
 
 /** Vertical wall quad, front face toward (nx,nz). */
+/**
+ * Rooftop hoarding: a 2:1 board on two steel legs, set back from the roof edge over a wall that faces
+ * a main road. `slot` picks one of the eight faces in the hoarding texture.
+ */
+function hoarding(
+  boards: GeoBuilder, frames: GeoBuilder, x1: number, z1: number, ex: number, ez: number, len: number,
+  nx: number, nz: number, roof: number, slot: number, r: () => number,
+): void {
+  const bw = Math.min(len - 1, 7 + r() * 3), bh = bw / 2;
+  const s0 = (len - bw) / 2, set = 0.9;
+  const ax = x1 + ex * s0 - nx * set, az = z1 + ez * s0 - nz * set;
+  const bx = ax + ex * bw, bz = az + ez * bw;
+  const y0 = roof + 1.4 + r() * 0.8, y1 = y0 + bh;
+  const u0 = (slot % 2) * 0.5, v1 = 1 - Math.floor(slot / 2) * 0.25;
+  wallQuad(boards, ax, az, bx, bz, y0, y1, nx, nz, u0, u0 + 0.5, v1 - 0.25, v1, 1, 1, 1, 0, true);
+  const dk = 0.2;
+  wallQuad(frames, ax, az, bx, bz, y0, y1, -nx, -nz, 0, 1, 0, 1, dk, dk, dk * 1.05, 0.08); // back of the board
+  wallQuad(frames, ax, az, bx, bz, y0 - 0.2, y0, nx, nz, 0, 1, 0, 1, dk, dk, dk, 0.05); // service ledge
+  for (const t of [0.22, 0.78]) {
+    const px = ax + ex * bw * t - nx * 0.25, pz = az + ez * bw * t - nz * 0.25, w = 0.12;
+    for (const [dx, dz, qx, qz] of [[ex, ez, nx, nz], [nx, nz, ex, ez]])
+      for (const sgn of [1, -1])
+        wallQuad(frames, px - dx * w, pz - dz * w, px + dx * w, pz + dz * w, roof, y0 + bh * 0.7, qx * sgn, qz * sgn, 0, 1, 0, 1, dk, dk, dk, w);
+  }
+}
+
 function wallQuad(
   b: GeoBuilder, x1: number, z1: number, x2: number, z2: number, y0: number, y1: number,
   nx: number, nz: number, u0: number, u1: number, v0: number, v1: number,

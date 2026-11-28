@@ -127,16 +127,24 @@ export class Filler {
         if (inBuilding(cx, cz)) continue;
         const pr = this.probe(cx, cz);
         if (pr.blocked || pr.dist > MAX_ROAD || inArea(cx, cz) || nearSpot(cx, cz)) continue;
-        // square to the nearest street, kept inside its lattice cell so neighbours never overlap
-        const a = 4.2 + wRoll * 1.4, b = 4.2 + dRoll * 1.4; // corners stay within STEP/2 at any angle
+        // square to the nearest street, kept inside its lattice cell so neighbours never overlap. The
+        // footprint is scaled to the room the cell has at this angle, so on streets that run with the
+        // lattice blocks stand shoulder to shoulder in rows, and frontage, depth and set-back all vary.
         const ux = pr.tx, uz = pr.tz, vx = -uz, vz = ux;
+        const fa = 0.45 + wRoll * 0.55, fb = 0.45 + dRoll * 0.55; // frontage and depth, relative
+        const ex = Math.abs(ux) * fa + Math.abs(vx) * fb, ez = Math.abs(uz) * fa + Math.abs(vz) * fb;
+        const k = (STEP / 2 - 0.15) / Math.max(ex, ez);
+        const a = fa * k, b = fb * k;
+        // slide into whatever slack is left, towards or away from the street
+        const sx = STEP / 2 - 0.15 - ex * k, sz = STEP / 2 - 0.15 - ez * k;
+        const ox = (fract(roll * 7.31) * 2 - 1) * sx, oz = (fract(roll * 13.7) * 2 - 1) * sz;
         const rect: number[] = [];
-        for (const [sa, sb] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) rect.push(cx + ux * a * sa + vx * b * sb, cz + uz * a * sa + vz * b * sb);
+        for (const [sa, sb] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) rect.push(cx + ox + ux * a * sa + vx * b * sb, cz + oz + uz * a * sa + vz * b * sb);
         let ok = true;
         for (let k = 0; k < 8 && ok; k += 2) {
           const px = rect[k], pz = rect[k + 1];
-          // corners lie within STEP/2 of the centre, so a roomy centre clears them without probing
-          if ((pr.margin < STEP / 2 && this.probe(px, pz).blocked) || inBuilding(px, pz) || inArea(px, pz)) ok = false;
+          // corners lie inside the cell, within STEP/√2 of its centre, so a roomy centre clears them without probing
+          if ((pr.margin < STEP * 0.72 && this.probe(px, pz).blocked) || inBuilding(px, pz) || inArea(px, pz)) ok = false;
         }
         if (!ok || vertsInside(rect)) continue;
         const floors = hRoll < 0.15 ? 2 : hRoll < 0.85 ? 3 + Math.floor((hRoll - 0.15) * 7) : 8 + Math.floor((hRoll - 0.85) * 20);
@@ -145,6 +153,8 @@ export class Filler {
     return out;
   }
 }
+
+const fract = (x: number) => x - Math.floor(x);
 
 function push<T>(m: Map<string, T[]>, k: string, v: T): void {
   const l = m.get(k);

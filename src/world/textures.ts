@@ -889,3 +889,61 @@ export function zebraTexture(): THREE.CanvasTexture {
   g.globalCompositeOperation = "source-over";
   return tex(c);
 }
+
+// Roadside hoardings: 2x4 grid of 512x256 billboard faces, all made-up brands
+const HOARDINGS: [string, string, string, string, string][] = [
+  ["ঝলক মোবাইল", "৫জি এখন সারা দেশে", "#d81b60", "#ffffff", "#ffd54f"],
+  ["সোনালী চা", "এক কাপেই চাঙ্গা", "#1b5e20", "#fff8e1", "#ffca28"],
+  ["নদী সিমেন্ট", "মজবুত বাড়ির ভিত", "#0d47a1", "#ffffff", "#90caf9"],
+  ["তারা বিস্কুট", "মুচমুচে স্বাদ", "#e65100", "#fffde7", "#ffeb3b"],
+  ["বৃষ্টি পেইন্ট", "রঙে রঙে নতুন ঘর", "#6a1b9a", "#ffffff", "#ce93d8"],
+  ["সবুজ ব্যাংক", "সঞ্চয়ে নিশ্চিন্ত ভবিষ্যৎ", "#00695c", "#ffffff", "#a5d6a7"],
+  ["আলো এলইডি", "বিদ্যুৎ বাঁচান", "#212121", "#ffeb3b", "#fff59d"],
+  ["মেঘনা সাবান", "ঝকঝকে পরিষ্কার", "#0277bd", "#ffffff", "#b3e5fc"],
+];
+
+export function hoardingTexture(): THREE.CanvasTexture {
+  const [c, g] = canvas(1024, 1024);
+  const r = rng(77);
+  HOARDINGS.forEach(([t1, t2, bg, fg, acc], i) => {
+    const x = (i % 2) * 512, y = Math.floor(i / 2) * 256;
+    g.fillStyle = bg;
+    g.fillRect(x, y, 512, 256);
+    // a bold diagonal band and a round "product" badge
+    g.fillStyle = acc;
+    g.beginPath();
+    g.moveTo(x + 330, y);
+    g.lineTo(x + 420, y);
+    g.lineTo(x + 340, y + 256);
+    g.lineTo(x + 250, y + 256);
+    g.fill();
+    g.beginPath();
+    g.arc(x + 430, y + 128, 62, 0, Math.PI * 2);
+    g.fillStyle = fg;
+    g.fill();
+    g.beginPath();
+    g.arc(x + 430, y + 128, 46, 0, Math.PI * 2);
+    g.fillStyle = bg;
+    g.fill();
+    g.fillStyle = fg;
+    g.textBaseline = "middle";
+    g.font = `bold 58px ${BN_FONT}`;
+    g.fillText(t1, x + 24, y + 92);
+    g.font = `bold 30px ${BN_FONT}`;
+    g.fillText(t2, x + 26, y + 168);
+    // sun-faded patches and grime streaks
+    for (let k = 0; k < 14; k++) {
+      g.fillStyle = `rgba(255,255,255,${0.03 + r() * 0.05})`;
+      g.fillRect(x + r() * 480, y + r() * 220, 20 + r() * 60, 10 + r() * 40);
+    }
+    for (let k = 0; k < 10; k++) {
+      g.fillStyle = "rgba(0,0,0,0.07)";
+      g.fillRect(x + r() * 510, y + 200 + r() * 40, 2, 56);
+    }
+    // steel frame edge
+    g.strokeStyle = "#3a3a3a";
+    g.lineWidth = 8;
+    g.strokeRect(x + 4, y + 4, 504, 248);
+  });
+  return tex(c, false);
+}
