@@ -104,7 +104,8 @@ readPbf(IN, {
     nodeId[nn] = id; nodeX[nn] = projX(lon); nodeZ[nn] = projZ(lat);
     nn++;
     if (tags && (tags.name || tags.amenity === "place_of_worship")) pois.push({ x: projX(lon), z: projZ(lat), tags });
-    else if (tags && tags.shop && tags["name:bn"]) pois.push({ x: projX(lon), z: projZ(lat), tags });
+    else if (tags && (tags.highway === "bus_stop" || tags.highway === "traffic_signals" || tags.amenity === "fuel"))
+      pois.push({ x: projX(lon), z: projZ(lat), tags });
   },
   way(id, refs, tags) {
     if (relWays.has(id)) wayGeom.set(id, refs);
@@ -235,7 +236,7 @@ const tiles = new Map();
 const tileOf = (x, z) => {
   const k = tileKey(x, z);
   let t = tiles.get(k);
-  if (!t) tiles.set(k, (t = { buildings: [], water: [], parks: [], mosques: [], shops: [] }));
+  if (!t) tiles.set(k, (t = { buildings: [], water: [], parks: [], mosques: [], shops: [], stops: [], fuel: [] }));
   return t;
 };
 let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -507,7 +508,7 @@ if (existsSync(OVERTURE)) {
 }
 
 // ---------------------------------------------------------------- points: mosques, places, landmarks
-const places = [], landmarks = [], stations = [];
+const places = [], landmarks = [], stations = [], signals = [];
 // businesses whose real names go up on the shopfront signs nearest to them
 const SIGN_AMENITY = new Set(["bank", "restaurant", "cafe", "fast_food", "pharmacy", "hospital", "clinic", "school", "college",
   "university", "fuel", "atm", "bureau_de_change", "dentist", "doctors", "marketplace", "bus_station", "community_centre", "library"]);
@@ -518,6 +519,9 @@ for (const { x, z, tags: t } of pois) {
   if ((t.shop || SIGN_AMENITY.has(t.amenity) || t.office) && name)
     tileOf(x, z).shops.push([x, z, name.slice(0, 40), (t["name:bn"] ?? "").slice(0, 40), t.shop ?? t.amenity ?? "office"]);
   if (isMetro(t) && name && !/depot/i.test(name)) stations.push({ x, z, n: name, bn: t["name:bn"] ?? "" });
+  if (t.highway === "traffic_signals") signals.push([x, z]);
+  if (t.highway === "bus_stop") tileOf(x, z).stops.push([x, z, (name ?? "").slice(0, 40), (t["name:bn"] ?? "").slice(0, 40)]);
+  if (t.amenity === "fuel") tileOf(x, z).fuel.push([x, z, (t.brand ?? name ?? "").slice(0, 30)]);
   if (t.amenity === "place_of_worship" && t.religion === "muslim") tileOf(x, z).mosques.push([x, z]);
   if (t.place && ["suburb", "neighbourhood", "quarter", "town", "village"].includes(t.place) && t.name)
     places.push({ x, z, n: t["name:en"] ?? t.name, bn: t["name:bn"] ?? "", k: t.place });
@@ -542,7 +546,7 @@ const index = {
   bounds: { minX, maxX, minZ, maxZ },
   tile: TILE,
   attribution: overtureAdded ? "© OpenStreetMap contributors (ODbL); buildings also © Overture Maps Foundation" : "© OpenStreetMap contributors (ODbL)",
-  roads, rails, canals, water: bigWater, parks: bigParks, places, landmarks, stations,
+  roads, rails, canals, water: bigWater, parks: bigParks, places, landmarks, stations, signals,
   tiles: tileList,
 };
 const is = JSON.stringify(index);
@@ -550,6 +554,6 @@ writeFileSync(`${OUT}/index.json`, is);
 console.log(`elevated ways ${elevated}`);
 console.log(`roads ${roads.length}, rails ${rails.length}, canals ${canals.length}, big water ${bigWater.length}, big parks ${bigParks.length}`);
 console.log(`buildings ${nb} in ${tiles.size} tiles (${tagged} with real heights), multipolygon rings ${relDone}`);
-console.log(`places ${places.length}, landmarks ${landmarks.length}, metro stations ${stations.length}, shops ${[...tiles.values()].reduce((a, t) => a + t.shops.length, 0)}`);
+console.log(`places ${places.length}, landmarks ${landmarks.length}, metro stations ${stations.length}, signals ${signals.length}, bus stops ${[...tiles.values()].reduce((a, t) => a + t.stops.length, 0)}, fuel ${[...tiles.values()].reduce((a, t) => a + t.fuel.length, 0)}, shops ${[...tiles.values()].reduce((a, t) => a + t.shops.length, 0)}`);
 console.log(`index ${(is.length / 1e6).toFixed(1)} MB, tiles ${(bytes / 1e6).toFixed(1)} MB total`);
 console.log(`bounds x ${minX}..${maxX}, z ${minZ}..${maxZ}; ${((Date.now() - t0) / 1000).toFixed(1)}s`);

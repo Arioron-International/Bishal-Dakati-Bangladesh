@@ -43,6 +43,8 @@ export interface MapIndex {
   landmarks: PointOfInterest[];
   /** Metro Line 6 stations from OpenStreetMap (older bakes have none) */
   stations?: { x: number; z: number; n: string; bn: string }[];
+  /** real traffic signal locations [x, z] from OpenStreetMap (older bakes have none) */
+  signals?: number[][];
   /** tile key "i_j" -> building count; tiles with a file under t/ */
   tiles: Record<string, number>;
 }
@@ -55,6 +57,10 @@ export interface TileData {
   mosques: number[][];
   /** named shops and services: [x, z, English name, Bangla name, kind] (older bakes have none) */
   shops?: [number, number, string, string, string][];
+  /** bus stops [x, z, English name, Bangla name] */
+  stops?: [number, number, string, string][];
+  /** petrol pumps [x, z, brand or name] */
+  fuel?: [number, number, string][];
 }
 
 export interface Pothole {
@@ -375,7 +381,24 @@ export class City {
     const g = this.graph;
     const picked: { x: number; z: number; node: number }[] = [];
     const near = new Map<string, { x: number; z: number }[]>();
-    for (const n of g.nodes) {
+    if (this.data.signals?.length) {
+      // where Dhaka actually has signals: the junction nearest each mapped signal
+      const deg = new Uint16Array(g.nodes.length);
+      for (const e of g.edges) { deg[e.a]++; deg[e.b]++; }
+      const cell = new Map<string, number[]>();
+      for (const n of g.nodes) if (deg[n.id] >= 3 && n.y <= 0.5) push(cell, `${Math.floor(n.x / 40)},${Math.floor(n.z / 40)}`, n.id);
+      for (const [sx, sz] of this.data.signals) {
+        let best = 40, bi = -1;
+        for (let dz = -1; dz <= 1; dz++)
+          for (let dx = -1; dx <= 1; dx++)
+            for (const id of cell.get(`${Math.floor(sx / 40) + dx},${Math.floor(sz / 40) + dz}`) ?? []) {
+              const d = Math.hypot(g.nodes[id].x - sx, g.nodes[id].z - sz);
+              if (d < best) { best = d; bi = id; }
+            }
+        if (bi < 0 || picked.some((p) => Math.hypot(p.x - g.nodes[bi].x, p.z - g.nodes[bi].z) < 60)) continue;
+        picked.push({ x: g.nodes[bi].x, z: g.nodes[bi].z, node: bi });
+      }
+    } else for (const n of g.nodes) {
       if (!n.major || n.out.length < 3) continue;
       const majorOut = n.out.filter((e) => MAJOR_TYPES.has(this.data.roads[g.edges[e].road].t)).length;
       if (majorOut < 3) continue;
@@ -504,6 +527,7 @@ export class City {
 
     const names = new NameSigns();
     this.buildStations(t, names, mesh);
+    this.buildStopsAndPumps(d, names, mesh);
     this.buildBuildings(t, d, r, mesh, inst, names);
     const signs = names.build();
     if (signs) {
@@ -525,6 +549,60 @@ export class City {
     t.group = g;
     t.state = "built";
     this.tileWatch?.(d.buildings);
+  }
+
+  /** Bus shelters and petrol-pump forecourts where OpenStreetMap has them, squared to the nearest road. */
+  private buildStopsAndPumps(d: TileData, names: NameSigns, mesh: MeshFn): void {
+    const b = new GeoBuilder();
+    // a forecourt or bay is often mapped as its own service lane; stand on the street it opens onto
+    const street = (e: GEdge) => !e.elev && e.width >= 5;
+    const atRoad = (x: number, z: number, out: number) => {
+      const hit = this.graph.nearestEdge(x, z, street, 2);
+      if (!hit || hit.dist > 60) return null;
+      const ux = hit.edge.dx, uz = hit.edge.dz, ul = Math.hypot(ux, uz) || 1;
+      const tx = ux / ul, tz = uz / ul;
+      // which side of the road the mapped point is on; stand just beyond the kerb on that side
+      let nx = -tz, nz = tx;
+      if ((x - hit.x) * nx + (z - hit.z) * nz < 0) { nx = -nx; nz = -nz; }
+      const off = hit.edge.width / 2 + out;
+      return { x: hit.x + nx * off, z: hit.z + nz * off, tx, tz, nx, nz };
+    };
+    for (const [x, z, en, bn] of d.stops ?? []) {
+      const a = atRoad(x, z, 2.4);
+      if (!a) continue;
+      // steel shelter: two posts, a back panel and a sloped roof whose front fascia carries the stop name
+      const { tx, tz, nx, nz } = a;
+      const at = (s: number, o: number): [number, number] => [a.x + tx * s + nx * o, a.z + tz * s + nz * o];
+      const steel = [0.32, 0.34, 0.36], roof: [number, number, number] = [0.12, 0.42, 0.40];
+      for (const s of [-1.9, 1.9]) obox(b, ...at(s, 0.6), 1.25, tx, tz, 0.06, 1.25, 0.06, steel[0], steel[1], steel[2]);
+      obox(b, ...at(0, 0.62), 1.3, tx, tz, 2.0, 0.85, 0.03, 0.55, 0.62, 0.64); // back panel
+      obox(b, ...at(0, -0.1), 2.55, tx, tz, 2.2, 0.06, 0.95, roof[0], roof[1], roof[2]);
+      obox(b, ...at(0, -0.4), 1.0, tx, tz, 1.6, 0.04, 0.2, 0.5, 0.42, 0.3); // bench
+      const idx = names.add(en || "Bus Stop", bn || "বাস স্টপ", "bus");
+      if (idx >= 0) {
+        const [x1, z1] = at(-2.2, -1.06), [x2, z2] = at(2.2, -1.06);
+        names.quad(idx, x1, z1, x2, z2, 2.5, 3.05, -nx, -nz, 0.01);
+      }
+    }
+    for (const [x, z, brand] of d.fuel ?? []) {
+      const a = atRoad(x, z, 10);
+      if (!a) continue;
+      const { tx, tz, nx, nz } = a;
+      const at = (s: number, o: number): [number, number] => [a.x + tx * s + nx * o, a.z + tz * s + nz * o];
+      // forecourt canopy on four columns, two pump islands underneath
+      for (const s of [-5, 5]) for (const o of [-3, 3]) obox(b, ...at(s, o), 2.6, tx, tz, 0.22, 2.6, 0.22, 0.9, 0.9, 0.88);
+      obox(b, ...at(0, 0), 5.65, tx, tz, 8, 0.45, 5, 0.96, 0.96, 0.95);
+      for (const s of [-3, 3]) {
+        obox(b, ...at(s, 0), 0.15, tx, tz, 1.6, 0.15, 0.6, 0.6, 0.6, 0.58);
+        obox(b, ...at(s, 0), 1.0, tx, tz, 0.35, 0.85, 0.25, 0.85, 0.15, 0.12);
+      }
+      const idx = names.add(brand || "Filling Station", "", "fuel");
+      if (idx >= 0) {
+        const [x1, z1] = at(-6, -5.02), [x2, z2] = at(6, -5.02);
+        names.quad(idx, x1, z1, x2, z2, 5.25, 6.05, -nx, -nz, 0.01);
+      }
+    }
+    if (b.count) mesh(b.build(true), this.M.compound, true);
   }
 
   /** Metro Line 6 stations: an elevated concourse and glazed platform hall around the viaduct, named. */
@@ -1466,6 +1544,25 @@ class NameSigns {
     });
     return { geo: b.build(false), mat };
   }
+}
+
+/** An oriented box: centre (cx, cy, cz), long axis (tx, tz), half sizes along it, up, and across. */
+function obox(
+  b: GeoBuilder, cx: number, cz: number, cy: number, tx: number, tz: number,
+  ha: number, hh: number, hc: number, r: number, g: number, bl: number,
+): void {
+  const nx = -tz, nz = tx;
+  const P = (sa: number, sc: number): [number, number] => [cx + tx * ha * sa + nx * hc * sc, cz + tz * ha * sa + nz * hc * sc];
+  const y0 = cy - hh, y1 = cy + hh;
+  const c = [P(-1, -1), P(1, -1), P(1, 1), P(-1, 1)];
+  const sides: [number, number, number, number][] = [[0, 1, -nx, -nz], [1, 2, tx, tz], [2, 3, nx, nz], [3, 0, -tx, -tz]];
+  for (const [i, j, ox, oz] of sides) wallQuad(b, c[i][0], c[i][1], c[j][0], c[j][1], y0, y1, ox, oz, 0, 0, 0, 0, r, g, bl);
+  const top = c.map(([x, z]) => b.vert(x, y1, z, 0, 1, 0, 0, 0, r, g, bl));
+  upTri(b, top[0], top[1], top[2]);
+  upTri(b, top[0], top[2], top[3]);
+  const bot = c.map(([x, z]) => b.vert(x, y0, z, 0, -1, 0, 0, 0, r * 0.7, g * 0.7, bl * 0.7));
+  downTri(b, bot[0], bot[1], bot[2]);
+  downTri(b, bot[0], bot[2], bot[3]);
 }
 
 /** A thin horizontal slab along a wall, sticking out `depth` along its outward normal. */
