@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type RAPIER from "@dimforge/rapier3d-compat";
 import type { PhysicsWorld } from "../physics/world";
 import { GeoBuilder, ribbon, flatPoly, upTri, rng, pointInPoly, polyArea, centroid } from "./geo";
@@ -746,7 +747,7 @@ export class City {
           if (potAcc <= 0) {
             potAcc = (major ? 45 : 22) + r() * 40;
             const off = (r() - 0.5) * (rd.w - 1.5);
-            const ph: Pothole = { x: x + lx * off, z: z + lz * off, r: 0.5 + r() * 0.9 };
+            const ph: Pothole = { x: x + lx * off, z: z + lz * off, r: 0.4 + r() * 0.5 };
             push(this.potGrid, potKey(ph.x, ph.z), ph);
             t.potholes.push(ph);
             potM.push(m.compose(v.set(ph.x, 0.095, ph.z), q.setFromAxisAngle(up, r() * 3), s.set(ph.r, 1, ph.r * (0.6 + r() * 0.5))).clone());
@@ -918,10 +919,12 @@ export class City {
     const crown = inst(this.G.crown, this.M.crown, ms, true)!;
     for (let k = 0; k < ms.length; k++) {
       const kind = r();
-      // krishnachura (flame red), radhachura (yellow), or green
-      if (kind < 0.12) this.col.setRGB(0.85, 0.22, 0.1);
-      else if (kind < 0.18) this.col.setRGB(0.95, 0.75, 0.15);
-      else this.col.setRGB(0.18 + r() * 0.1, 0.35 + r() * 0.15, 0.12 + r() * 0.06);
+      // mostly deep tropical greens (mango, rain tree, mahogany), the odd flowering krishnachura
+      if (kind < 0.04) this.col.setRGB(0.72, 0.2, 0.1);
+      else {
+        const g = 0.26 + r() * 0.12;
+        this.col.setRGB(g * (0.42 + r() * 0.2), g, g * (0.28 + r() * 0.12));
+      }
       crown.setColorAt(k, this.col);
     }
   }
@@ -1012,7 +1015,7 @@ function makeMaterials() {
     pole: new THREE.MeshStandardMaterial({ color: 0x9d9890, roughness: 0.9 }),
     compound: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
     railing: new THREE.MeshStandardMaterial({ map: T.railingTexture(), color: 0x2a2c2a, roughness: 0.6, metalness: 0.4, alphaTest: 0.5 }),
-    pothole: new THREE.MeshStandardMaterial({ color: 0x3b3733, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -4 }),
+    pothole: new THREE.MeshStandardMaterial({ color: 0x4d4945, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -4 }),
     pool: new THREE.MeshBasicMaterial({ map: radialTexture("rgba(255,185,92,1)"), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
     wire: new THREE.LineBasicMaterial({ color: 0x151515 }),
     trunk: new THREE.MeshStandardMaterial({ color: 0x4e3b2a, roughness: 1 }),
@@ -1045,7 +1048,7 @@ function makeSharedGeometry() {
     minaret: new THREE.CylinderGeometry(0.6, 0.8, 1, 10),
     cap: new THREE.ConeGeometry(0.9, 2, 10),
     trunk: new THREE.CylinderGeometry(0.18, 0.28, 4, 6).translate(0, 2, 0),
-    crown: new THREE.IcosahedronGeometry(2.6, 1).translate(0, 5.2, 0),
+    crown: canopy(),
     unit: new THREE.BoxGeometry(1, 1, 1),
   };
 }
@@ -1284,6 +1287,18 @@ function sagCables(wire: number[], ax: number, az: number, bx: number, bz: numbe
       );
     }
   }
+}
+
+/** A faceted, lumpy canopy: four overlapping low-poly blobs instead of one smooth ball. */
+function canopy(): THREE.BufferGeometry {
+  const parts: [number, number, number, number][] = [[0, 5.0, 0, 2.3], [1.3, 5.5, 0.5, 1.7], [-1.1, 5.7, -0.6, 1.8], [0.2, 6.5, -0.2, 1.6]];
+  const geos = parts.map(([x, y, z, rad], i) => {
+    const g = new THREE.IcosahedronGeometry(rad, 0);
+    g.rotateY(i * 1.3).rotateX(i * 0.7);
+    g.scale(1, 0.82, 1);
+    return g.translate(x, y, z);
+  });
+  return mergeGeometries(geos)!;
 }
 
 /** Axis-aligned box appended to a builder (centre x,y,z; size w,h,d). */
