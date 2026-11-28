@@ -16,6 +16,7 @@
 //   --mapat X,Z       centre the pause map here instead of on the player
 //   --mapwait MS      how long to let map tiles load before the shot (default 7000)
 //   --eval EXPR       evaluate EXPR in the page after the shot and print the result
+//   --dpr N           device pixel ratio (default 1)
 //   --port N          Chrome debugging port (default 9400)
 //   --out FILE        PNG to write
 //   --chrome PATH     Chromium binary (default: newest Playwright chromium in ~/.cache/ms-playwright)
@@ -101,7 +102,7 @@ const ev = async (expr) => {
 
 let code = 0;
 try {
-  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: Number(args.dpr ?? 1), mobile: false });
   await send("Page.enable");
   await send("Runtime.enable");
   await send("Page.navigate", { url: app });

@@ -96,6 +96,9 @@ export class CityMap {
   private readonly loaded = new Set<string>();
   private readonly midDone = new Set<string>();
   private inflight = 0;
+  /** Cache sizes, raised to whatever is on screen at once so cells in view are never evicted. */
+  private cellCap = MAX_CELLS;
+  private midCap = MAX_MID;
   private readonly labels: { x: number; z: number; en: string; bn: string; tier: number }[] = [];
   private readonly roadLabels: RoadLabel[] = [];
 
@@ -507,7 +510,7 @@ export class CityMap {
     const areas = [...(this.fine.areas.get(key) ?? []), ...(this.tileAreas.get(key) ?? [])];
     this.render(ctx, PX, i * CELL, j * CELL, CELL, CELL, areas, this.fine.roads.get(key) ?? [], this.fine.rails.get(key) ?? [], this.bldgCells.get(key) ?? []);
     this.cells.set(key, c);
-    while (this.cells.size > MAX_CELLS) this.cells.delete(this.cells.keys().next().value!);
+    while (this.cells.size > this.cellCap) this.cells.delete(this.cells.keys().next().value!);
     return c;
   }
 
@@ -529,7 +532,7 @@ export class CityMap {
     this.render(ctx, MID_K, i * MID, j * MID, MID, MID, this.coarse.areas.get(key) ?? [], this.coarse.roads.get(key) ?? [], this.coarse.rails.get(key) ?? [], bldgs);
     if (done) this.midDone.add(key);
     this.mids.set(key, c);
-    while (this.mids.size > MAX_MID) {
+    while (this.mids.size > this.midCap) {
       const old = this.mids.keys().next().value!;
       this.mids.delete(old);
       this.midDone.delete(old);
@@ -555,6 +558,9 @@ export class CityMap {
     const detail = pxPerM >= DETAIL_ABOVE;
     const size = detail ? CELL : MID;
     const have = detail ? this.cells : this.mids;
+    const visible = (Math.floor(x1 / size) - Math.floor(x0 / size) + 1) * (Math.floor(z1 / size) - Math.floor(z0 / size) + 1);
+    if (detail) this.cellCap = Math.max(MAX_CELLS, visible + 12);
+    else this.midCap = Math.max(MAX_MID, visible + 6);
     // fetch world tiles for what is on screen, nearest the middle first
     const want: [number, number][] = [];
     for (let j = Math.floor(z0 / size); j <= Math.floor(z1 / size); j++) {
