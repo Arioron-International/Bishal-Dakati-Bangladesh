@@ -173,14 +173,27 @@ export function grassTexture(): THREE.CanvasTexture {
  * and rain streaks and grime below every ledge. Near-white so each building's vertex colour tints it.
  * Returns colour map + emissive map (lit windows at night) + roughness, all on the same grid.
  */
-export function facadeTextures(): { map: THREE.CanvasTexture; emissive: THREE.CanvasTexture; rough: THREE.CanvasTexture } {
+export function facadeTextures(brick = false): { map: THREE.CanvasTexture; emissive: THREE.CanvasTexture; rough: THREE.CanvasTexture } {
   const W = 1024, H = 512;
   const [c, g] = canvas(W, H);
   const [ce, ge] = canvas(W, H);
   const [cr, gr] = canvas(W, H);
-  const r = rng(21);
+  const r = rng(brick ? 22 : 21);
   g.fillStyle = "#f4f1ea";
   g.fillRect(0, 0, W, H);
+  if (brick) {
+    // exposed red brick infill in running bond, behind the same plastered frames and sunshades
+    g.fillStyle = "#b9a898";
+    g.fillRect(0, 0, W, H);
+    const bw = 13, bh = 5;
+    for (let y = 0, row = 0; y < H; y += bh + 1, row++)
+      for (let x = (row % 2) * -7; x < W; x += bw + 1) {
+        const v = r();
+        const R = 150 + v * 40, G = 66 + v * 26 + r() * 8, B = 46 + v * 18;
+        g.fillStyle = `rgb(${R | 0},${G | 0},${B | 0})`;
+        g.fillRect(x, y, bw, bh);
+      }
+  }
   ge.fillStyle = "#000";
   ge.fillRect(0, 0, W, H);
   gr.fillStyle = "#dadada"; // matt plaster

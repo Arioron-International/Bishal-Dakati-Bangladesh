@@ -500,6 +500,7 @@ export class City {
     const atlas = this.M.atlas;
     const walls = new GeoBuilder();
     const glassWalls = new GeoBuilder();
+    const brickWalls = new GeoBuilder(); // exposed brick infill, common on older low and mid-rise blocks
     const roofs = new GeoBuilder();
     const street = new GeoBuilder();
     const solid = new GeoBuilder(); // collision-only walls under hand-modelled landmarks
@@ -520,7 +521,8 @@ export class City {
       const [cx, cz] = centroid(p);
       const hidden = isLandmarkFootprint(b.n, cx, cz);
       const isGlass = b.k === "c" && b.h >= 40 && !hidden; // real curtain walls are rare outside the towers
-      const pal = b.k === "m"
+      const isBrick = !hidden && !isGlass && b.k !== "m" && b.k !== "c" && b.h <= 24 && r() < 0.32;
+      const pal = b.k === "m" || isBrick
         ? [0.97, 0.97, 0.95]
         : isGlass
           ? GLASS_PALETTE[(r() * GLASS_PALETTE.length) | 0]
@@ -545,7 +547,7 @@ export class City {
         if (pointInPoly(mx + ez * 0.3, mz - ex * 0.3, p)) sign = -1;
       }
 
-      const wallTarget = hidden ? solid : isGlass ? glassWalls : walls;
+      const wallTarget = hidden ? solid : isGlass ? glassWalls : isBrick ? brickWalls : walls;
       let u = Math.floor(r() * 8) / 8;
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
@@ -624,13 +626,15 @@ export class City {
 
     if (walls.count) mesh(walls.build(true), this.M.wall, true);
     if (glassWalls.count) mesh(glassWalls.build(true), this.M.glassWall, true);
-    if (walls.count || glassWalls.count || solid.count) {
-      const nw = walls.count, ng = glassWalls.count;
-      t.wallPos = new Float32Array([...walls.pos, ...glassWalls.pos, ...solid.pos]);
+    if (brickWalls.count) mesh(brickWalls.build(true), this.M.brickWall, true);
+    if (walls.count || glassWalls.count || brickWalls.count || solid.count) {
+      const nw = walls.count, ng = glassWalls.count, nb = brickWalls.count;
+      t.wallPos = new Float32Array([...walls.pos, ...glassWalls.pos, ...brickWalls.pos, ...solid.pos]);
       t.wallIdx = new Uint32Array([
         ...walls.idx,
         ...glassWalls.idx.map((i) => i + nw),
-        ...solid.idx.map((i) => i + nw + ng),
+        ...brickWalls.idx.map((i) => i + nw + ng),
+        ...solid.idx.map((i) => i + nw + ng + nb),
       ]);
     }
     if (roofs.count) mesh(roofs.build(true), this.M.roof);
@@ -967,6 +971,11 @@ function makeMaterials() {
     map: facades.map, emissiveMap: facades.emissive, emissive: 0xffffff, emissiveIntensity: 0,
     roughnessMap: facades.rough, roughness: 0.8, vertexColors: true,
   });
+  const bricks = T.facadeTextures(true);
+  const brickWall = new THREE.MeshStandardMaterial({
+    map: bricks.map, emissiveMap: bricks.emissive, emissive: 0xffffff, emissiveIntensity: 0,
+    roughnessMap: bricks.rough, roughness: 0.9, vertexColors: true,
+  });
   const glass = T.glassFacadeTextures();
   const glassWall = new THREE.MeshStandardMaterial({
     map: glass.map, emissiveMap: glass.emissive, emissive: 0xffffff, emissiveIntensity: 0,
@@ -982,7 +991,7 @@ function makeMaterials() {
   banner.polygonOffset = false;
   const lampHead = new THREE.MeshStandardMaterial({ color: 0x3b3429, emissive: 0xffb347, emissiveIntensity: 0, toneMapped: false });
   return {
-    atlas, wall, glassWall, street, banner, lampHead,
+    atlas, wall, brickWall, glassWall, street, banner, lampHead,
     roof: new THREE.MeshStandardMaterial({ map: T.roofTexture(), roughness: 0.9, vertexColors: true }),
     asphalt: new THREE.MeshStandardMaterial({ map: T.asphaltTexture(), roughness: 0.92, metalness: 0, color: 0xffffff }),
     paver: new THREE.MeshStandardMaterial({ map: T.paverTexture(), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }),
@@ -1005,7 +1014,7 @@ function makeMaterials() {
     wire: new THREE.LineBasicMaterial({ color: 0x151515 }),
     trunk: new THREE.MeshStandardMaterial({ color: 0x4e3b2a, roughness: 1 }),
     crown: new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }),
-    night: [{ m: wall, k: 1.0 }, { m: glassWall, k: 1.1 }, { m: street, k: 1.1 }, { m: banner, k: 0.45 }, { m: lampHead, k: 8 }],
+    night: [{ m: wall, k: 1.0 }, { m: brickWall, k: 1.0 }, { m: glassWall, k: 1.1 }, { m: street, k: 1.1 }, { m: banner, k: 0.45 }, { m: lampHead, k: 8 }],
   };
 }
 
