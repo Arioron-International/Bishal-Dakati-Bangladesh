@@ -428,6 +428,9 @@ export class City {
     const road = new GeoBuilder();
     const walk = new GeoBuilder();
     const kerb = new GeoBuilder();
+    const median = new GeoBuilder();
+    const medianKerb = new GeoBuilder();
+    const roadTrees: [number, number, number][] = [];
     const ev: Elevated = { deck: new GeoBuilder(), col: new GeoBuilder(), piers: [], caps: [] };
     for (const run of runs) {
       const rd = this.data.roads[run.road];
@@ -436,11 +439,14 @@ export class City {
       else if (MAJOR_TYPES.has(rd.t) && !rd.t.endsWith("_link")) {
         ribbon(walk, run.p, rd.w + 6, 0.03, 4);
         ribbon(kerb, run.p, rd.w + 0.9, 0.04, 2); // the road covers all but a painted edge each side
+        this.dressRoad(run.road, run.p, r, median, medianKerb, roadTrees);
       }
     }
     if (road.count) mesh(road.build(false), this.M.asphalt);
     if (walk.count) mesh(walk.build(false), this.M.paver);
     if (kerb.count) mesh(kerb.build(false), this.M.kerb);
+    if (medianKerb.count) mesh(medianKerb.build(false), this.M.kerb);
+    if (median.count) mesh(median.build(false), this.M.grass);
     const rails = this.railRuns.get(t.key);
     if (rails) {
       const bed = new GeoBuilder();
@@ -477,7 +483,7 @@ export class City {
       t.wallIdx = new Uint32Array([...(t.wallIdx ?? []), ...ev.col.idx.map((i) => i + n)]);
     }
     this.buildStreetLife(t, runs.filter((run) => !run.e), r, g, mesh, inst);
-    this.buildTrees(t, d, r, inst);
+    this.buildTrees(t, d, r, inst, roadTrees);
 
     this.group.add(g);
     t.group = g;
@@ -740,10 +746,81 @@ export class City {
     if (banner.count) mesh(banner.build(true), this.M.banner).receiveShadow = false;
   }
 
-  private buildTrees(t: Tile, d: TileData, r: () => number, inst: InstFn): void {
+  /**
+   * Main-road dressing. Dual carriageways are two one-way ways side by side: where this one has its
+   * opposite number alongside, fill the gap with a raised, planted median (built once, by the lower road
+   * index) with trees down it. Pavement sides without a partner get a street tree every ~15 m.
+   */
+  private dressRoad(ri: number, p: number[], r: () => number, median: GeoBuilder, medianKerb: GeoBuilder, trees: [number, number, number][]): void {
+    const R = this.data.roads, rd = R[ri];
+    const n = p.length / 2;
+    if (n < 2) return;
+    const nrm: [number, number][] = [];
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
+      const dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1];
+      const l = Math.hypot(dx, dz) || 1;
+      nrm.push([dz / l, -dx / l]); // left normal, as ribbon() uses
+    }
+    // which side, if any, has the other carriageway, and how wide the gap is at each point
+    const partner = (x: number, z: number, side: number, i: number) => {
+      const [nx, nz] = nrm[i];
+      const probe = rd.w / 2 + 5;
+      const hit = this.graph.nearestEdge(x + nx * side * probe, z + nz * side * probe, (e) => {
+        const o = R[e.road];
+        return e.road !== ri && !e.elev && MAJOR_TYPES.has(o.t) && Math.abs(e.dx * nz - e.dz * nx) > 0.94;
+      }, 1);
+      if (!hit) return null;
+      const across = (hit.x - x) * nx * side + (hit.z - z) * nz * side;
+      const gap = across - rd.w / 2 - hit.edge.width / 2;
+      return gap > 0.6 && gap < 22 ? { gap, road: hit.edge.road } : null;
+    };
+    for (const side of [1, -1]) {
+      const pieces: { x: number; z: number; w: number; i: number }[][] = [];
+      let cur: { x: number; z: number; w: number; i: number }[] | null = null;
+      for (let i = 0; i < n; i++) {
+        const x = p[i * 2], z = p[i * 2 + 1];
+        const hit = partner(x, z, side, i);
+        const off = hit ? rd.w / 2 + hit.gap / 2 : 0;
+        // medians open at junctions: stop where any crossing road runs close to the strip
+        const cross = hit && this.graph.nearestEdge(x + nrm[i][0] * side * off, z + nrm[i][1] * side * off, (e) => !e.elev && Math.abs(e.dx * nrm[i][1] - e.dz * nrm[i][0]) < 0.8, 1);
+        if (hit && hit.road > ri && !(cross && cross.dist < cross.edge.width / 2 + 3)) {
+          (cur ??= []).push({ x: x + nrm[i][0] * side * off, z: z + nrm[i][1] * side * off, w: hit.gap, i });
+          if (cur.length === 1) pieces.push(cur);
+        } else {
+          cur = null;
+          // a pavement side: street trees, set back from the kerb
+          if (!hit && i < n - 1 && r() < 0.55) {
+            const len = Math.hypot(p[i * 2 + 2] - x, p[i * 2 + 3] - z);
+            for (let s0 = 6 + r() * 6; s0 < len - 4; s0 += 13 + r() * 8) {
+              const f = s0 / len, off = rd.w / 2 + 2.3;
+              trees.push([x + (p[i * 2 + 2] - x) * f + nrm[i][0] * side * off, z + (p[i * 2 + 3] - z) * f + nrm[i][1] * side * off, 0.55 + r() * 0.35]);
+            }
+          }
+        }
+      }
+      for (const pc of pieces) {
+        if (pc.length < 2) continue;
+        strip(median, pc, -0.5, 0.17);
+        strip(medianKerb, pc, 0, 0.15);
+        let acc = 4 + r() * 4;
+        for (let k = 0; k + 1 < pc.length; k++) {
+          const a = pc[k], b = pc[k + 1];
+          const len = Math.hypot(b.x - a.x, b.z - a.z);
+          for (; acc < len; acc += 9 + r() * 5) {
+            const f = acc / len;
+            if (Math.min(a.w, b.w) >= 1.4) trees.push([a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f, 0.5 + r() * 0.3]);
+          }
+          acc -= len;
+        }
+      }
+    }
+  }
+
+  private buildTrees(t: Tile, d: TileData, r: () => number, inst: InstFn, extra: [number, number, number][] = []): void {
     const S = this.size, x0 = t.i * S, z0 = t.j * S;
     const max = TREES_PER_TILE[this.quality];
-    const pts: [number, number, number][] = [];
+    const pts: [number, number, number][] = extra.slice(0, max);
     const scatter = (p: number[], bb: Box, per: number) => {
       const ax = Math.max(bb.minX, x0), bx = Math.min(bb.maxX, x0 + S);
       const az = Math.max(bb.minZ, z0), bz = Math.min(bb.maxZ, z0 + S);
@@ -1025,6 +1102,28 @@ function wallQuad(
   const TR = b.vert(bx, y1, bz, nx, 0, nz, ub, v1, r, g, bl);
   const TL = b.vert(ax, y1, az, nx, 0, nz, ua, v1, r, g, bl);
   b.quad(BL, BR, TR, TL);
+}
+
+/**
+ * Flat strip through centre points with a per-point width (plus `grow` metres), at height y.
+ * Used for medians, whose width follows the gap between the two carriageways.
+ */
+function strip(b: GeoBuilder, pc: { x: number; z: number; w: number }[], grow: number, y: number): void {
+  let prevL = -1, prevR = -1, v = 0;
+  for (let i = 0; i < pc.length; i++) {
+    const a = pc[Math.max(0, i - 1)], c = pc[Math.min(pc.length - 1, i + 1)];
+    const dx = c.x - a.x, dz = c.z - a.z, l = Math.hypot(dx, dz) || 1;
+    const nx = dz / l, nz = -dx / l, h = Math.max(0.2, pc[i].w / 2 + grow / 2);
+    if (i > 0) v += Math.hypot(pc[i].x - pc[i - 1].x, pc[i].z - pc[i - 1].z) / 2;
+    const L = b.vert(pc[i].x + nx * h, y, pc[i].z + nz * h, 0, 1, 0, 0, v);
+    const Rr = b.vert(pc[i].x - nx * h, y, pc[i].z - nz * h, 0, 1, 0, 1, v);
+    if (prevL >= 0) {
+      b.tri(prevL, prevR, Rr);
+      b.tri(prevL, Rr, L);
+    }
+    prevL = L;
+    prevR = Rr;
+  }
 }
 
 /** Axis-aligned box appended to a builder (centre x,y,z; size w,h,d). */
