@@ -72,8 +72,8 @@ export class Post {
       this.grade.uniforms.time.value = time % 100;
       this.grade.uniforms.desat.value = this.desat;
       this.grade.uniforms.night.value = night;
-      this.bloom.strength = 0.32 + night * 0.78;
-      this.bloom.threshold = 0.92 - night * 0.16;
+      this.bloom.strength = 0.22 + night * 0.52;
+      this.bloom.threshold = 0.92 - night * 0.08;
       this.composer.render();
     } else {
       this.renderer.render(this.scene, this.camera);
