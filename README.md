@@ -117,9 +117,21 @@ No external asset files — every model, texture, poster, track and sound effect
 </tr>
 <tr>
 <td><img src="docs/screenshots/landmark_nogor.png" alt="Nogor Bhaban" width="280"/></td>
+<td><img src="docs/screenshots/landmark_ssmch.png" alt="Shaheed Suhrawardi Medical College and Hospital" width="280"/></td>
+<td><img src="docs/screenshots/landmark_newmarket.png" alt="New Market City Complex" width="280"/></td>
 </tr>
 <tr>
 <td align="center"><em>Nogor Bhaban (DSCC)</em></td>
+<td align="center"><em>Shaheed Suhrawardi Medical College &amp; Hospital</em></td>
+<td align="center"><em>New Market City Complex</em></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/landmark_rajdhani.png" alt="Rajdhani Super Market" width="280"/></td>
+<td><img src="docs/screenshots/landmark_dhakacollege.png" alt="Dhaka College" width="280"/></td>
+</tr>
+<tr>
+<td align="center"><em>Rajdhani Super Market (Jatrabari)</em></td>
+<td align="center"><em>Dhaka College</em></td>
 </tr>
 </table>
 
@@ -131,7 +143,7 @@ No external asset files — every model, texture, poster, track and sound effect
 - **Vehicles** — rickshaw, CNG auto, local bus, microbus, painted truck, police pickup and sedan; each with raycast-vehicle physics and its own handcrafted Blender model. Vehicles take damage, smoke, catch fire and explode.
 - **Living city** — traffic drives on the left, ignores signals ~40% of the time and honks constantly; pedestrians jaywalk; traffic police wave at junctions; bus helpers hang off the door; potholes bump your suspension; day/night cycle, monsoon rain, streetlights and wet roads.
 - **Police & wanted level** — up to 5 stars; police pickups chase you along the road graph (A*); line-of-sight decides when you're spotted; officers get out, chase you on foot, open fire from 3 stars and can arrest you.
-- **Landmarks** — 45+ hand-modelled Dhaka landmarks (GLB via Blender) on their real OSM footprints: Ahsan Manzil, Lalbagh Fort, Jatiya Sangsad, Baitul Mukarram, Kamalapur Station, Sadarghat, Bangladesh Bank Tower, Osmani Auditorium, Rose Garden Palace, Ruplal House and more.
+- **Landmarks** — 49+ hand-modelled Dhaka landmarks (GLB via Blender) on their real OSM footprints: Ahsan Manzil, Lalbagh Fort, Jatiya Sangsad, Baitul Mukarram, Kamalapur Station, Sadarghat, Bangladesh Bank Tower, Osmani Auditorium, Rose Garden Palace, Ruplal House and more.
 - **Story** — three missions starring Mushfiq and Meherin, with Bangla dialogue and English subtitles (Running Late, Protection Money, The Big Heist), plus free-roam mode.
 - **UI** — main menu over a live city flyover; loading skyline; HUD with minimap, GPS route, money, wanted stars, area and vehicle names, speedometer; full city map with click-to-set waypoints; settings, controls and credits.
 - **Language** — Bangla street barks (including profanity) with optional profanity filter and subtitle modes (বাংলা / English / both).
