@@ -431,6 +431,7 @@ export class City {
     const median = new GeoBuilder();
     const medianKerb = new GeoBuilder();
     const roadTrees: [number, number, number][] = [];
+    const fence: Fence = { wall: new GeoBuilder(), rail: new GeoBuilder(), col: new GeoBuilder(), built: buildingLookup(d.buildings) };
     const ev: Elevated = { deck: new GeoBuilder(), col: new GeoBuilder(), piers: [], caps: [] };
     for (const run of runs) {
       const rd = this.data.roads[run.road];
@@ -439,7 +440,7 @@ export class City {
       else if (MAJOR_TYPES.has(rd.t) && !rd.t.endsWith("_link")) {
         ribbon(walk, run.p, rd.w + 8, 0.03, 4);
         ribbon(kerb, run.p, rd.w + 0.9, 0.04, 2); // the road covers all but a painted edge each side
-        this.dressRoad(run.road, run.p, r, median, medianKerb, roadTrees);
+        this.dressRoad(run.road, run.p, r, median, medianKerb, roadTrees, fence);
       }
     }
     if (road.count) mesh(road.build(false), this.M.asphalt);
@@ -447,6 +448,8 @@ export class City {
     if (kerb.count) mesh(kerb.build(false), this.M.kerb);
     if (medianKerb.count) mesh(medianKerb.build(false), this.M.kerb);
     if (median.count) mesh(median.build(false), this.M.grass);
+    if (fence.wall.count) mesh(fence.wall.build(true), this.M.compound, true);
+    if (fence.rail.count) mesh(fence.rail.build(false), this.M.railing, true);
     const rails = this.railRuns.get(t.key);
     if (rails) {
       const bed = new GeoBuilder();
@@ -477,10 +480,11 @@ export class City {
     }
 
     this.buildBuildings(t, d, r, mesh, inst);
-    if (ev.col.count) {
+    for (const col of [ev.col, fence.col]) {
+      if (!col.count) continue;
       const n = t.wallPos ? t.wallPos.length / 3 : 0;
-      t.wallPos = new Float32Array([...(t.wallPos ?? []), ...ev.col.pos]);
-      t.wallIdx = new Uint32Array([...(t.wallIdx ?? []), ...ev.col.idx.map((i) => i + n)]);
+      t.wallPos = new Float32Array([...(t.wallPos ?? []), ...col.pos]);
+      t.wallIdx = new Uint32Array([...(t.wallIdx ?? []), ...col.idx.map((i) => i + n)]);
     }
     this.buildStreetLife(t, runs.filter((run) => !run.e), r, g, mesh, inst);
     this.buildTrees(t, d, r, inst, roadTrees);
@@ -751,7 +755,7 @@ export class City {
    * opposite number alongside, fill the gap with a raised, planted median (built once, by the lower road
    * index) with trees down it. Pavement sides without a partner get a street tree every ~15 m.
    */
-  private dressRoad(ri: number, p: number[], r: () => number, median: GeoBuilder, medianKerb: GeoBuilder, trees: [number, number, number][]): void {
+  private dressRoad(ri: number, p: number[], r: () => number, median: GeoBuilder, medianKerb: GeoBuilder, trees: [number, number, number][], fence: Fence): void {
     const R = this.data.roads, rd = R[ri];
     const n = p.length / 2;
     if (n < 2) return;
@@ -789,6 +793,7 @@ export class City {
           if (cur.length === 1) pieces.push(cur);
         } else {
           cur = null;
+          if (!hit && i < n - 1) this.compoundWall(ri, p, i, side, nrm[i], r, fence);
           // a pavement side: street trees, set back from the kerb
           if (!hit && i < n - 1 && r() < 0.55) {
             const len = Math.hypot(p[i * 2 + 2] - x, p[i * 2 + 3] - z);
@@ -815,6 +820,42 @@ export class City {
         }
       }
     }
+  }
+
+  /**
+   * Boundary wall with an iron railing along the back of a main-road footpath, the way Dhaka's
+   * compounds, schools and offices meet the street. Left open where a building fronts the
+   * footpath, where a side road or lane joins, and at the odd gate.
+   */
+  private compoundWall(ri: number, p: number[], i: number, side: number, nm: [number, number], r: () => number, f: Fence): void {
+    const rd = this.data.roads[ri];
+    const ax = p[i * 2], az = p[i * 2 + 1], bx = p[i * 2 + 2], bz = p[i * 2 + 3];
+    const len = Math.hypot(bx - ax, bz - az);
+    if (len < 4) return;
+    const off = rd.w / 2 + 4.15, nx = nm[0] * side, nz = nm[1] * side;
+    const STEP = 3;
+    const steps = Math.floor(len / STEP);
+    const open = (k: number) => {
+      const fm = ((k + 0.5) * STEP) / len;
+      const x = ax + (bx - ax) * fm + nx * off, z = az + (bz - az) * fm + nz * off;
+      if (f.built(x + nx * 0.8, z + nz * 0.8) || f.built(x + nx * 3, z + nz * 3) || f.built(x, z)) return true;
+      const e = this.graph.nearestEdge(x, z, (g) => g.road !== ri && !g.elev, 1);
+      return !!e && e.dist < e.edge.width / 2 + 2.5;
+    };
+    const color = WALL_TINTS[(r() * WALL_TINTS.length) | 0];
+    let run0 = -1;
+    const flush = (k1: number) => {
+      if (run0 >= 0 && k1 - run0 >= 2) {
+        const f0 = (run0 * STEP) / len, f1 = (k1 * STEP) / len;
+        wallRun(f, ax + (bx - ax) * f0 + nx * off, az + (bz - az) * f0 + nz * off, ax + (bx - ax) * f1 + nx * off, az + (bz - az) * f1 + nz * off, color);
+      }
+      run0 = -1;
+    };
+    for (let k = 0; k < steps; k++) {
+      if (open(k) || r() < 0.06) flush(k);
+      else if (run0 < 0) run0 = k;
+    }
+    flush(steps);
   }
 
   private buildTrees(t: Tile, d: TileData, r: () => number, inst: InstFn, extra: [number, number, number][] = []): void {
@@ -943,6 +984,8 @@ function makeMaterials() {
     white: new THREE.MeshStandardMaterial({ color: 0xf2f0ea, roughness: 0.7 }),
     lamp: new THREE.MeshStandardMaterial({ color: 0x6d6f70, roughness: 0.6, metalness: 0.6 }),
     pole: new THREE.MeshStandardMaterial({ color: 0x9d9890, roughness: 0.9 }),
+    compound: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
+    railing: new THREE.MeshStandardMaterial({ map: T.railingTexture(), color: 0x2a2c2a, roughness: 0.6, metalness: 0.4, alphaTest: 0.5 }),
     pothole: new THREE.MeshStandardMaterial({ color: 0x3b3733, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -4 }),
     pool: new THREE.MeshBasicMaterial({ map: radialTexture("rgba(255,185,92,1)"), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
     wire: new THREE.LineBasicMaterial({ color: 0x151515 }),
@@ -1123,6 +1166,80 @@ function strip(b: GeoBuilder, pc: { x: number; z: number; w: number }[], grow: n
     }
     prevL = L;
     prevR = Rr;
+  }
+}
+
+interface Fence {
+  wall: GeoBuilder;
+  rail: GeoBuilder;
+  col: GeoBuilder;
+  built: (x: number, z: number) => boolean;
+}
+
+const WALL_TINTS: [number, number, number][] = [
+  [0.86, 0.82, 0.72], [0.9, 0.86, 0.74], [0.8, 0.8, 0.77], [0.88, 0.78, 0.7], [0.76, 0.8, 0.74],
+];
+
+/** Point-in-any-building test over a tile's footprints, bucketed on a 16 m grid. */
+function buildingLookup(bs: { p: number[] }[]): (x: number, z: number) => boolean {
+  const C = 16, grid = new Map<string, number[][]>();
+  for (const b of bs) {
+    const bb = bbox(b.p);
+    for (let gx = Math.floor(bb.minX / C); gx <= Math.floor(bb.maxX / C); gx++)
+      for (let gz = Math.floor(bb.minZ / C); gz <= Math.floor(bb.maxZ / C); gz++) {
+        const k = gx + "," + gz;
+        let l = grid.get(k);
+        if (!l) grid.set(k, (l = []));
+        l.push(b.p);
+      }
+  }
+  return (x, z) => {
+    const l = grid.get(Math.floor(x / C) + "," + Math.floor(z / C));
+    return !!l && l.some((p) => pointInPoly(x, z, p));
+  };
+}
+
+/** A plastered wall 0.9 m high with pillars and an iron railing on top, from (ax,az) to (bx,bz). */
+function wallRun(f: Fence, ax: number, az: number, bx: number, bz: number, [cr, cg, cb]: [number, number, number]): void {
+  const len = Math.hypot(bx - ax, bz - az);
+  const dx = (bx - ax) / len, dz = (bz - az) / len, nx = dz, nz = -dx;
+  const prism = (b: GeoBuilder, x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, th: number, colors: boolean) => {
+    const hx = nx * th / 2, hz = nz * th / 2;
+    const c = [[x0 + hx, z0 + hz], [x1 + hx, z1 + hz], [x1 - hx, z1 - hz], [x0 - hx, z0 - hz]];
+    const l = Math.hypot(x1 - x0, z1 - z0);
+    const shade = (y: number) => (colors ? (y < 0.2 ? 0.62 : 1) : 1);
+    for (let s = 0; s < 4; s++) {
+      const [p0, p1] = [c[s], c[(s + 1) % 4]];
+      const ex = p1[0] - p0[0], ez = p1[1] - p0[1], el = Math.hypot(ex, ez) || 1;
+      const fnx = ez / el, fnz = -ex / el;
+      const ul = s % 2 === 0 ? l : th;
+      const a = b.vert(p0[0], y0, p0[1], fnx, 0, fnz, 0, 0, cr * shade(y0), cg * shade(y0), cb * shade(y0));
+      const q = b.vert(p1[0], y0, p1[1], fnx, 0, fnz, ul, 0, cr * shade(y0), cg * shade(y0), cb * shade(y0));
+      const w = b.vert(p1[0], y1, p1[1], fnx, 0, fnz, ul, y1 - y0, cr, cg, cb);
+      const e = b.vert(p0[0], y1, p0[1], fnx, 0, fnz, 0, y1 - y0, cr, cg, cb);
+      b.tri(a, q, w);
+      b.tri(a, w, e);
+    }
+    const t = c.map(([x, z]) => b.vert(x, y1, z, 0, 1, 0, 0, 0, cr * 0.92, cg * 0.92, cb * 0.92));
+    b.tri(t[0], t[2], t[1]);
+    b.tri(t[0], t[3], t[2]);
+  };
+  prism(f.wall, ax, az, bx, bz, 0, 0.9, 0.22, true);
+  prism(f.col, ax, az, bx, bz, 0, 1.8, 0.22, false);
+  // pillars every ~3 m
+  const np = Math.max(1, Math.round(len / 3));
+  for (let k = 0; k <= np; k++) {
+    const x = ax + dx * (len * k / np), z = az + dz * (len * k / np);
+    prism(f.wall, x - dx * 0.18, z - dz * 0.18, x + dx * 0.18, z + dz * 0.18, 0, 1.95, 0.36, true);
+  }
+  // railing panel (alpha-tested bars), both faces
+  const r = f.rail;
+  for (const s of [1, -1]) {
+    const a = r.vert(ax, 0.9, az, nx * s, 0, nz * s, 0, 0);
+    const b = r.vert(bx, 0.9, bz, nx * s, 0, nz * s, len, 0);
+    const c = r.vert(bx, 1.8, bz, nx * s, 0, nz * s, len, 1);
+    const d = r.vert(ax, 1.8, az, nx * s, 0, nz * s, 0, 1);
+    if (s === 1) { r.tri(a, b, c); r.tri(a, c, d); } else { r.tri(a, c, b); r.tri(a, d, c); }
   }
 }
 

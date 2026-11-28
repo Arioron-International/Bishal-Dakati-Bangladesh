@@ -851,3 +851,14 @@ export function plateTexture(seed: number): THREE.CanvasTexture {
   g.fillText(num, 128, 80);
   return tex(c, false);
 }
+
+/** Iron compound railing: vertical bars with top and bottom rails on transparent ground; u = metres. */
+export function railingTexture(): THREE.CanvasTexture {
+  const [c, g] = canvas(64, 64);
+  g.clearRect(0, 0, 64, 64);
+  g.fillStyle = "#ffffff";
+  g.fillRect(0, 2, 64, 5);
+  g.fillRect(0, 56, 64, 5);
+  for (let x = 2; x < 64; x += 8) g.fillRect(x, 0, 3, 64);
+  return tex(c);
+}
