@@ -536,7 +536,7 @@ export class City {
       const h = b.h;
 
       // outward normal sign from the longest edge
-      let sign = 1;
+      let sign = 1, mainAng = 0;
       {
         let best = 0, bi2 = 0;
         for (let i = 0; i < n; i++) {
@@ -547,10 +547,12 @@ export class City {
         if (best < 0.05) continue;
         const j = (bi2 + 1) % n;
         const ex = (p[j * 2] - p[bi2 * 2]) / best, ez = (p[j * 2 + 1] - p[bi2 * 2 + 1]) / best;
+        mainAng = Math.atan2(-ez, ex);
         const mx = (p[j * 2] + p[bi2 * 2]) / 2, mz = (p[j * 2 + 1] + p[bi2 * 2 + 1]) / 2;
         if (pointInPoly(mx + ez * 0.3, mz - ex * 0.3, p)) sign = -1;
       }
 
+      const parapet = !hidden && !isGlass && b.k !== "m" && h > 4.5;
       const wallTarget = hidden ? solid : isGlass ? glassWalls : isBrick ? brickWalls : walls;
       let u = Math.floor(r() * 8) / 8;
       for (let i = 0; i < n; i++) {
@@ -563,6 +565,17 @@ export class City {
         const u2 = u + len / (isGlass ? 12 : 24);
         wallQuad(wallTarget, x1, z1, x2, z2, 0, h, nx, nz, u, u2, 0, h / 12.8, cr, cg, cb);
         u = u2;
+        if (parapet) {
+          // roof parapet: outer face in the wall colour, inner face in shade, and a coping on top
+          const PH = 0.9, T = 0.22;
+          wallQuad(roofs, x1, z1, x2, z2, h, h + PH, nx, nz, 0, len / 8, 0, PH / 8, cr * 0.96, cg * 0.96, cb * 0.96);
+          const ix1 = x1 - nx * T, iz1 = z1 - nz * T, ix2 = x2 - nx * T, iz2 = z2 - nz * T;
+          wallQuad(roofs, ix1, iz1, ix2, iz2, h, h + PH, -nx, -nz, 0, len / 8, 0, PH / 8, cr * 0.78, cg * 0.78, cb * 0.78);
+          const c0 = roofs.vert(x1, h + PH, z1, 0, 1, 0, 0, 0, cr, cg, cb), c1 = roofs.vert(x2, h + PH, z2, 0, 1, 0, 1, 0, cr, cg, cb);
+          const c2 = roofs.vert(ix2, h + PH, iz2, 0, 1, 0, 1, 0.03, cr, cg, cb), c3 = roofs.vert(ix1, h + PH, iz1, 0, 1, 0, 0, 0.03, cr, cg, cb);
+          upTri(roofs, c0, c1, c2);
+          upTri(roofs, c0, c2, c3);
+        }
         if (hidden) continue;
 
         // street-facing walls get shopfronts, signboards and posters
@@ -621,6 +634,11 @@ export class City {
         const mh = h + 10;
         minarets.push(m4.compose(v.set(cx + dr + 2, mh / 2, cz), q, s.set(1, mh, 1)).clone());
         caps.push(m4.compose(v.set(cx + dr + 2, mh + 1, cz), q, s.set(1, 1, 1)).clone());
+      } else if (parapet && h > 8 && area > 70 && r() < 0.55 && hutFits(p, cx, cz, mainAng)) {
+        // chilekotha: the stair hut on the roof, with its door and a water tank on top
+        const k = 0.9 + r() * 0.08;
+        hut(roofs, cx, h, cz, mainAng, cr * k, cg * k, cb * k);
+        (r() < 0.5 ? blueTanks : tanks).push(new THREE.Matrix4().makeTranslation(cx, h + 3.47, cz));
       } else if (h > 6 && area > 50 && r() < 0.45 && pointInPoly(cx, cz, p)) {
         const tm = new THREE.Matrix4().makeTranslation(cx + (r() - 0.5) * 2, h + 0.75, cz + (r() - 0.5) * 2);
         if (r() < 0.45) blueTanks.push(tm);
@@ -1299,6 +1317,28 @@ function canopy(): THREE.BufferGeometry {
     return g.translate(x, y, z);
   });
   return mergeGeometries(geos)!;
+}
+
+/** Whether a 3.2 x 3.6 m stair hut centred at (x,z), turned to `ang`, fits on the roof. */
+function hutFits(p: number[], x: number, z: number, ang: number): boolean {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  for (const [a, b] of [[-2.1, -2.3], [2.1, -2.3], [2.1, 2.3], [-2.1, 2.3]]) if (!pointInPoly(x + a * c + b * s, z - a * s + b * c, p)) return false;
+  return true;
+}
+
+/** A plastered roof stair hut (3.2 x 2.6 x 3.6 m) with a dark door, turned to `ang`. */
+function hut(b: GeoBuilder, x: number, y: number, z: number, ang: number, cr: number, cg: number, cb: number): void {
+  const add = (g: THREE.BufferGeometry, r: number, gg: number, bl: number) => {
+    g.rotateY(ang).translate(x, y, z);
+    const pos = g.getAttribute("position"), nor = g.getAttribute("normal"), uv = g.getAttribute("uv");
+    const base = b.count;
+    for (let i = 0; i < pos.count; i++) b.vert(pos.getX(i), pos.getY(i), pos.getZ(i), nor.getX(i), nor.getY(i), nor.getZ(i), uv.getX(i) * 0.4, uv.getY(i) * 0.4, r, gg, bl);
+    const idx = g.getIndex()!;
+    for (let i = 0; i < idx.count; i += 3) b.tri(base + idx.getX(i), base + idx.getX(i + 1), base + idx.getX(i + 2));
+  };
+  add(new THREE.BoxGeometry(3.2, 2.6, 3.6).translate(0, 1.3, 0), cr, cg, cb);
+  add(new THREE.BoxGeometry(3.5, 0.12, 3.9).translate(0, 2.66, 0), cr * 1.04, cg * 1.04, cb * 1.04); // slab overhang
+  add(new THREE.BoxGeometry(0.95, 2.0, 0.06).translate(0, 1.0, 1.82), 0.22, 0.2, 0.19); // door
 }
 
 /** Axis-aligned box appended to a builder (centre x,y,z; size w,h,d). */
