@@ -9,7 +9,7 @@ import { resolve } from "node:path";
 // everything else is a landmark in public/models/landmarks/<name>.glb.
 const root = resolve(import.meta.dirname, "..");
 const VEHICLES = new Set(["sedan", "cng", "rickshaw", "bus", "microbus", "truck", "police"]);
-const HELPERS = new Set(["lib", "preview"]);
+const HELPERS = new Set(["lib", "preview", "heritage_lib"]);
 const MODELS = readdirSync(resolve(root, "tools/blender"))
   .filter((f) => f.endsWith(".py"))
   .map((f) => f.slice(0, -3))
