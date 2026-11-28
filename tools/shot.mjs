@@ -15,6 +15,7 @@
 //   --map ZOOM        open the pause map at this zoom (1.4 = default street view, 0.1 = whole city)
 //   --mapat X,Z       centre the pause map here instead of on the player
 //   --mapwait MS      how long to let map tiles load before the shot (default 7000)
+//   --pre EXPR        evaluate EXPR in the page just before the shot (e.g. to hide a layer)
 //   --eval EXPR       evaluate EXPR in the page after the shot and print the result
 //   --dpr N           device pixel ratio (default 1)
 //   --port N          Chrome debugging port (default 9400)
@@ -136,6 +137,10 @@ try {
     await ev(`(()=>{const g=__game; g.openPause("map"); g.pause.view.zoom=${Number(args.map)}; ${at ? `g.pause.view.cx=${at[0]}; g.pause.view.cz=${at[1]};` : ""} return 1})()`);
     await wait(Number(args.mapwait ?? 7000));
   } else await wait(4000);
+  if (args.pre) {
+    await ev(args.pre);
+    await wait(800);
+  }
   const shot = await send("Page.captureScreenshot", { format: "png" });
   writeFileSync(out, Buffer.from(shot.result.data, "base64"));
   const info = await ev(`JSON.stringify({tiles: __game.city.builtTiles, landmarks: __game.city.group.children.filter(o=>o.name.startsWith("landmark:")).map(o=>o.name)})`);

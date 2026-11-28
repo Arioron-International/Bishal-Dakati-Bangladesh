@@ -86,18 +86,18 @@ type MeshFn = (geo: THREE.BufferGeometry, mat: THREE.Material, cast?: boolean) =
 type InstFn = (geo: THREE.BufferGeometry, mat: THREE.Material, ms: THREE.Matrix4[], cast?: boolean) => THREE.InstancedMesh | null;
 
 const PALETTE = [
-  [0.98, 0.95, 0.89], // sunlit cream
-  [0.94, 0.88, 0.76], // warm sand
-  [0.86, 0.46, 0.34], // Dhaka terracotta / red brick
-  [0.95, 0.81, 0.50], // warm ochre / mustard
-  [0.95, 0.75, 0.67], // coral peach
-  [0.76, 0.89, 0.79], // mint / sage green
-  [0.75, 0.86, 0.95], // sky blue
-  [0.96, 0.96, 0.94], // crisp whitewash
-  [0.91, 0.88, 0.95], // soft lavender-white
-  [0.80, 0.42, 0.30], // deep brick
-  [0.93, 0.85, 0.66], // golden butter
-  [0.88, 0.84, 0.78], // warm stone
+  [0.97, 0.95, 0.90], // off-white
+  [0.95, 0.91, 0.82], // cream
+  [0.93, 0.88, 0.74], // pale yellow
+  [0.94, 0.84, 0.74], // peach
+  [0.90, 0.80, 0.72], // salmon wash
+  [0.86, 0.85, 0.82], // light grey
+  [0.80, 0.79, 0.76], // weathered grey
+  [0.83, 0.58, 0.47], // terracotta
+  [0.74, 0.50, 0.40], // brick red
+  [0.88, 0.86, 0.79], // stone
+  [0.84, 0.88, 0.84], // faded mint
+  [0.96, 0.93, 0.86], // whitewash
 ];
 const GLASS_PALETTE = [
   [0.84, 0.92, 0.98],
@@ -323,7 +323,8 @@ export class City {
     tex.repeat.set(w / 40, h / 40);
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
-      new THREE.MeshStandardMaterial({ map: tex, roughness: 1, color: 0xc8bea8 }),
+      // pushed back in depth so roads, pavements and parks a few cm above never lose a depth tie to it
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 1, color: 0xc8bea8, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
@@ -501,7 +502,7 @@ export class City {
       if (n < 3) continue;
       const [cx, cz] = centroid(p);
       const hidden = isLandmarkFootprint(b.n, cx, cz);
-      const isGlass = b.k === "c" && !hidden;
+      const isGlass = b.k === "c" && b.h >= 40 && !hidden; // real curtain walls are rare outside the towers
       const pal = b.k === "m"
         ? [0.97, 0.97, 0.95]
         : isGlass
@@ -528,7 +529,7 @@ export class City {
       }
 
       const wallTarget = hidden ? solid : isGlass ? glassWalls : walls;
-      let u = r() * 4;
+      let u = Math.floor(r() * 8) / 8;
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
         const x1 = p[i * 2], z1 = p[i * 2 + 1], x2 = p[j * 2], z2 = p[j * 2 + 1];
@@ -536,7 +537,7 @@ export class City {
         if (len < 0.05) continue;
         const ex = (x2 - x1) / len, ez = (z2 - z1) / len;
         const nx = ez * sign, nz = -ex * sign;
-        const u2 = u + len / 12;
+        const u2 = u + len / (isGlass ? 12 : 24);
         wallQuad(wallTarget, x1, z1, x2, z2, 0, h, nx, nz, u, u2, 0, h / 12.8, cr, cg, cb);
         u = u2;
         if (hidden) continue;
@@ -546,16 +547,21 @@ export class City {
           const mx = (x1 + x2) / 2 + nx * 4, mz = (z1 + z2) / 2 + nz * 4;
           const hit = this.graph.nearestEdge(mx, mz, undefined, 1);
           if (hit && hit.dist < hit.edge.width / 2 + 7) {
-            const w = Math.min(len - 0.6, 5 + r() * 3);
-            const s0 = 0.3 + r() * (len - w - 0.6);
-            const ax = x1 + ex * s0, az = z1 + ez * s0;
-            const bx = ax + ex * w, bz = az + ez * w;
-            const sf = atlas.shopfronts[(r() * atlas.shopfronts.length) | 0];
-            wallQuad(street, ax, az, bx, bz, 0, 2.8, nx, nz, sf.u0, sf.u1, sf.v0, sf.v1, 1, 1, 1, 0.06, true);
-            if (r() < 0.8) {
-              const sg = atlas.signs[(r() * atlas.signs.length) | 0];
-              const sw = Math.min(w, 2 + r() * 4);
-              wallQuad(street, ax, az, ax + ex * sw, az + ez * sw, 3.0, 3.9, nx, nz, sg.u0, sg.u0 + (sg.u1 - sg.u0) * (sw / 9), sg.v0, sg.v1, 1, 1, 1, 0.12, true);
+            // a row of shops along the whole street side, each with its own signboard
+            let s0 = 0.25;
+            while (s0 < len - 2.5) {
+              const w = Math.min(len - 0.25 - s0, 3.5 + r() * 2.5);
+              if (w < 2.2) break;
+              const ax = x1 + ex * s0, az = z1 + ez * s0;
+              const bx = ax + ex * w, bz = az + ez * w;
+              const sf = atlas.shopfronts[(r() * atlas.shopfronts.length) | 0];
+              wallQuad(street, ax, az, bx, bz, 0, 2.8, nx, nz, sf.u0, sf.u1, sf.v0, sf.v1, 1, 1, 1, 0.06, true);
+              if (r() < 0.85) {
+                const sg = atlas.signs[(r() * atlas.signs.length) | 0];
+                const top = 3.6 + r() * 0.5;
+                wallQuad(street, ax + ex * 0.1, az + ez * 0.1, bx - ex * 0.1, bz - ez * 0.1, 2.95, top, nx, nz, sg.u0, sg.u0 + (sg.u1 - sg.u0) * (w / 9), sg.v0, sg.v1, 1, 1, 1, 0.12, true);
+              }
+              s0 += w + 0.25;
             }
             const posters = (r() * 4) | 0;
             for (let k = 0; k < posters; k++) {
@@ -840,8 +846,8 @@ function makeMaterials() {
     atlas, wall, glassWall, street, banner, lampHead,
     roof: new THREE.MeshStandardMaterial({ map: T.roofTexture(), roughness: 0.9, vertexColors: true }),
     asphalt: new THREE.MeshStandardMaterial({ map: T.asphaltTexture(), roughness: 0.92, metalness: 0, color: 0xffffff }),
-    paver: new THREE.MeshStandardMaterial({ map: T.paverTexture(), roughness: 0.95 }),
-    grass: new THREE.MeshStandardMaterial({ map: T.grassTexture(), roughness: 1 }),
+    paver: new THREE.MeshStandardMaterial({ map: T.paverTexture(), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }),
+    grass: new THREE.MeshStandardMaterial({ map: T.grassTexture(), roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }),
     water: new THREE.MeshStandardMaterial({ map: T.waterTexture(), roughness: 0.08, metalness: 0.35, color: 0x9fb7ad }),
     ballast: new THREE.MeshStandardMaterial({ color: 0x5d564e, roughness: 1 }),
     concrete: new THREE.MeshStandardMaterial({ color: 0xa29d94, emissive: 0x2a2824, roughness: 0.95, side: THREE.DoubleSide }),

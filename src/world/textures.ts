@@ -36,8 +36,8 @@ export function asphaltTexture(): THREE.CanvasTexture {
   noise(g, 512, 1024, 60000, r, 0.35, 30, 95);
   // repair patches (darker and lighter tar)
   for (let i = 0; i < 14; i++) {
-    g.fillStyle = r() < 0.5 ? "rgba(25,25,28,0.55)" : "rgba(95,92,88,0.4)";
-    const w = 40 + r() * 160, h = 40 + r() * 220;
+    g.fillStyle = r() < 0.5 ? "rgba(25,25,28,0.22)" : "rgba(95,92,88,0.18)";
+    const w = 30 + r() * 90, h = 40 + r() * 140;
     g.fillRect(r() * 512 - 20, r() * 1024, w, h);
   }
   // cracks
@@ -93,15 +93,24 @@ export function paverTexture(): THREE.CanvasTexture {
 export function groundTexture(): THREE.CanvasTexture {
   const [c, g] = canvas(512, 512);
   const r = rng(5);
-  g.fillStyle = "#7d7362";
+  g.fillStyle = "#958c7c";
   g.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 80; i++) {
-    g.fillStyle = r() < 0.5 ? "rgba(90,105,60,0.25)" : "rgba(120,100,75,0.3)";
+  // packed dirt, broken concrete and dust
+  for (let i = 0; i < 120; i++) {
+    const v = r();
+    g.fillStyle = v < 0.4 ? "rgba(118,104,84,0.3)" : v < 0.8 ? "rgba(160,154,142,0.28)" : "rgba(92,86,76,0.25)";
     g.beginPath();
-    g.ellipse(r() * 512, r() * 512, 20 + r() * 60, 20 + r() * 60, 0, 0, Math.PI * 2);
+    g.ellipse(r() * 512, r() * 512, 15 + r() * 60, 15 + r() * 50, r() * 3, 0, Math.PI * 2);
     g.fill();
   }
-  noise(g, 512, 512, 30000, r, 0.25, 50, 140);
+  for (let i = 0; i < 30; i++) {
+    // old slab edges
+    g.strokeStyle = "rgba(70,64,56,0.25)";
+    g.lineWidth = 1 + r();
+    const x = r() * 512, y = r() * 512;
+    g.strokeRect(x, y, 40 + r() * 90, 40 + r() * 90);
+  }
+  noise(g, 512, 512, 36000, r, 0.25, 60, 170);
   return tex(c);
 }
 
@@ -124,95 +133,188 @@ export function grassTexture(): THREE.CanvasTexture {
   return tex(c);
 }
 
-/** Facade tile: 4 bays x 4 floors (12m x 12.8m). White base so vertex colours tint it.
- *  Returns colour map + emissive map (lit windows at night). */
+/**
+ * Dhaka apartment-block facade: 8 bays x 4 floors (24 m x 12.8 m), plaster first. Grilled windows under
+ * concrete sunshades (chajja), recessed balconies with parapets, bathroom vents, pilasters, split ACs,
+ * and rain streaks and grime below every ledge. Near-white so each building's vertex colour tints it.
+ * Returns colour map + emissive map (lit windows at night) + roughness, all on the same grid.
+ */
 export function facadeTextures(): { map: THREE.CanvasTexture; emissive: THREE.CanvasTexture; rough: THREE.CanvasTexture } {
-  const W = 512, H = 512;
+  const W = 1024, H = 512;
   const [c, g] = canvas(W, H);
   const [ce, ge] = canvas(W, H);
   const [cr, gr] = canvas(W, H);
   const r = rng(21);
-  g.fillStyle = "#faf7f2";
+  g.fillStyle = "#f4f1ea";
   g.fillRect(0, 0, W, H);
   ge.fillStyle = "#000";
   ge.fillRect(0, 0, W, H);
-  gr.fillStyle = "#d4d4d4"; // clean painted plaster
+  gr.fillStyle = "#dadada"; // matt plaster
   gr.fillRect(0, 0, W, H);
-  noise(g, W, H, 14000, r, 0.07, 180, 245);
-  const bayW = W / 4, floorH = H / 4;
+  // uneven plaster and old damp patches
+  for (let i = 0; i < 90; i++) {
+    const x = r() * W, y = r() * H, rad = 10 + r() * 60;
+    const gg = g.createRadialGradient(x, y, 0, x, y, rad);
+    gg.addColorStop(0, r() < 0.7 ? "rgba(70,62,48,0.07)" : "rgba(255,255,255,0.08)");
+    gg.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = gg;
+    g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  noise(g, W, H, 26000, r, 0.06, 150, 240);
+
+  const bayW = W / 8, floorH = H / 4;
+  const streak = (x: number, y: number, w: number, len: number, a: number) => {
+    const sg = g.createLinearGradient(0, y, 0, y + len);
+    sg.addColorStop(0, `rgba(55,48,38,${a})`);
+    sg.addColorStop(1, "rgba(55,48,38,0)");
+    g.fillStyle = sg;
+    g.fillRect(x, y, w, len);
+  };
+  const grill = (x: number, y: number, w: number, h: number) => {
+    g.strokeStyle = "rgba(28,36,32,0.9)";
+    g.lineWidth = 1.6;
+    for (let gx = x + 7; gx < x + w - 2; gx += 8) {
+      g.beginPath();
+      g.moveTo(gx, y);
+      g.lineTo(gx, y + h);
+      g.stroke();
+    }
+    for (let gy = y + 14; gy < y + h - 2; gy += 16) {
+      g.beginPath();
+      g.moveTo(x, gy);
+      g.lineTo(x + w, gy);
+      g.stroke();
+    }
+    g.lineWidth = 3;
+    g.strokeRect(x, y, w, h);
+  };
+  const glass = (x: number, y: number, w: number, h: number, lit: boolean) => {
+    const wg = g.createLinearGradient(0, y, 0, y + h);
+    wg.addColorStop(0, "#8a9aa0");
+    wg.addColorStop(0.45, "#5b686e");
+    wg.addColorStop(1, "#3c4549");
+    g.fillStyle = wg;
+    g.fillRect(x, y, w, h);
+    gr.fillStyle = "#303030";
+    gr.fillRect(x, y, w, h);
+    if (r() < 0.3) {
+      // faded curtain behind the glass
+      const cols = ["#8c5a52", "#6f7f5a", "#5d6c84", "#9a8457", "#7f6378", "#b8b2a4"];
+      g.fillStyle = cols[(r() * cols.length) | 0];
+      g.globalAlpha = 0.35;
+      g.fillRect(x + 2, y + 2, w * (0.3 + r() * 0.5), h - 4);
+      g.globalAlpha = 1;
+    }
+    if (lit) {
+      ge.fillStyle = r() < 0.75 ? "#ffd58a" : "#e4f3ff";
+      ge.globalAlpha = 0.5 + r() * 0.5;
+      ge.fillRect(x, y, w, h);
+      ge.globalAlpha = 1;
+    }
+  };
+
   for (let fy = 0; fy < 4; fy++) {
-    for (let bx = 0; bx < 4; bx++) {
-      const x0 = bx * bayW, y0 = fy * floorH;
+    const y0 = fy * floorH;
+    for (let bx = 0; bx < 8; bx++) {
+      const x0 = bx * bayW;
       const kind = r();
-      const wx = x0 + 18, wy = y0 + 22, ww = bayW - 36, wh = floorH - 52;
-      // window frame / sill
-      g.fillStyle = "#e6e1d8";
-      g.fillRect(wx - 4, wy - 4, ww + 8, wh + 8);
-      // sky-reflective tinted glass
-      const wg = g.createLinearGradient(0, wy, 0, wy + wh);
-      wg.addColorStop(0, "#5c7e96");
-      wg.addColorStop(0.55, "#3d566b");
-      wg.addColorStop(1, "#2a3b4a");
-      g.fillStyle = wg;
-      g.fillRect(wx, wy, ww, wh);
-      gr.fillStyle = "#262626";
-      gr.fillRect(wx, wy, ww, wh);
-      // curtains (colourful, very Dhaka)
-      if (r() < 0.6) {
-        const cols = ["#d9534f", "#f0ad4e", "#428bca", "#5cb85c", "#e07a9f", "#f5d042", "#9b89d9"];
-        g.fillStyle = cols[(r() * cols.length) | 0];
-        g.globalAlpha = 0.72;
-        g.fillRect(wx + 2, wy + 2, ww * (0.28 + r() * 0.55), wh - 4);
-        g.globalAlpha = 1;
-      }
-      // lit window at night
-      if (r() < 0.52) {
-        const warm = r() < 0.72;
-        ge.fillStyle = warm ? "#ffd27d" : "#dff2ff";
-        ge.globalAlpha = 0.55 + r() * 0.45;
-        ge.fillRect(wx, wy, ww, wh);
-        ge.globalAlpha = 1;
-      }
-      // subtle window grill / mullions
-      g.strokeStyle = "rgba(55,60,68,0.65)";
-      g.lineWidth = 1.5;
-      for (let gx = wx + 12; gx < wx + ww; gx += 14) {
-        g.beginPath();
-        g.moveTo(gx, wy);
-        g.lineTo(gx, wy + wh);
-        g.stroke();
-      }
-      g.strokeRect(wx, wy, ww, wh);
-      if (kind < 0.32) {
-        // balcony slab + railing + potted plants / laundry
-        g.fillStyle = "#ece7de";
-        g.fillRect(x0 + 6, wy + wh, bayW - 12, 10);
-        g.fillStyle = "rgba(75,78,84,0.85)";
-        for (let gx = x0 + 8; gx < x0 + bayW - 8; gx += 8) g.fillRect(gx, wy + wh - 20, 2, 20);
-        g.fillRect(x0 + 6, wy + wh - 22, bayW - 12, 3);
-        if (r() < 0.65) {
-          // green balcony plants + colourful laundry
-          g.fillStyle = "#4c9a3e";
-          g.fillRect(x0 + 10, wy + wh - 14, 16, 12);
-          g.fillStyle = "#e85d4a";
-          g.fillRect(x0 + 13, wy + wh - 17, 5, 5);
-          const cols = ["#e53935", "#1e88e5", "#fdd835", "#43a047", "#f06292", "#fff"];
-          for (let k = 0; k < 3; k++) {
+      if (kind < 0.5) {
+        // grilled window under a sunshade
+        const ww = 70 + r() * 24, wh = 62;
+        const wx = x0 + (bayW - ww) / 2, wy = y0 + 34;
+        g.fillStyle = "#e4dfd5";
+        g.fillRect(wx - 5, wy - 5, ww + 10, wh + 10);
+        glass(wx, wy, ww, wh, r() < 0.5);
+        grill(wx, wy, ww, wh);
+        // chajja: thin concrete ledge with its shadow
+        g.fillStyle = "#fbf9f4";
+        g.fillRect(wx - 14, wy - 18, ww + 28, 8);
+        const sh = g.createLinearGradient(0, wy - 10, 0, wy + 6);
+        sh.addColorStop(0, "rgba(30,26,20,0.45)");
+        sh.addColorStop(1, "rgba(30,26,20,0)");
+        g.fillStyle = sh;
+        g.fillRect(wx - 14, wy - 10, ww + 28, 16);
+        // sill and the rain streaks under it
+        g.fillStyle = "#ebe6dc";
+        g.fillRect(wx - 6, wy + wh + 5, ww + 12, 4);
+        for (let k = 0; k < 3; k++) streak(wx + r() * ww, wy + wh + 9, 3 + r() * 6, 20 + r() * 40, 0.1 + r() * 0.12);
+        if (r() < 0.3) {
+          // split AC hung under the window
+          g.fillStyle = "#e9e9e6";
+          g.fillRect(wx + ww - 40, wy + wh + 12, 38, 16);
+          g.fillStyle = "#a3a7aa";
+          g.fillRect(wx + ww - 36, wy + wh + 16, 28, 8);
+          streak(wx + ww - 22, wy + wh + 28, 3, 30, 0.22);
+        }
+      } else if (kind < 0.75) {
+        // recessed balcony: dark interior, door, plastered parapet with a grill on top
+        const bx0 = x0 + 6, bw = bayW - 12, by0 = y0 + 14;
+        g.fillStyle = "#6d675e";
+        g.fillRect(bx0, by0, bw, floorH - 22);
+        const lit = r() < 0.45;
+        g.fillStyle = lit ? "#3a3630" : "#2b2926";
+        g.fillRect(bx0 + bw * 0.25, by0 + 12, bw * 0.4, floorH - 40);
+        if (lit) {
+          ge.fillStyle = "#ffcf85";
+          ge.globalAlpha = 0.45 + r() * 0.4;
+          ge.fillRect(bx0 + bw * 0.25, by0 + 12, bw * 0.4, floorH - 40);
+          ge.globalAlpha = 1;
+        }
+        // ceiling shadow
+        g.fillStyle = "rgba(0,0,0,0.3)";
+        g.fillRect(bx0, by0, bw, 10);
+        // laundry line
+        if (r() < 0.45) {
+          const cols = ["#a7463d", "#3f5f86", "#c7a447", "#5c7f4c", "#b7b0a2", "#7b4f73"];
+          for (let k = 0; k < 4; k++) {
             g.fillStyle = cols[(r() * cols.length) | 0];
-            g.fillRect(x0 + 32 + k * 20, wy + wh - 38, 13, 16 + r() * 8);
+            g.fillRect(bx0 + 8 + k * 26, by0 + 22, 18, 22 + r() * 14);
           }
         }
-      } else if (kind < 0.48) {
-        // split AC unit
-        g.fillStyle = "#f2f2f2";
-        g.fillRect(wx + ww - 36, wy + wh + 4, 34, 18);
-        g.fillStyle = "#9aa0a6";
-        g.fillRect(wx + ww - 30, wy + wh + 8, 22, 10);
+        const py = y0 + floorH - 52;
+        g.fillStyle = "#f1ede5";
+        g.fillRect(bx0 - 4, py, bw + 8, 44);
+        g.fillStyle = "rgba(255,255,255,0.5)";
+        g.fillRect(bx0 - 4, py, bw + 8, 4);
+        grill(bx0, py - 20, bw, 20);
+        if (r() < 0.5) {
+          g.fillStyle = "#4f7a3a"; // potted plants
+          for (let k = 0; k < 3; k++) g.fillRect(bx0 + 10 + k * 18 + r() * 6, py - 12, 12, 12);
+        }
+        for (let k = 0; k < 2; k++) streak(bx0 + r() * bw, py + 44, 4 + r() * 6, 30 + r() * 30, 0.12);
+      } else if (kind < 0.88) {
+        // bathroom vent: small louvred window high in a blank bay
+        const vx = x0 + bayW / 2 - 18, vy = y0 + 30;
+        g.fillStyle = "#e3ded4";
+        g.fillRect(vx - 4, vy - 4, 44, 32);
+        g.fillStyle = "#3d4347";
+        g.fillRect(vx, vy, 36, 24);
+        g.fillStyle = "rgba(200,200,195,0.6)";
+        for (let k = 0; k < 4; k++) g.fillRect(vx, vy + 3 + k * 6, 36, 2);
+        streak(vx + 10, vy + 28, 14, 50, 0.12);
+      } else {
+        // pipe run down a blank bay
+        g.fillStyle = "#cfc9bd";
+        g.fillRect(x0 + bayW / 2 - 4, y0, 8, floorH);
+        g.fillStyle = "rgba(0,0,0,0.12)";
+        g.fillRect(x0 + bayW / 2 + 4, y0, 3, floorH);
       }
     }
-    // crisp floor slab line
-    g.fillStyle = "rgba(0,0,0,0.08)";
-    g.fillRect(0, fy * floorH + floorH - 5, W, 5);
+    // floor band: slab edge, its shadow and the dirt that collects on it
+    const by = y0 + floorH - 8;
+    g.fillStyle = "#faf8f3";
+    g.fillRect(0, by, W, 8);
+    g.fillStyle = "rgba(30,26,20,0.22)";
+    g.fillRect(0, by + 8 >= H ? by - 3 : by + 8, W, 3);
+    for (let x = 0; x < W; x += 6) if (r() < 0.25) streak(x, (by + 8) % H, 4, 12 + r() * 30, 0.08);
+  }
+  // pilasters every second bay
+  for (let bx = 0; bx <= 8; bx += 2) {
+    const x = (bx * bayW) % W;
+    g.fillStyle = "rgba(255,255,255,0.35)";
+    g.fillRect(x - 6, 0, 10, H);
+    g.fillStyle = "rgba(40,34,26,0.14)";
+    g.fillRect(x + 4, 0, 3, H);
   }
   return { map: tex(c), emissive: tex(ce), rough: tex(cr, true, false) };
 }
@@ -453,22 +555,61 @@ export function streetAtlas(): StreetAtlas {
       g.fillStyle = "rgba(90,60,30,0.35)";
       g.fillRect(x, y + 200, 256, 56);
     } else {
-      // open shop: warm interior, shelves of colourful goods
-      g.fillStyle = "#3a2a1a";
+      // open shop: shutter rolled up under the lintel, lit cream interior, stocked shelves, counter
+      g.fillStyle = "#d9cdb4";
       g.fillRect(x, y, 256, 256);
-      for (let s = 0; s < 4; s++) {
-        g.fillStyle = "#5d4630";
-        g.fillRect(x + 10, y + 40 + s * 50, 236, 6);
-        for (let k = 0; k < 18; k++) {
-          g.fillStyle = `hsl(${(r() * 360) | 0},70%,55%)`;
-          g.fillRect(x + 14 + k * 13, y + 14 + s * 50, 10, 24);
+      const back = g.createLinearGradient(0, y, 0, y + 256);
+      back.addColorStop(0, "rgba(60,45,25,0.35)");
+      back.addColorStop(1, "rgba(60,45,25,0)");
+      g.fillStyle = back;
+      g.fillRect(x, y, 256, 256);
+      // rolled shutter drum and its shadow
+      g.fillStyle = "#6f7276";
+      g.fillRect(x, y, 256, 18);
+      g.fillStyle = "rgba(0,0,0,0.35)";
+      g.fillRect(x, y + 18, 256, 6);
+      // side pillars
+      g.fillStyle = "#b9b2a4";
+      g.fillRect(x, y, 10, 256);
+      g.fillRect(x + 246, y, 10, 256);
+      // shelves: each holds one kind of stock in a couple of related tones
+      const stock = [
+        ["#a8453a", "#c9a24a"], ["#3f6e8c", "#d8d2c4"], ["#5f7d3f", "#b78a3c"], ["#8a5a3a", "#d3b58a"],
+        ["#c0c0b8", "#7d8a96"], ["#b3523f", "#e0c36a"], ["#4d4a7a", "#c9c1b0"],
+      ];
+      for (let sh = 0; sh < 3; sh++) {
+        const sy = y + 50 + sh * 46;
+        const [c1, c2] = stock[(r() * stock.length) | 0];
+        let px = x + 16;
+        while (px < x + 238) {
+          const w = 7 + r() * 12, h = 18 + r() * 16;
+          g.fillStyle = r() < 0.6 ? c1 : c2;
+          g.fillRect(px, sy + 34 - h, Math.min(w, x + 240 - px), h);
+          g.fillStyle = "rgba(255,255,255,0.18)";
+          g.fillRect(px, sy + 34 - h, Math.min(w, x + 240 - px), 3);
+          px += w + 1 + r() * 2;
+        }
+        g.fillStyle = "#7b6346";
+        g.fillRect(x + 12, sy + 34, 232, 5);
+      }
+      // strips of snack packets hanging from the lintel
+      for (let k = 0; k < 2; k++) {
+        const hx = x + 24 + k * 170 + r() * 20;
+        for (let j = 0; j < 5; j++) {
+          g.fillStyle = ["#d84a3a", "#e0b43c", "#3c7fc0", "#5aa35a"][(r() * 4) | 0];
+          g.fillRect(hx, y + 26 + j * 15, 22, 12);
         }
       }
-      g.fillStyle = "#c8b08a";
-      g.fillRect(x, y + 216, 256, 40); // counter
-      ge.fillStyle = "#ffcf8a";
-      ge.globalAlpha = 0.3;
-      ge.fillRect(x + 14, y + 40, 228, 170);
+      // counter with a glass display
+      g.fillStyle = "#8c7458";
+      g.fillRect(x + 10, y + 200, 236, 56);
+      g.fillStyle = "rgba(190,215,220,0.55)";
+      g.fillRect(x + 18, y + 206, 220, 22);
+      g.fillStyle = "rgba(0,0,0,0.25)";
+      g.fillRect(x + 10, y + 248, 236, 8);
+      ge.fillStyle = "#ffd9a0";
+      ge.globalAlpha = 0.35;
+      ge.fillRect(x + 10, y + 24, 236, 176);
       ge.globalAlpha = 1;
     }
     shopfronts.push(rect(x, y, 256, 256));
