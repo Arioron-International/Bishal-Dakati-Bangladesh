@@ -41,6 +41,8 @@ export interface MapIndex {
   parks: Area[];
   places: PointOfInterest[];
   landmarks: PointOfInterest[];
+  /** Metro Line 6 stations from OpenStreetMap (older bakes have none) */
+  stations?: { x: number; z: number; n: string; bn: string }[];
   /** tile key "i_j" -> building count; tiles with a file under t/ */
   tiles: Record<string, number>;
 }
@@ -51,6 +53,8 @@ export interface TileData {
   water: Area[];
   parks: Area[];
   mosques: number[][];
+  /** named shops and services: [x, z, English name, Bangla name, kind] (older bakes have none) */
+  shops?: [number, number, string, string, string][];
 }
 
 export interface Pothole {
@@ -82,6 +86,8 @@ interface Tile {
   wallIdx: Uint32Array | null;
   collider: RAPIER.Collider | null;
   potholes: Pothole[];
+  /** per-tile materials (real-name sign sheets) to dispose with the tile */
+  mats: THREE.MeshStandardMaterial[];
 }
 
 type MeshFn = (geo: THREE.BufferGeometry, mat: THREE.Material, cast?: boolean) => THREE.Mesh;
@@ -142,6 +148,9 @@ export class City {
   private focus: [number, number] = [0, 0];
   private inflight = 0;
   private readonly nightMats: { m: THREE.MeshStandardMaterial; k: number }[] = [];
+  /** sign materials owned by built tiles, lit up at night with the rest */
+  private readonly tileMats = new Set<THREE.MeshStandardMaterial>();
+  private nightNow = 0;
   private signalHeads!: THREE.InstancedMesh;
   private signalTime = 0;
   private readonly col = new THREE.Color();
@@ -217,7 +226,7 @@ export class City {
     const key = tileKey(i, j);
     let t = this.tiles.get(key);
     if (!t) {
-      t = { i, j, key, state: "idle", data: null, group: null, geos: [], inst: [], wallPos: null, wallIdx: null, collider: null, potholes: [] };
+      t = { i, j, key, state: "idle", data: null, group: null, geos: [], inst: [], wallPos: null, wallIdx: null, collider: null, potholes: [], mats: [] };
       this.tiles.set(key, t);
     }
     return t;
@@ -308,6 +317,13 @@ export class City {
     if (t.group) this.group.remove(t.group);
     for (const g of t.geos) g.dispose();
     for (const m of t.inst) m.dispose();
+    for (const m of t.mats) {
+      m.map?.dispose();
+      m.emissiveMap?.dispose();
+      m.dispose();
+      this.tileMats.delete(m);
+    }
+    t.mats = [];
     for (const p of t.potholes) {
       const k = potKey(p.x, p.z);
       const l = this.potGrid.get(k);
@@ -486,7 +502,16 @@ export class City {
       mesh(water.build(false), this.M.water);
     }
 
-    this.buildBuildings(t, d, r, mesh, inst);
+    const names = new NameSigns();
+    this.buildStations(t, names, mesh);
+    this.buildBuildings(t, d, r, mesh, inst, names);
+    const signs = names.build();
+    if (signs) {
+      signs.mat.emissiveIntensity = this.nightNow * 1.1;
+      t.mats.push(signs.mat);
+      this.tileMats.add(signs.mat);
+      mesh(signs.geo, signs.mat).receiveShadow = false;
+    }
     for (const col of [ev.col, fence.col]) {
       if (!col.count) continue;
       const n = t.wallPos ? t.wallPos.length / 3 : 0;
@@ -502,8 +527,81 @@ export class City {
     this.tileWatch?.(d.buildings);
   }
 
-  private buildBuildings(t: Tile, d: TileData, r: () => number, mesh: MeshFn, inst: InstFn): void {
+  /** Metro Line 6 stations: an elevated concourse and glazed platform hall around the viaduct, named. */
+  private buildStations(t: Tile, names: NameSigns, mesh: MeshFn): void {
+    const S = this.data.tile;
+    const body = new GeoBuilder(), glass = new GeoBuilder();
+    for (const st of this.data.stations ?? []) {
+      if (Math.floor(st.x / S) !== t.i || Math.floor(st.z / S) !== t.j) continue;
+      // the nearest point on an elevated metro line, and its direction there
+      let best = Infinity, px = 0, pz = 0, ux = 1, uz = 0, deck = 12;
+      for (const rl of this.data.rails) {
+        if (rl.t !== "subway" || !rl.e) continue;
+        const p = rl.p;
+        for (let k = 0; k + 3 < p.length; k += 2) {
+          const dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1], l2 = dx * dx + dz * dz;
+          if (l2 < 1) continue;
+          const f = Math.max(0, Math.min(1, ((st.x - p[k]) * dx + (st.z - p[k + 1]) * dz) / l2));
+          const qx = p[k] + dx * f, qz = p[k + 1] + dz * f, dd = Math.hypot(st.x - qx, st.z - qz);
+          if (dd < best) {
+            best = dd; px = qx; pz = qz;
+            const l = Math.sqrt(l2);
+            ux = dx / l; uz = dz / l;
+            deck = rl.e[k / 2] + (rl.e[k / 2 + 1] - rl.e[k / 2]) * f;
+          }
+        }
+      }
+      if (best > 120 || deck < 6) continue;
+      const L = 85, W = 11; // half length and half width
+      const vx = -uz, vz = ux;
+      const corner = (a: number, b: number, w = W, l = L): [number, number] => [px + ux * l * a + vx * w * b, pz + uz * l * a + vz * w * b];
+      const lo = deck - 5.5, mid = deck - 0.4, top = deck + 5.8;
+      const sides: [number, number, number, number][] = [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]];
+      for (const [a1, b1, a2, b2] of sides) {
+        const [x1, z1] = corner(a1, b1), [x2, z2] = corner(a2, b2);
+        const ex = x2 - x1, ez = z2 - z1, el = Math.hypot(ex, ez);
+        // outward normal: away from the station centre
+        let nx = ez / el, nz = -ex / el;
+        if (((x1 + x2) / 2 - px) * nx + ((z1 + z2) / 2 - pz) * nz < 0) { nx = -nx; nz = -nz; }
+        wallQuad(body, x1, z1, x2, z2, lo, mid, nx, nz, 0, 0, 0, 0, 0.86, 0.85, 0.81);
+        wallQuad(glass, x1, z1, x2, z2, mid, top, nx, nz, 0, el / 12, 0, (top - mid) / 12.8, 0.85, 0.93, 0.97);
+        if (el > 100) {
+          // station name on both long sides, above the concourse
+          const idx = names.add(st.n, st.bn, "metro");
+          if (idx >= 0) {
+            const c = 0.5 - 24 / el, c2 = 0.5 + 24 / el;
+            names.quad(idx, x1 + ex * c, z1 + ez * c, x1 + ex * c2, z1 + ez * c2, mid - 3.4, mid - 0.4, nx, nz, 0.05);
+          }
+        }
+      }
+      // concourse soffit and roof slab
+      const soffit = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+      const sv = soffit.map(([x, z]) => body.vert(x, lo, z, 0, -1, 0, 0, 0, 0.7, 0.69, 0.66));
+      downTri(body, sv[0], sv[1], sv[2]);
+      downTri(body, sv[0], sv[2], sv[3]);
+      const roof = [corner(-1, -1, W + 2, L + 4), corner(1, -1, W + 2, L + 4), corner(1, 1, W + 2, L + 4), corner(-1, 1, W + 2, L + 4)];
+      const rt = roof.map(([x, z]) => body.vert(x, top + 0.9, z, 0, 1, 0, 0, 0, 0.8, 0.8, 0.78));
+      upTri(body, rt[0], rt[1], rt[2]);
+      upTri(body, rt[0], rt[2], rt[3]);
+      const rb = roof.map(([x, z]) => body.vert(x, top, z, 0, -1, 0, 0, 0, 0.6, 0.6, 0.58));
+      downTri(body, rb[0], rb[1], rb[2]);
+      downTri(body, rb[0], rb[2], rb[3]);
+      for (let k = 0; k < 4; k++) {
+        const [x1, z1] = roof[k], [x2, z2] = roof[(k + 1) % 4];
+        const ex = x2 - x1, ez = z2 - z1, el = Math.hypot(ex, ez);
+        let nx = ez / el, nz = -ex / el;
+        if (((x1 + x2) / 2 - px) * nx + ((z1 + z2) / 2 - pz) * nz < 0) { nx = -nx; nz = -nz; }
+        wallQuad(body, x1, z1, x2, z2, top, top + 0.9, nx, nz, 0, 0, 0, 0, 0.9, 0.9, 0.88);
+      }
+    }
+    if (body.count) mesh(body.build(true), this.M.compound, true);
+    if (glass.count) mesh(glass.build(true), this.M.glassWall, true);
+  }
+
+  private buildBuildings(t: Tile, d: TileData, r: () => number, mesh: MeshFn, inst: InstFn, names: NameSigns): void {
     if (!d.buildings.length) return;
+    // real businesses in this tile, each used for at most one shop sign
+    const shops = (d.shops ?? []).map(([x, z, en, bn, kind]) => ({ x, z, en, bn, kind, used: false }));
     const atlas = this.M.atlas;
     const walls = new GeoBuilder();
     const glassWalls = new GeoBuilder();
@@ -604,7 +702,26 @@ export class City {
               const bx = ax + ex * w, bz = az + ez * w;
               const sf = atlas.shopfronts[(r() * atlas.shopfronts.length) | 0];
               wallQuad(street, ax, az, bx, bz, 0, 2.8, nx, nz, sf.u0, sf.u1, sf.v0, sf.v1, 1, 1, 1, 0.06, true);
-              if (r() < 0.85) {
+              // the real business standing here, if OpenStreetMap knows one within reach
+              let real = -1;
+              if (shops.length) {
+                const sx = (ax + bx) / 2 + nx * 3, sz = (az + bz) / 2 + nz * 3;
+                let bd = 30 * 30, bi = -1;
+                for (let k = 0; k < shops.length; k++) {
+                  const sp = shops[k];
+                  if (sp.used) continue;
+                  const dd = (sp.x - sx) ** 2 + (sp.z - sz) ** 2;
+                  if (dd < bd) { bd = dd; bi = k; }
+                }
+                if (bi >= 0) {
+                  real = names.add(shops[bi].en, shops[bi].bn, shops[bi].kind);
+                  if (real >= 0) shops[bi].used = true;
+                }
+              }
+              if (real >= 0) {
+                const top = 2.95 + Math.min(1.1, Math.max(0.6, w / 7));
+                names.quad(real, ax + ex * 0.1, az + ez * 0.1, bx - ex * 0.1, bz - ez * 0.1, 2.95, top, nx, nz, 0.12);
+              } else if (r() < 0.85) {
                 const sg = atlas.signs[(r() * atlas.signs.length) | 0];
                 const top = 3.6 + r() * 0.5;
                 wallQuad(street, ax + ex * 0.1, az + ez * 0.1, bx - ex * 0.1, bz - ez * 0.1, 2.95, top, nx, nz, sg.u0, sg.u0 + (sg.u1 - sg.u0) * (w / 9), sg.v0, sg.v1, 1, 1, 1, 0.12, true);
@@ -1061,6 +1178,8 @@ export class City {
   update(dt: number, night: number, wet: number): void {
     this.signalTime += dt;
     for (const { m, k } of this.nightMats) m.emissiveIntensity = night * k;
+    this.nightNow = night;
+    for (const m of this.tileMats) m.emissiveIntensity = night * 1.1;
     // Pools sell the reach of lamps without the frame cost of a PointLight for every streetlight.
     this.M.pool.opacity = night * 0.82;
     this.M.asphalt.roughness = 0.92 - wet * 0.7;
@@ -1309,6 +1428,43 @@ function hoarding(
     for (const [dx, dz, qx, qz] of [[ex, ez, nx, nz], [nx, nz, ex, ez]])
       for (const sgn of [1, -1])
         wallQuad(frames, px - dx * w, pz - dz * w, px + dx * w, pz + dz * w, roof, y0 + bh * 0.7, qx * sgn, qz * sgn, 0, 1, 0, 1, dk, dk, dk, w);
+  }
+}
+
+/**
+ * Real names for one tile's signs, gathered while the tile is built and drawn onto one sign sheet at the
+ * end (the sheet's layout is only known once every name is in).
+ */
+class NameSigns {
+  static readonly MAX = 32;
+  private readonly names: { en: string; bn: string; kind: string }[] = [];
+  private readonly quads: { i: number; c: number[]; nx: number; nz: number; off: number }[] = [];
+
+  /** Index of a new sign cell, or -1 when the sheet is full. */
+  add(en: string, bn: string, kind: string): number {
+    if (this.names.length >= NameSigns.MAX) return -1;
+    this.names.push({ en, bn, kind });
+    return this.names.length - 1;
+  }
+
+  quad(i: number, x1: number, z1: number, x2: number, z2: number, y0: number, y1: number, nx: number, nz: number, off: number): void {
+    this.quads.push({ i, c: [x1, z1, x2, z2, y0, y1], nx, nz, off });
+  }
+
+  build(): { geo: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial } | null {
+    if (!this.quads.length) return null;
+    const sheet = T.nameSignSheet(this.names);
+    const b = new GeoBuilder();
+    for (const { i, c, nx, nz, off } of this.quads) {
+      const cell = sheet.cells[i];
+      if (!cell) continue;
+      wallQuad(b, c[0], c[1], c[2], c[3], c[4], c[5], nx, nz, cell.u0, cell.u1, cell.v0, cell.v1, 1, 1, 1, off, true);
+    }
+    const mat = new THREE.MeshStandardMaterial({
+      map: sheet.map, emissiveMap: sheet.glow, emissive: 0xffffff, emissiveIntensity: 0,
+      roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2,
+    });
+    return { geo: b.build(false), mat };
   }
 }
 

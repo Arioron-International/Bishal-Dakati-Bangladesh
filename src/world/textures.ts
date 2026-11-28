@@ -955,3 +955,63 @@ export function hoardingTexture(): THREE.CanvasTexture {
   });
   return tex(c, false);
 }
+
+// Real business names from OpenStreetMap, painted onto one sign sheet per tile. Colours follow the kind
+// of business so a pharmacy, a bank and a sweet shop read differently from across the road.
+const SIGN_COLOURS: Record<string, [string, string]> = {
+  pharmacy: ["#1b7a3e", "#ffffff"], hospital: ["#ffffff", "#c62828"], clinic: ["#ffffff", "#1565c0"],
+  bank: ["#0d3b66", "#ffffff"], atm: ["#0d3b66", "#ffd54f"], restaurant: ["#b71c1c", "#fff3e0"],
+  fast_food: ["#e65100", "#ffffff"], cafe: ["#4e342e", "#ffe0b2"], clothes: ["#6a1b9a", "#ffffff"],
+  jewelry: ["#7b5800", "#fff8e1"], mobile_phone: ["#00838f", "#ffffff"], electronics: ["#263238", "#80deea"],
+  supermarket: ["#2e7d32", "#ffeb3b"], convenience: ["#f9a825", "#3e2723"], bakery: ["#ffcc80", "#4e342e"],
+  confectionery: ["#ad1457", "#fff"], school: ["#283593", "#fff"], fuel: ["#c62828", "#fff"],
+  metro: ["#006a4e", "#ffffff"],
+};
+const SIGN_FALLBACK: [string, string][] = [["#fdd835", "#b71c1c"], ["#ffffff", "#1a237e"], ["#c62828", "#ffffff"], ["#1e88e5", "#ffffff"], ["#2e7d32", "#ffffff"]];
+
+/** One 512x64 cell per name, two cells per row. Returns the texture, its glow map and each cell's uv rect. */
+export function nameSignSheet(names: { en: string; bn: string; kind: string }[]): { map: THREE.CanvasTexture; glow: THREE.CanvasTexture; cells: AtlasRect[] } {
+  const rows = Math.max(1, Math.ceil(names.length / 2));
+  const H = Math.min(2048, 1 << Math.ceil(Math.log2(rows * 64)));
+  const [c, g] = canvas(1024, H);
+  const [ce, ge] = canvas(1024, H);
+  ge.fillStyle = "#000";
+  ge.fillRect(0, 0, 1024, H);
+  const cells: AtlasRect[] = [];
+  names.forEach(({ en, bn, kind }, i) => {
+    const x = (i % 2) * 512, y = Math.floor(i / 2) * 64;
+    if (y + 64 > H) return;
+    let h = 0;
+    for (const ch of en) h = (h * 31 + ch.charCodeAt(0)) | 0;
+    const [bg, fg] = SIGN_COLOURS[kind] ?? SIGN_FALLBACK[Math.abs(h) % SIGN_FALLBACK.length];
+    g.fillStyle = bg;
+    g.fillRect(x, y, 512, 64);
+    g.fillStyle = "rgba(255,255,255,0.14)";
+    g.fillRect(x, y, 512, 5);
+    g.fillStyle = fg;
+    g.textBaseline = "middle";
+    const fit = (text: string, font: (px: number) => string, px: number, max: number) => {
+      let s = px;
+      g.font = font(s);
+      while (s > 10 && g.measureText(text).width > max) g.font = font(--s);
+    };
+    if (bn) {
+      fit(bn, (px) => `bold ${px}px ${BN_FONT}`, 34, 490);
+      g.fillText(bn, x + 12, y + 25);
+      fit(en, (px) => `bold ${px}px Arial, sans-serif`, 15, 490);
+      g.fillText(en, x + 14, y + 53);
+    } else {
+      fit(en, (px) => `bold ${px}px Arial, sans-serif`, 36, 490);
+      g.fillText(en, x + 12, y + 34);
+    }
+    g.strokeStyle = "rgba(0,0,0,0.35)";
+    g.lineWidth = 3;
+    g.strokeRect(x + 1.5, y + 1.5, 509, 61);
+    ge.fillStyle = bg;
+    ge.globalAlpha = 0.55;
+    ge.fillRect(x, y, 512, 64);
+    ge.globalAlpha = 1;
+    cells.push({ u0: x / 1024, u1: (x + 512) / 1024, v0: 1 - (y + 64) / H, v1: 1 - y / H });
+  });
+  return { map: tex(c, false), glow: tex(ce, false), cells };
+}

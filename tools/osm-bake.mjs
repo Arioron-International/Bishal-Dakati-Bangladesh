@@ -7,7 +7,7 @@
 //
 // Output:
 //   index.json        origin, bounds, tile size, roads, rails, canals, big water/parks, places, landmarks, tile list
-//   t/<i>_<j>.json    buildings, small water/parks and mosques whose centroid falls in the tile
+//   t/<i>_<j>.json    buildings, small water/parks, mosques and named shops/services in the tile
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { readPbf } from "./osm-pbf.mjs";
 
@@ -102,6 +102,7 @@ readPbf(IN, {
     nodeId[nn] = id; nodeX[nn] = projX(lon); nodeZ[nn] = projZ(lat);
     nn++;
     if (tags && (tags.name || tags.amenity === "place_of_worship")) pois.push({ x: projX(lon), z: projZ(lat), tags });
+    else if (tags && tags.shop && tags["name:bn"]) pois.push({ x: projX(lon), z: projZ(lat), tags });
   },
   way(id, refs, tags) {
     if (relWays.has(id)) wayGeom.set(id, refs);
@@ -232,7 +233,7 @@ const tiles = new Map();
 const tileOf = (x, z) => {
   const k = tileKey(x, z);
   let t = tiles.get(k);
-  if (!t) tiles.set(k, (t = { buildings: [], water: [], parks: [], mosques: [] }));
+  if (!t) tiles.set(k, (t = { buildings: [], water: [], parks: [], mosques: [], shops: [] }));
   return t;
 };
 let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -446,8 +447,17 @@ nodeId = nodeX = nodeZ = null;
 }
 
 // ---------------------------------------------------------------- points: mosques, places, landmarks
-const places = [], landmarks = [];
+const places = [], landmarks = [], stations = [];
+// businesses whose real names go up on the shopfront signs nearest to them
+const SIGN_AMENITY = new Set(["bank", "restaurant", "cafe", "fast_food", "pharmacy", "hospital", "clinic", "school", "college",
+  "university", "fuel", "atm", "bureau_de_change", "dentist", "doctors", "marketplace", "bus_station", "community_centre", "library"]);
+const isMetro = (t) => (t.railway === "station" || t.public_transport === "station") &&
+  (t.station === "subway" || t.subway === "yes" || /metro/i.test(t.name ?? "") || /metro/i.test(t.network ?? ""));
 for (const { x, z, tags: t } of pois) {
+  const name = t["name:en"] ?? t.name;
+  if ((t.shop || SIGN_AMENITY.has(t.amenity) || t.office) && name)
+    tileOf(x, z).shops.push([x, z, name.slice(0, 40), (t["name:bn"] ?? "").slice(0, 40), t.shop ?? t.amenity ?? "office"]);
+  if (isMetro(t) && name && !/depot/i.test(name)) stations.push({ x, z, n: name, bn: t["name:bn"] ?? "" });
   if (t.amenity === "place_of_worship" && t.religion === "muslim") tileOf(x, z).mosques.push([x, z]);
   if (t.place && ["suburb", "neighbourhood", "quarter", "town", "village"].includes(t.place) && t.name)
     places.push({ x, z, n: t["name:en"] ?? t.name, bn: t["name:bn"] ?? "", k: t.place });
@@ -472,7 +482,7 @@ const index = {
   bounds: { minX, maxX, minZ, maxZ },
   tile: TILE,
   attribution: "© OpenStreetMap contributors (ODbL)",
-  roads, rails, canals, water: bigWater, parks: bigParks, places, landmarks,
+  roads, rails, canals, water: bigWater, parks: bigParks, places, landmarks, stations,
   tiles: tileList,
 };
 const is = JSON.stringify(index);
@@ -480,6 +490,6 @@ writeFileSync(`${OUT}/index.json`, is);
 console.log(`elevated ways ${elevated}`);
 console.log(`roads ${roads.length}, rails ${rails.length}, canals ${canals.length}, big water ${bigWater.length}, big parks ${bigParks.length}`);
 console.log(`buildings ${nb} in ${tiles.size} tiles (${tagged} with real heights), multipolygon rings ${relDone}`);
-console.log(`places ${places.length}, landmarks ${landmarks.length}`);
+console.log(`places ${places.length}, landmarks ${landmarks.length}, metro stations ${stations.length}, shops ${[...tiles.values()].reduce((a, t) => a + t.shops.length, 0)}`);
 console.log(`index ${(is.length / 1e6).toFixed(1)} MB, tiles ${(bytes / 1e6).toFixed(1)} MB total`);
 console.log(`bounds x ${minX}..${maxX}, z ${minZ}..${maxZ}; ${((Date.now() - t0) / 1000).toFixed(1)}s`);
