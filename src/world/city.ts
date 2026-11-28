@@ -4,7 +4,7 @@ import type RAPIER from "@dimforge/rapier3d-compat";
 import type { PhysicsWorld } from "../physics/world";
 import { GeoBuilder, ribbon, flatPoly, upTri, rng, pointInPoly, polyArea, centroid } from "./geo";
 import * as T from "./textures";
-import { RoadGraph, MAJOR_TYPES, type GEdge, type RoadIn } from "./roadgraph";
+import { RoadGraph, MAJOR_TYPES, type GEdge, type GNode, type RoadIn } from "./roadgraph";
 import { registerPlaces } from "./places";
 import { isLandmarkFootprint } from "./landmarks";
 import { fillerFor, type Filler } from "./filler";
@@ -583,7 +583,7 @@ export class City {
         // street-facing walls get shopfronts, signboards and posters
         if (len > 4 && h > 4) {
           const mx = (x1 + x2) / 2 + nx * 4, mz = (z1 + z2) / 2 + nz * 4;
-          const hit = this.graph.nearestEdge(mx, mz, undefined, 1);
+          const hit = this.graph.nearestEdge(mx, mz, undefined, 0);
           if (hit && hit.dist < hit.edge.width / 2 + 7) {
             // a row of shops along the whole street side, each with its own signboard
             let s0 = 0.25;
@@ -677,6 +677,8 @@ export class City {
     const poolM: THREE.Matrix4[] = [];
     const poleM: THREE.Matrix4[] = [];
     const potM: THREE.Matrix4[] = [];
+    const cartM: THREE.Matrix4[] = [], umbM: THREE.Matrix4[] = [], goodsM: THREE.Matrix4[] = [], sandM: THREE.Matrix4[] = [];
+    const umbC: number[] = [], goodsC: number[] = [];
     const wire: number[] = [];
     const banner = new GeoBuilder();
     const m = new THREE.Matrix4();
@@ -695,6 +697,7 @@ export class City {
       let poleAcc = r() * 28;
       let bannerAcc = 60 + r() * 120;
       let potAcc = r() * 30;
+      let vendAcc = 10 + r() * 30;
       let prevPole: [number, number] | null = null;
       for (let i = 0; i + 3 < p.length; i += 2) {
         const x1 = p[i], z1 = p[i + 1], x2 = p[i + 2], z2 = p[i + 3];
@@ -712,6 +715,30 @@ export class City {
               q.setFromAxisAngle(up, Math.atan2(-lx, -lz));
               lampM.push(m.compose(v.set(px, 0, pz), q, s).clone());
               poolM.push(new THREE.Matrix4().makeTranslation(px - lx * 1.6, 0.12, pz - lz * 1.6));
+            }
+            // hawkers' carts under umbrellas and the odd builder's sand pile on the outer footpath
+            vendAcc -= 2;
+            if (vendAcc <= 0 && !rd.t.endsWith("_link")) {
+              vendAcc = 10 + r() * 24;
+              const off = half + 2.2, vx = x + lx * off, vz = z + lz * off;
+              const near = this.graph.nearestEdge(vx, vz, (e) => e.road !== run.road && !e.elev, 1);
+              if (!(near && near.dist < near.edge.width / 2 + 1.5)) {
+                const yaw = Math.atan2(dx, dz) + (r() - 0.5) * 0.3;
+                q.setFromAxisAngle(up, yaw);
+                if (r() < 0.75) {
+                  cartM.push(m.compose(v.set(vx, 0, vz), q, s).clone());
+                  goodsM.push(m.compose(v.set(vx, 0.98, vz), q, s).clone());
+                  goodsC.push(GOODS[(r() * GOODS.length) | 0]);
+                  if (r() < 0.8) {
+                    umbM.push(m.compose(v.set(vx + (r() - 0.5) * 0.4, 0, vz + (r() - 0.5) * 0.4), q, s).clone());
+                    umbC.push(UMBRELLAS[(r() * UMBRELLAS.length) | 0]);
+                  }
+                } else {
+                  const k = 0.7 + r() * 0.6;
+                  sandM.push(m.compose(v.set(vx, 0, vz), q.setFromAxisAngle(up, r() * 6), s.set(k, 0.8 + r() * 0.5, k * (0.8 + r() * 0.4))).clone());
+                  s.set(1, 1, 1);
+                }
+              }
             }
             // the outer footpath (the lamp side) carries utility poles and their sagging cable bundles
             poleAcc += 2;
@@ -781,6 +808,15 @@ export class City {
     inst(this.G.lampHead, this.M.lampHead, lampM);
     inst(this.G.pool, this.M.pool, poolM);
     inst(this.G.pole, this.M.pole, poleM, true);
+    inst(this.G.cart, this.M.cart, cartM, true);
+    inst(this.G.sand, this.M.sand, sandM, true);
+    const colour = (im: THREE.InstancedMesh | null, cs: number[]) => {
+      if (!im) return;
+      cs.forEach((c, k) => im.setColorAt(k, this.col.setHex(c)));
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    };
+    colour(inst(this.G.goods, this.M.goods, goodsM), goodsC);
+    colour(inst(this.G.umbrella, this.M.umbrella, umbM, true), umbC);
     const pot = inst(this.G.pothole, this.M.pothole, potM);
     if (pot) pot.receiveShadow = true;
     if (wire.length) {
@@ -901,18 +937,21 @@ export class City {
   }
 
   private incoming: Map<number, GEdge[]> | null = null;
+  private junctionsByTile: Map<string, GNode[]> | null = null;
 
   /** Zebra crossings on each main-road arm of the big junctions in a tile, set back past the cross street. */
   private zebras(t: Tile): GeoBuilder {
     const b = new GeoBuilder();
     const S = this.size, x0 = t.i * S, z0 = t.j * S;
     const G = this.graph, R = this.data.roads;
-    if (!this.incoming) {
+    if (!this.incoming || !this.junctionsByTile) {
       this.incoming = new Map();
       for (const e of G.edges) push(this.incoming, e.b, e);
+      this.junctionsByTile = new Map();
+      for (const n of G.nodes) if (n.major && n.y <= 0.5) push(this.junctionsByTile, tileKey(...tileOf(n.x, n.z, S)), n);
     }
-    for (const n of G.nodes) {
-      if (n.x < x0 || n.x >= x0 + S || n.z < z0 || n.z >= z0 + S || !n.major || n.y > 0.5) continue;
+    for (const n of this.junctionsByTile.get(t.key) ?? []) {
+      if (n.x < x0 || n.x >= x0 + S || n.z < z0 || n.z >= z0 + S) continue;
       // every road leaving the junction, whichever way it runs, as a direction away from the node
       const arms: { dx: number; dz: number; e: GEdge }[] = [];
       const add = (e: GEdge, sgn: number) => {
@@ -1076,6 +1115,10 @@ function makeMaterials() {
     white: new THREE.MeshStandardMaterial({ color: 0xf2f0ea, roughness: 0.7 }),
     lamp: new THREE.MeshStandardMaterial({ color: 0x6d6f70, roughness: 0.6, metalness: 0.6 }),
     pole: new THREE.MeshStandardMaterial({ color: 0x9d9890, roughness: 0.9 }),
+    cart: new THREE.MeshStandardMaterial({ color: 0x7a5434, roughness: 0.9, flatShading: true }),
+    goods: new THREE.MeshStandardMaterial({ roughness: 0.8, flatShading: true }),
+    umbrella: new THREE.MeshStandardMaterial({ roughness: 0.7, flatShading: true, side: THREE.DoubleSide }),
+    sand: new THREE.MeshStandardMaterial({ color: 0xc9a56e, roughness: 1, flatShading: true }),
     zebra: new THREE.MeshStandardMaterial({ map: T.zebraTexture(), roughness: 0.7, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
     compound: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
     railing: new THREE.MeshStandardMaterial({ map: T.railingTexture(), color: 0x2a2c2a, roughness: 0.6, metalness: 0.4, alphaTest: 0.5 }),
@@ -1113,6 +1156,10 @@ function makeSharedGeometry() {
     cap: new THREE.ConeGeometry(0.9, 2, 10),
     trunk: new THREE.CylinderGeometry(0.18, 0.28, 4, 6).translate(0, 2, 0),
     crown: canopy(),
+    cart: hawkerCart(),
+    goods: goodsHeap(),
+    umbrella: umbrella(),
+    sand: new THREE.ConeGeometry(0.9, 0.55, 7).translate(0, 0.27, 0),
     unit: new THREE.BoxGeometry(1, 1, 1),
   };
 }
@@ -1353,6 +1400,42 @@ function sagCables(wire: number[], ax: number, az: number, bx: number, bz: numbe
   }
 }
 
+const UMBRELLAS = [0x2f6fd0, 0x2f6fd0, 0xd23b2c, 0xe8a21b, 0x2b8a4b, 0xf2f2ee];
+const GOODS = [0xe08a1e, 0x8fbf3a, 0xd23b2c, 0xe6c93a, 0x5e8f2f, 0xb5651d];
+
+const merged = (parts: THREE.BufferGeometry[]): THREE.BufferGeometry => mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)))!;
+
+/** A wooden push cart: a tray on legs with two bicycle wheels, about 1.8 x 0.9 m, long axis along z. */
+function hawkerCart(): THREE.BufferGeometry {
+  const wheel = (x: number) => new THREE.CylinderGeometry(0.32, 0.32, 0.06, 10).rotateZ(Math.PI / 2).translate(x, 0.32, 0.35);
+  return merged([
+    new THREE.BoxGeometry(0.9, 0.1, 1.8).translate(0, 0.85, 0),
+    new THREE.BoxGeometry(0.92, 0.14, 0.05).translate(0, 0.95, 0.88),
+    new THREE.BoxGeometry(0.92, 0.14, 0.05).translate(0, 0.95, -0.88),
+    new THREE.BoxGeometry(0.06, 0.8, 0.06).translate(0.38, 0.4, -0.8),
+    new THREE.BoxGeometry(0.06, 0.8, 0.06).translate(-0.38, 0.4, -0.8),
+    new THREE.BoxGeometry(0.04, 0.04, 0.7).translate(0.3, 0.9, 1.2),
+    new THREE.BoxGeometry(0.04, 0.04, 0.7).translate(-0.3, 0.9, 1.2),
+    wheel(0.48),
+    wheel(-0.48),
+  ]);
+}
+
+/** Fruit or vegetables heaped on the cart tray (coloured per instance). */
+function goodsHeap(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 6; i++) parts.push(new THREE.IcosahedronGeometry(0.2 + (i % 3) * 0.04, 0).translate(((i % 2) - 0.5) * 0.4, 0.08 + (i % 3) * 0.05, -0.6 + i * 0.24));
+  return merged(parts);
+}
+
+/** A big market umbrella on a pole beside the cart (canopy coloured per instance). */
+function umbrella(): THREE.BufferGeometry {
+  return merged([
+    new THREE.ConeGeometry(1.25, 0.45, 8, 1, true).translate(0, 2.35, 0),
+    new THREE.CylinderGeometry(0.025, 0.025, 2.3, 5).translate(0, 1.15, 0),
+  ]);
+}
+
 /** A faceted, lumpy canopy: four overlapping low-poly blobs instead of one smooth ball. */
 function canopy(): THREE.BufferGeometry {
   const parts: [number, number, number, number][] = [[0, 5.0, 0, 2.3], [1.3, 5.5, 0.5, 1.7], [-1.1, 5.7, -0.6, 1.8], [0.2, 6.5, -0.2, 1.6]];
@@ -1372,19 +1455,36 @@ function hutFits(p: number[], x: number, z: number, ang: number): boolean {
   return true;
 }
 
+/** Stair hut parts (body, slab, door) as flat vertex lists, built once. `k` picks the tint. */
+let HUT: { pos: number[]; nor: number[]; uv: number[]; idx: number[]; k: number }[] | null = null;
+function hutParts() {
+  if (HUT) return HUT;
+  const parts: [THREE.BufferGeometry, number][] = [
+    [new THREE.BoxGeometry(3.2, 2.6, 3.6).translate(0, 1.3, 0), 0],
+    [new THREE.BoxGeometry(3.5, 0.12, 3.9).translate(0, 2.66, 0), 1], // slab overhang
+    [new THREE.BoxGeometry(0.95, 2.0, 0.06).translate(0, 1.0, 1.82), 2], // door
+  ];
+  HUT = parts.map(([g, k]) => ({
+    pos: [...g.getAttribute("position").array], nor: [...g.getAttribute("normal").array],
+    uv: [...g.getAttribute("uv").array], idx: [...g.getIndex()!.array], k,
+  }));
+  return HUT;
+}
+
 /** A plastered roof stair hut (3.2 x 2.6 x 3.6 m) with a dark door, turned to `ang`. */
 function hut(b: GeoBuilder, x: number, y: number, z: number, ang: number, cr: number, cg: number, cb: number): void {
-  const add = (g: THREE.BufferGeometry, r: number, gg: number, bl: number) => {
-    g.rotateY(ang).translate(x, y, z);
-    const pos = g.getAttribute("position"), nor = g.getAttribute("normal"), uv = g.getAttribute("uv");
-    const base = b.count;
-    for (let i = 0; i < pos.count; i++) b.vert(pos.getX(i), pos.getY(i), pos.getZ(i), nor.getX(i), nor.getY(i), nor.getZ(i), uv.getX(i) * 0.4, uv.getY(i) * 0.4, r, gg, bl);
-    const idx = g.getIndex()!;
-    for (let i = 0; i < idx.count; i += 3) b.tri(base + idx.getX(i), base + idx.getX(i + 1), base + idx.getX(i + 2));
-  };
-  add(new THREE.BoxGeometry(3.2, 2.6, 3.6).translate(0, 1.3, 0), cr, cg, cb);
-  add(new THREE.BoxGeometry(3.5, 0.12, 3.9).translate(0, 2.66, 0), cr * 1.04, cg * 1.04, cb * 1.04); // slab overhang
-  add(new THREE.BoxGeometry(0.95, 2.0, 0.06).translate(0, 1.0, 1.82), 0.22, 0.2, 0.19); // door
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const tints = [[cr, cg, cb], [cr * 1.04, cg * 1.04, cb * 1.04], [0.22, 0.2, 0.19]];
+  for (const part of hutParts()) {
+    const [r, g, bl] = tints[part.k];
+    const base = b.count, P = part.pos, N = part.nor, U = part.uv;
+    for (let i = 0; i < P.length / 3; i++) {
+      const px = P[i * 3], pz = P[i * 3 + 2], nx = N[i * 3], nz = N[i * 3 + 2];
+      // rotateY(ang): x' = x cos + z sin, z' = -x sin + z cos
+      b.vert(x + px * c + pz * s, y + P[i * 3 + 1], z - px * s + pz * c, nx * c + nz * s, N[i * 3 + 1], -nx * s + nz * c, U[i * 2] * 0.4, U[i * 2 + 1] * 0.4, r, g, bl);
+    }
+    for (let i = 0; i < part.idx.length; i += 3) b.tri(base + part.idx[i], base + part.idx[i + 1], base + part.idx[i + 2]);
+  }
 }
 
 /** Axis-aligned box appended to a builder (centre x,y,z; size w,h,d). */

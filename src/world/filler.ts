@@ -14,7 +14,7 @@ import { bbox, tileSeed, type Box } from "./tiles";
  */
 
 const CELL = 40; // spatial hash for line features
-const STEP = 14; // lattice spacing of candidate lots
+const STEP = 16; // lattice spacing of candidate lots
 const MAX_ROAD = 48; // furthest a lot sits from a street
 const FOOTPATH_MAJOR = 5.4; // carriageway edge to building line on main roads (footpath + wall)
 const FOOTPATH_MINOR = 2.2;
@@ -128,7 +128,7 @@ export class Filler {
         const pr = this.probe(cx, cz);
         if (pr.blocked || pr.dist > MAX_ROAD || inArea(cx, cz) || nearSpot(cx, cz)) continue;
         // square to the nearest street, kept inside its lattice cell so neighbours never overlap
-        const a = 3.8 + wRoll * 1.1, b = 3.8 + dRoll * 1.1; // corners stay within STEP/2 at any angle
+        const a = 4.2 + wRoll * 1.4, b = 4.2 + dRoll * 1.4; // corners stay within STEP/2 at any angle
         const ux = pr.tx, uz = pr.tz, vx = -uz, vz = ux;
         const rect: number[] = [];
         for (const [sa, sb] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) rect.push(cx + ux * a * sa + vx * b * sb, cz + uz * a * sa + vz * b * sb);
