@@ -94,7 +94,7 @@ export class Hud {
         <div class="timer fade"></div>
       </div>
       <div class="mini-wrap">
-        <div class="mini"><canvas width="300" height="300"></canvas></div>
+        <div class="mini"><canvas width="440" height="300"></canvas></div>
         <div class="bars"><div class="bar hp"><i></i></div><div class="bar ar"><i></i></div></div>
       </div>
       <div class="area fade"><div class="en"></div><div class="bn"></div><div class="street"></div></div>
