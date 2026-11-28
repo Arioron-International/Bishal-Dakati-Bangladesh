@@ -129,7 +129,9 @@ export function buildModel(kind: VehicleKind, seed = Math.random() * 1e6): Vehic
       brakelight: m.brakelights!,
       plate: new THREE.MeshStandardMaterial({ map: forGltf(plateTexture(seed | 0)), roughness: 0.5 }),
       rickshaw_art: new THREE.MeshStandardMaterial({ map: forGltf(rickshawArt(seed | 0)), roughness: 0.6, side: THREE.DoubleSide }),
-      recolour: { hood_vinyl: pick(VINYL_COLOURS), seat_vinyl: pick(VINYL_COLOURS) },
+      recolour: kind === "sedan"
+        ? { paint: pick(BODY_COLORS) }
+        : { hood_vinyl: pick(VINYL_COLOURS), seat_vinyl: pick(VINYL_COLOURS) },
     }));
     m.driverSeat = tpl.seat?.clone() ?? new THREE.Vector3(0, bottom + 0.4, -0.5);
     m.exitSide = tpl.exit?.clone() ?? new THREE.Vector3(-(hx + 0.6), 0, 0);
