@@ -875,3 +875,17 @@ export function railingTexture(): THREE.CanvasTexture {
   for (let x = 2; x < 64; x += 8) g.fillRect(x, 0, 3, 64);
   return tex(c);
 }
+
+/** Zebra crossing bars on transparent ground, worn at the edges; u = metres across the road. */
+export function zebraTexture(): THREE.CanvasTexture {
+  const [c, g] = canvas(64, 64);
+  const r = rng(31);
+  g.clearRect(0, 0, 64, 64);
+  g.fillStyle = "#f2efe6";
+  g.fillRect(4, 0, 30, 64);
+  // wear: chipped paint
+  g.globalCompositeOperation = "destination-out";
+  for (let i = 0; i < 60; i++) g.fillRect(4 + r() * 30, r() * 64, 1 + r() * 3, 1 + r() * 3);
+  g.globalCompositeOperation = "source-over";
+  return tex(c);
+}

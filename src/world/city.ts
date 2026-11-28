@@ -4,7 +4,7 @@ import type RAPIER from "@dimforge/rapier3d-compat";
 import type { PhysicsWorld } from "../physics/world";
 import { GeoBuilder, ribbon, flatPoly, upTri, rng, pointInPoly, polyArea, centroid } from "./geo";
 import * as T from "./textures";
-import { RoadGraph, MAJOR_TYPES, type RoadIn } from "./roadgraph";
+import { RoadGraph, MAJOR_TYPES, type GEdge, type RoadIn } from "./roadgraph";
 import { registerPlaces } from "./places";
 import { isLandmarkFootprint } from "./landmarks";
 import { fillerFor, type Filler } from "./filler";
@@ -448,6 +448,8 @@ export class City {
       }
     }
     if (road.count) mesh(road.build(false), this.M.asphalt);
+    const zebra = this.zebras(t);
+    if (zebra.count) mesh(zebra.build(false), this.M.zebra).receiveShadow = true;
     if (walk.count) mesh(walk.build(false), this.M.paver);
     if (kerb.count) mesh(kerb.build(false), this.M.kerb);
     if (medianKerb.count) mesh(medianKerb.build(false), this.M.kerb);
@@ -898,6 +900,49 @@ export class City {
     flush(steps);
   }
 
+  private incoming: Map<number, GEdge[]> | null = null;
+
+  /** Zebra crossings on each main-road arm of the big junctions in a tile, set back past the cross street. */
+  private zebras(t: Tile): GeoBuilder {
+    const b = new GeoBuilder();
+    const S = this.size, x0 = t.i * S, z0 = t.j * S;
+    const G = this.graph, R = this.data.roads;
+    if (!this.incoming) {
+      this.incoming = new Map();
+      for (const e of G.edges) push(this.incoming, e.b, e);
+    }
+    for (const n of G.nodes) {
+      if (n.x < x0 || n.x >= x0 + S || n.z < z0 || n.z >= z0 + S || !n.major || n.y > 0.5) continue;
+      // every road leaving the junction, whichever way it runs, as a direction away from the node
+      const arms: { dx: number; dz: number; e: GEdge }[] = [];
+      const add = (e: GEdge, sgn: number) => {
+        if (e.elev || R[e.road].t === "service") return; // driveways and yards don't get a crossing
+        const dx = e.dx * sgn, dz = e.dz * sgn;
+        if (!arms.some((a) => a.dx * dx + a.dz * dz > 0.95)) arms.push({ dx, dz, e });
+      };
+      for (const id of n.out) add(G.edges[id], 1);
+      for (const e of this.incoming.get(n.id) ?? []) add(e, -1);
+      if (arms.length < 3) continue;
+      for (const { dx, dz, e } of arms) {
+        const rd = R[e.road];
+        if (!MAJOR_TYPES.has(rd.t) || rd.t.endsWith("_link")) continue;
+        // clear of every other arm's carriageway
+        let d = 3;
+        for (const o of arms) if (o.e !== e) d = Math.max(d, o.e.width / 2 / Math.max(0.35, Math.abs(o.dx * dz - o.dz * dx)) + 1.5);
+        if (e.len < d + 5 || d > 30) continue;
+        const cx = n.x + dx * d, cz = n.z + dz * d, ax = dz, az = -dx, hw = e.width / 2 - 0.2, hl = 1.6;
+        const y = 0.092;
+        const v0 = b.vert(cx + ax * hw - dx * hl, y, cz + az * hw - dz * hl, 0, 1, 0, 0, 0);
+        const v1 = b.vert(cx - ax * hw - dx * hl, y, cz - az * hw - dz * hl, 0, 1, 0, hw * 2, 0);
+        const v2 = b.vert(cx - ax * hw + dx * hl, y, cz - az * hw + dz * hl, 0, 1, 0, hw * 2, 1);
+        const v3 = b.vert(cx + ax * hw + dx * hl, y, cz + az * hw + dz * hl, 0, 1, 0, 0, 1);
+        upTri(b, v0, v1, v2);
+        upTri(b, v0, v2, v3);
+      }
+    }
+    return b;
+  }
+
   private buildTrees(t: Tile, d: TileData, r: () => number, inst: InstFn, extra: [number, number, number][] = []): void {
     const S = this.size, x0 = t.i * S, z0 = t.j * S;
     const max = TREES_PER_TILE[this.quality];
@@ -1031,6 +1076,7 @@ function makeMaterials() {
     white: new THREE.MeshStandardMaterial({ color: 0xf2f0ea, roughness: 0.7 }),
     lamp: new THREE.MeshStandardMaterial({ color: 0x6d6f70, roughness: 0.6, metalness: 0.6 }),
     pole: new THREE.MeshStandardMaterial({ color: 0x9d9890, roughness: 0.9 }),
+    zebra: new THREE.MeshStandardMaterial({ map: T.zebraTexture(), roughness: 0.7, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
     compound: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
     railing: new THREE.MeshStandardMaterial({ map: T.railingTexture(), color: 0x2a2c2a, roughness: 0.6, metalness: 0.4, alphaTest: 0.5 }),
     pothole: new THREE.MeshStandardMaterial({ color: 0x4d4945, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -4 }),
