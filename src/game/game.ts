@@ -20,6 +20,9 @@ import { Police } from "../ai/police";
 import { Wanted } from "./wanted";
 import { CameraRig } from "./camera";
 import { Marker, Particles, Pickups, Tracers } from "./fx";
+import { RouteTrail, WaypointBeacon } from "./waypoint";
+import { formatDistance, formatEta, remainingLength } from "./navigation";
+import { walkable } from "../world/roadgraph";
 import { MISSIONS, nextMission, type MissionDef, type MissionHost, type MissionScript } from "./missions";
 import { pickBark, type BarkKind } from "../content/barks";
 import { Hud } from "../ui/hud";
@@ -90,7 +93,12 @@ export class Game implements MissionHost {
   private gpsTarget: { x: number; z: number } | null = null;
   private waypoint: { x: number; z: number } | null = null;
   private route: number[] | null = null;
+  /** Road height at each route vertex, so chevrons ride up flyovers. */
+  private routeY: number[] | null = null;
+  private routeOnFoot = true;
   private routeTimer = 0;
+  private beacon: WaypointBeacon | null = null;
+  private trail: RouteTrail | null = null;
   private missionTimer: number | null = null;
   private readonly companions: Character[] = [];
   private readonly log: string[] = [];
@@ -277,6 +285,9 @@ export class Game implements MissionHost {
     this.startMarker = null;
     this.waypoint = null;
     this.route = null;
+    this.routeY = null;
+    this.beacon?.dispose();
+    this.beacon = null;
     this.player.health = 100;
     this.player.armor = 0;
     this.log.length = 0;
@@ -591,25 +602,86 @@ export class Game implements MissionHost {
     const target = this.gpsTarget ?? this.waypoint;
     if (!target) {
       this.route = null;
+      this.routeY = null;
       return;
     }
     const p = this.playerPos;
-    if (this.waypoint && !this.gpsTarget && Math.hypot(p.x - target.x, p.z - target.z) < 15) {
+    const onFoot = !this.player.vehicle;
+    // switching between walking and driving needs a different route (one-ways, flyovers)
+    if (onFoot !== this.routeOnFoot) {
+      this.routeOnFoot = onFoot;
+      this.routeTimer = 0;
+    }
+    if (this.waypoint && !this.gpsTarget && Math.hypot(p.x - target.x, p.z - target.z) < (onFoot ? 10 : 22)) {
       this.waypoint = null;
       this.route = null;
+      this.routeY = null;
       this.audio.ui("select");
+      this.hud.help("You have reached your destination.", 3);
       return;
     }
     this.routeTimer -= dt;
     if (this.routeTimer > 0) return;
     this.routeTimer = 1.2;
     const g = this.city.graph;
-    const a = g.nearestNode(p.x, p.z), b = g.nearestNode(target.x, target.z);
-    const ids = g.path(a, b, 30000);
+    // on foot: stay off flyovers and ignore one-way streets; driving follows traffic direction
+    const a = g.nearestNode(p.x, p.z, onFoot ? walkable : undefined);
+    const b = g.nearestNode(target.x, target.z, onFoot ? walkable : undefined);
+    const ids = g.path(a, b, 30000, onFoot, onFoot);
     const pts: number[] = [p.x, p.z];
-    for (const id of ids) pts.push(g.nodes[id].x, g.nodes[id].z);
+    const ys: number[] = [ids.length ? g.nodes[ids[0]].y : 0];
+    for (const id of ids) {
+      pts.push(g.nodes[id].x, g.nodes[id].z);
+      ys.push(g.nodes[id].y);
+    }
     pts.push(target.x, target.z);
+    ys.push(0);
     this.route = pts;
+    this.routeY = ys;
+  }
+
+  /** The 3D beacon, the chevrons on the road, and the on-screen distance marker for the destination. */
+  private updateWaypointVisuals(dt: number): void {
+    const wp = this.waypoint;
+    if (wp) {
+      if (!this.beacon) this.beacon = new WaypointBeacon(this.scene, wp.x, wp.z);
+      else if (this.beacon.x !== wp.x || this.beacon.z !== wp.z) this.beacon.moveTo(wp.x, wp.z);
+      this.beacon.update(dt, this.camera);
+    } else if (this.beacon) {
+      this.beacon.dispose();
+      this.beacon = null;
+    }
+    this.trail ??= new RouteTrail(this.scene);
+    const p = this.playerPos;
+    const onFoot = !this.player.vehicle;
+    this.trail.update(dt, this.route, this.routeY, p.x, p.z, onFoot);
+
+    if (!wp) {
+      this.hud.waypoint(null);
+      return;
+    }
+    // project the beacon onto the screen; clamp to the screen edge with an arrow when it's off-screen
+    const W = innerWidth, H = innerHeight;
+    const v = new THREE.Vector3(wp.x, 9, wp.z).project(this.camera);
+    const behind = v.z > 1;
+    const nx = behind ? -v.x : v.x, ny = behind ? -v.y : v.y;
+    let sx = (nx * 0.5 + 0.5) * W, sy = (-ny * 0.5 + 0.5) * H;
+    const mx = 70, top = 80, bottom = 160;
+    const off = behind || sx < mx || sx > W - mx || sy < top || sy > H - bottom;
+    const cx = W / 2, cy = H / 2;
+    const dx = sx - cx, dy = sy - cy;
+    if (off) {
+      const kx = (W / 2 - mx) / Math.max(1e-3, Math.abs(dx));
+      const ky = (dy < 0 ? cy - top : H - bottom - cy) / Math.max(1e-3, Math.abs(dy));
+      const k = Math.min(kx, ky);
+      sx = cx + dx * k;
+      sy = cy + dy * k;
+    }
+    const d = remainingLength(this.route, p.x, p.z, wp.x, wp.z);
+    this.hud.waypoint({
+      x: sx, y: sy, off, angle: (Math.atan2(dy, dx) * 180) / Math.PI,
+      text: formatDistance(d), eta: formatEta(d, onFoot ? 1.7 : 11),
+    });
   }
 
   // =========================================================================== fixed step: physics
@@ -924,6 +996,7 @@ export class Game implements MissionHost {
     this.objMarker?.update(dt);
     if (this.missionTimer !== null && this.mission) this.missionTimer = Math.max(0, this.missionTimer);
     this.updateRoute(dt);
+    this.updateWaypointVisuals(rawDt);
 
     // death
     if (alive && player.health <= 0) this.die("wasted");

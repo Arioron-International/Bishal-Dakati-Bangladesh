@@ -10,6 +10,8 @@
 //   --pitch P         camera pitch, negative looks down from above (default -0.1)
 //   --hours H         time of day (default 11)
 //   --drop Y          lift the player to height Y first (to stand on decks and roofs)
+//   --waypoint X,Z    set the GPS destination first (shows the beacon, route chevrons and distance marker)
+//   --vehicle KIND    put the player in a vehicle of this kind (e.g. sedan) so the route is a driving route
 //   --port N          Chrome debugging port (default 9400)
 //   --out FILE        PNG to write
 //   --chrome PATH     Chromium binary (default: newest Playwright chromium in ~/.cache/ms-playwright)
@@ -113,6 +115,12 @@ try {
   for (let k = 0; k < 14; k++) {
     await ev(`(()=>{const g=__game; for(let i=0;i<40;i++) g.city.stream(g.playerPos.x,g.playerPos.z); return 1})()`);
     await wait(500);
+  }
+  if (args.vehicle)
+    await ev(`(()=>{const g=__game; const v=g.spawnVehicle(${JSON.stringify(args.vehicle)},${ax},${az},0); g.player.enterVehicle(v); return 1})()`);
+  if (args.waypoint) {
+    const [wx, wz] = pair(args.waypoint);
+    await ev(`(()=>{const g=__game; g.waypoint={x:${wx},z:${wz}}; g.routeTimer=0; return 1})()`);
   }
   if (drop !== null)
     await ev(`(()=>{const g=__game,p=g.player; p.body.setTranslation({x:${ax},y:${drop},z:${az}},true); p.body.setNextKinematicTranslation({x:${ax},y:${drop},z:${az}}); p.pos.y=${drop}-0.9; return 1})()`);

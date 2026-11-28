@@ -104,6 +104,7 @@ export class Hud {
       <div class="subs fade"><div class="bn"></div><div class="en"></div></div>
       <div class="prompt fade"></div>
       <div class="switch"></div>
+      <div class="wp"><i class="pt"></i><div class="d"></div><div class="e"></div></div>
       <div class="fps"></div>`;
     document.body.appendChild(this.root);
     this.mini = el<HTMLCanvasElement>(this.root, ".mini canvas");
@@ -122,6 +123,24 @@ export class Hud {
 
   set visible(v: boolean) {
     this.root.classList.toggle("hidden", !v);
+  }
+
+  /**
+   * The GPS destination marker: a diamond over the spot while it's on screen, an arrow pinned to the
+   * screen edge pointing toward it when it isn't, with distance and rough time underneath. null hides it.
+   */
+  waypoint(w: { x: number; y: number; off: boolean; angle: number; text: string; eta: string } | null): void {
+    const wp = el(this.root, ".wp");
+    if (!w) {
+      wp.classList.remove("on");
+      return;
+    }
+    wp.classList.add("on");
+    wp.classList.toggle("off", w.off);
+    wp.style.transform = `translate(${Math.round(w.x)}px, ${Math.round(w.y)}px)`;
+    el(wp, ".pt").style.transform = w.off ? `rotate(${w.angle.toFixed(1)}deg)` : "rotate(45deg)";
+    el(wp, ".d").textContent = w.text;
+    el(wp, ".e").textContent = w.eta;
   }
 
   set cinematic(v: boolean) {

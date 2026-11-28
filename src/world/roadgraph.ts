@@ -65,7 +65,7 @@ export class RoadGraph {
   private readonly keyMap = new Map<string, number>();
   private readonly grid = new Map<string, number[]>();
   /** Neighbour lists that ignore one-way restrictions (police, GPS on foot). */
-  private readonly undirected: { to: number; len: number }[][] = [];
+  private readonly undirected: { to: number; len: number; elev: boolean }[][] = [];
 
   constructor(readonly roads: RoadIn[]) {
     roads.forEach((r, ri) => {
@@ -83,8 +83,8 @@ export class RoadGraph {
     });
     for (const n of this.nodes) this.undirected[n.id] = [];
     for (const e of this.edges) {
-      this.undirected[e.a].push({ to: e.b, len: e.len });
-      this.undirected[e.b].push({ to: e.a, len: e.len });
+      this.undirected[e.a].push({ to: e.b, len: e.len, elev: e.elev });
+      this.undirected[e.b].push({ to: e.a, len: e.len, elev: e.elev });
     }
   }
 
@@ -194,8 +194,11 @@ export class RoadGraph {
   }
 
   /** A* shortest path, returns node ids (inclusive) or [] if unreachable. */
-  /** A* over the road network. `ignoreOneWay` lets police (and pedestrians) go against traffic. */
-  path(from: number, to: number, maxIter = 40000, ignoreOneWay = false): number[] {
+  /**
+   * A* over the road network. `ignoreOneWay` lets police (and pedestrians) go against traffic;
+   * `noElevated` keeps the route off flyovers and ramps, which people on foot cannot use.
+   */
+  path(from: number, to: number, maxIter = 40000, ignoreOneWay = false, noElevated = false): number[] {
     if (from === to) return [from];
     const goal = this.nodes[to];
     const g = new Map<number, number>([[from, 0]]);
@@ -219,8 +222,11 @@ export class RoadGraph {
       if (closed.has(cur)) continue;
       closed.add(cur);
       const gc = g.get(cur)!;
-      const next = ignoreOneWay ? this.undirected[cur] : this.nodes[cur].out.map((ei) => ({ to: this.edges[ei].b, len: this.edges[ei].len }));
-      for (const { to: nb, len } of next) {
+      const next = ignoreOneWay
+        ? this.undirected[cur]
+        : this.nodes[cur].out.map((ei) => ({ to: this.edges[ei].b, len: this.edges[ei].len, elev: this.edges[ei].elev }));
+      for (const { to: nb, len, elev } of next) {
+        if (noElevated && elev) continue;
         const ng = gc + len;
         if (ng < (g.get(nb) ?? Infinity)) {
           g.set(nb, ng);

@@ -145,7 +145,7 @@ No external asset files — every model, texture, poster, track and sound effect
 - **Police & wanted level** — up to 5 stars; police pickups chase you along the road graph (A*); line-of-sight decides when you're spotted; officers get out, chase you on foot, open fire from 3 stars and can arrest you.
 - **Landmarks** — 49+ hand-modelled Dhaka landmarks (GLB via Blender) on their real OSM footprints: Ahsan Manzil, Lalbagh Fort, Jatiya Sangsad, Baitul Mukarram, Kamalapur Station, Sadarghat, Bangladesh Bank Tower, Osmani Auditorium, Rose Garden Palace, Ruplal House and more.
 - **Story** — three missions starring Mushfiq and Meherin, with Bangla dialogue and English subtitles (Running Late, Protection Money, The Big Heist), plus free-roam mode.
-- **UI** — main menu over a live city flyover; loading skyline; HUD with minimap, GPS route, money, wanted stars, area and vehicle names, speedometer; full city map with click-to-set waypoints; settings, controls and credits.
+- **UI** — main menu over a live city flyover; loading skyline; HUD with minimap, GPS route, money, wanted stars, area and vehicle names, speedometer; full city map with click-to-set waypoints (the GPS route shows on the minimap, a light beam marks the destination in the world, purple chevrons stream along the road ahead, and an on-screen marker gives distance and ETA, pinned to the screen edge when it is off to the side; on foot the route ignores one-ways and flyovers, in a car it follows traffic direction); settings, controls and credits.
 - **Language** — Bangla street barks (including profanity) with optional profanity filter and subtitle modes (বাংলা / English / both).
 
 ---
