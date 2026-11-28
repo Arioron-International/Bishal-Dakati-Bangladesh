@@ -1,0 +1,101 @@
+rank,name,found,best_url,source_site,license_note,matches_building,notes
+1,Bangladesh Insulator and Sanitaryware Factory Ltd. (BISF),no,,,,no,Generic sanitaryware factory model on CGTrader only
+2,Jamuna Future Park,no,,,,no,Wikipedia/Wikimedia only; generic Dhaka city models
+3,Salimullah Muslim Hall,no,,,,no,Archnet/Wikipedia background only
+4,Centrepoint,no,,,,no,Generic Dhaka city models only
+5,National Institute of Diseases of the Chest,no,,,,no,"Wikimedia Commons skyline photo only, no 3D"
+6,Hajj Camp,no,https://dspace.bracu.ac.bd/xmlui/handle/10361/22792,BRAC University repository,thesis; no 3D files seen,no,"Design thesis on Chattogram pilgrims, not Dhaka"
+7,BUET Old Academic Building (OAB),no,,,,no,Only BUET Architecture Building photos and unrelated models
+8,NAC (North Academic Building),no,,,,no,No BUET-specific model found
+9,Government Printing Press,no,,,,no,Tender notices and background only
+10,GPO,no,,,,no,Generic post office models; Daak Bhaban is the newer HQ
+11,Bongo Bazar Shopping Complex,no,,,,no,BRAC thesis and courtyard concept only
+12,HURDCO International School,no,,,,no,Directory listing only; generic school models
+13,National Board Of Revenue (NBR),no,,,,no,News coverage only
+14,JW Marriott,no,,,,no,Hanoi JW Marriott BIM model is a different building
+15,Mugda Medical College & Hospital,no,,,,no,Generic hospital models only
+16,CAAB MT,no,,,,no,Background and tender notices only
+17,BIMAN MT,no,,,,no,Balaka Bhaban HQ has no model; Boeing 707 model is unrelated
+18,Supreme Court Annex Building,partial,https://embed-3dwarehouse-classic.sketchup.com/model/8c76f8e06f80d390a640e28ebf136809/Supreme-Court-of-Bangladesh-Main-Building,SketchUp 3D Warehouse,unknown; not opened,no,"Model is of the Main Building, not the annex"
+19,SKS Tower,no,https://portfoio-shahriyar.pages.dev/projects/sks-terrace.html,architect portfolio,"renders only, no model file",no,"Terrace design portfolio, not a model"
+20,Dhaka Trade Center,no,,,,no,Generic city models; City Centre Motijheel is a different building
+21,City Corporation Market,no,,,,no,Generic city models; BRAC thesis on DCC markets
+22,"Dr. Muhammad Shahidullah Hall, Dhaka University",no,,,,no,Mokarram Bhaban model is a different DU building
+23,Walton Hi-Tech Industries PLC,no,,,,no,Background and delegation visits only
+24,Museum of Independence,yes,https://sketchfab.com/3d-models/museum-of-independence-dhaka-d818071dfa1d4567b28fccbb4a0f83f5,Sketchfab,unknown; creator and license not shown in snippet,yes,75.7k triangles; verify license before use
+25,Kurmitola General Hospital,no,,,,no,Generic hospital models only
+26,"Fazlul Haque Muslim Hall, Dhaka University",no,,,,no,Background only; Mokarram Bhaban is a different building
+27,Z.H Sikder hospital,no,,,,no,Generic hospital models; project record only
+28,South Plaza,no,https://www.cgtrader.com/free-3d-models/exterior/skyscraper/sunrise-plaza,CGTrader,free,no,Sunrise Plaza is a different site
+29,Shaheed Suhrawardi Indoor Stadium,no,,,,no,Generic stadium models only
+30,BAF Officers Club,no,,,,no,Army Officers Club and BAF tender only
+31,Bhaban -2,no,https://www.cgtrader.com/free-3d-models/exterior/other/mp-bhaban-1,CGTrader,free; unverified,no,MP Bhaban models; building not identified
+32,Kallyanpur 132/33kV Grid Station,no,,,,no,Tender and JICA reports only
+33,Gulshan 1 DNCC Mall,no,,,,no,Design theses and civic centre news only
+34,SBG Industrial HQ,no,https://archinect.com/enariarchitects/project/united-group-hq,Archinect,portfolio,no,Enari United Group HQ; SBG not named
+35,Shishu Mela Children's Park,no,,,,no,Shishu Park background only
+36,uiu,no,,,,no,Campus background only
+37,Ahsanullah University of Science and Technology (AUST),no,,,,no,Campus design thesis; no model seen
+38,Mirpur Vehicle Inspection Center (VIC),no,https://www.renderhub.com/oukefil3d/automotive-technical-inspection-center-3d-model-vehicle-insp,RenderHub,paid ($19),no,Generic inspection centre; not this site
+39,Channel I TV / Impress,no,https://dspace.bracu.ac.bd/xmlui/handle/10361/6552,BRAC repository,thesis,no,Student HQ design thesis
+40,National Institute of Ophthalmology & Hospital (NIOH),no,,,,no,Background only
+41,National Institute of Traumatology and Orthopaedic Rehabilitation,no,,,,no,Background only
+42,Saidabad Super Market,no,,,,no,Generic supermarket models
+43,United Group Office,no,https://archinect.com/enariarchitects/project/united-group-hq,Archinect,portfolio,no,Enari project page; no model
+44,DIT Market,no,,,,no,Name ambiguous; DITF complex has no model
+45,"Glenrich International School, Satarkul",no,,,,no,School site only
+46,Shahid Abu Sayed International Convention Centre,no,,,,no,Generic convention centre models only
+47,Aarong,no,,,,no,Brand name; no store model
+48,Gulshan Shopping Center,no,,,,no,Civic centre design news only
+49,National Institute of Cardiovascular Diseases,no,,,,no,Background and tenders only
+50,Sundarbon Square Super Market,no,,,,no,Generic supermarket models
+51,BIHS General Hospital,no,,,,no,Generic hospital models; hospital profile only
+52,মশুরীখোলা দরবার শরীফ,no,,,,no,No model found
+53,1,no,,,,no,Not a building name; cannot search
+54,Sadharon Bima Corporation,no,,,,no,Address and background only
+55,Under Constructions,no,,,,no,Generic name; not searchable
+56,New Market,no,,,,no,Sketchfab search showed no New Market model
+57,Shapnocura,no,,,,no,No results for this name
+58,Fakihul Millat Abdur Rahman Jame Masjid,no,https://embed-3dwarehouse-classic.sketchup.com/model/059126c8-56c2-40ac-89ef-b10a6f7d6d38/Seven-Domed-Mosque-Dhaka-Bangladesh-Exterior,SketchUp 3D Warehouse,free,no,Seven Domed Mosque model is a different mosque
+59,Suvastu Nazar Valley,no,,,,no,Developer description only
+60,Apon Mart,no,,,,no,No results for this name
+61,National Institute of Traumatology and Orthopaedic Rehabilitation,no,,,,no,Duplicate of rank 41
+62,"ECE Building, BUET",no,,,,no,BUET photo archive and annex plan only
+63,Mokarram Hossain Khandakar Bhaban,partial,https://embed-3dwarehouse-classic.sketchup.com/model/a4efa8a45e46a7d4ecaec740df00612c/Mokarram-Bhaban-Dept-of-CSE-DU,SketchUp 3D Warehouse,free; unverified,unsure,Student APE model of DU Science Complex building; name not confirmed
+64,National Board of Revenue,no,,,,no,Duplicate of rank 13
+65,Rupali Tannery,no,,,,no,No results
+66,New Market,no,,,,no,Duplicate of rank 56
+67,Gausul Azam Market,no,,,,no,Gausul Azam Mosque model only; market not found
+68,Police Plaza Concord,no,,,,no,Generic police station and NYPD models only
+69,CO-Operative Shopping Mall,no,,,,no,Generic mall models only
+70,Nawabpur Government High School,no,,,,no,School listing only
+71,Bangladesh Garment Manufacturers and Exporters Association (BGMEA),no,https://en.wikipedia.org/wiki/BGMEA_Bhaban,Wikipedia,n/a,no,Two BGMEA buildings; no model found
+72,Jatiyo Natyashala,no,,,,no,Parliament and monument models only
+73,Bangladesh Institute of Glass & Ceramic,no,,,,no,Background only
+74,United Hospital Limited,no,,,,no,Generic hospital models; architect is C P Kukreja
+75,"Super Specialized Hospital, BSMMU",no,,,,no,Generic hospital models; tender only
+76,Bangladesh Jute Research Institute,no,,,,no,Institute background only
+77,Government Employees Hospital,no,,,,no,Generic hospital models; address conflict with Mohakhali
+78,Darus Salaam Furfura Sharif Jame Mosque,no,,,,no,Other Dhaka mosque models only
+79,"Balaka, Biman Bangladesh Airlines HQ",no,,,,no,Balaka Bhaban HQ has no model; Boeing 707 model unrelated
+80,Bangladesh University,no,,,,no,Generic and unrelated models
+81,Kakrail Mosque,no,,,,no,Other mosque models only
+82,Armed Forces Medical College,no,,,,no,Background and Polytechnic model only
+83,Bangladesh-Korea technical Training Institute,no,,,,no,Background only
+84,"Latif Hall, DPI",no,https://www.cgtrader.com/free-3d-models/exterior/public/dhaka-polytechnic-institute,CGTrader,free,no,Whole Dhaka Polytechnic model; Latif Hall not identified
+85,Radisson Blu Dhaka Water Garden,no,,,,no,Hotel listings only
+86,Nagor Plaza Fulbaria Super Market,no,,,,no,Generic supermarket models
+87,Krishi Samprasaran Adhidaptar,no,,,,no,Generic Dhaka models
+88,Osmany Hall,no,,,,no,Other DU building models only
+89,Dhaka Furniture Market,no,,,,no,Showroom and generic models only
+90,Bikrampur Plaza,no,,,,no,Generic Dhaka models only
+91,Registrar Building,no,,,,no,BUET panoramic photo only
+92,Mohammandpur Goverment College,no,,,,no,Name in area list only
+93,Housing and Building Research Institute,no,,,,no,Background only
+94,City Plaza Fulbaria Super Market,no,https://www.renderhub.com/multimedia4d/city-supermarket-building-interior-exterior-props,RenderHub,paid,unsure,Generic supermarket model; location not confirmed
+95,Bangladesh International School and College,no,,,,no,Background only
+96,Railway head office,no,https://architizer.com/projects/bangladesh-railway-office-building,Architizer,portfolio,no,Project page only; Kamalapur model is a station
+97,Shimanto Square Building 2,no,,,,no,Background only
+98,Sheikh Hasina National Institute of Burn & Plastic Surgery,no,,,,no,Background only; located Chankharpul not Savar
+99,Borobag Bazar বড়বাগ বাজার,no,,,,no,Generic Dhaka models
+100,Mukti Joddha Market,no,,,,no,Generic Dhaka models

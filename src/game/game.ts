@@ -152,7 +152,7 @@ export class Game implements MissionHost {
     r.shadowMap.enabled = q.shadows;
     r.shadowMap.type = THREE.PCFShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.05;
+    r.toneMappingExposure = 1.1;
     r.outputColorSpace = THREE.SRGBColorSpace;
     document.body.appendChild(r.domElement);
     this.camera.far = q.far;
@@ -167,8 +167,7 @@ export class Game implements MissionHost {
     await loadLandmarks(import.meta.env.BASE_URL, this.city.group, (f) => this.loading.progress(0.87 + f * 0.01, "Raising the landmarks"));
     this.loading.progress(0.88, "Drawing the map");
     await frame();
-    this.cityMap = new CityMap(this.city.data);
-    this.city.watchTiles((b) => this.cityMap.addBuildings(b));
+    this.cityMap = new CityMap(this.city.data, `${import.meta.env.BASE_URL}world/dhaka/`);
     this.loading.progress(0.93, "Waking up the city");
     await frame();
     this.sky = new Sky(this.scene, this.settings.quality);
@@ -1047,7 +1046,7 @@ export class Game implements MissionHost {
       speedKmh, vehicleHealth: pv ? pv.health / 1000 : 1,
       blips: this.blips(), route: this.route, timer: this.mission ? this.missionTimer : null, t: this.time,
       fps: this.settings.showFps ? this.fpsAcc.fps : null,
-      speedMap: 110 + Math.min(120, (speedKmh ?? 0) * 1.4),
+      speedMap: 130 + Math.min(150, (speedKmh ?? 0) * 1.6),
     });
   }
 

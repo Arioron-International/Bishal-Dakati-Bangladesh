@@ -10,3 +10,6 @@ data/raw/
 # Blender preview renders
 tools/blender/.out/
 __pycache__/
+
+# comparison sheets that include another game's screenshots stay local
+docs/map-redesign/side-by-side.png
