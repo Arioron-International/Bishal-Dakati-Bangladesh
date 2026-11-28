@@ -685,6 +685,33 @@ export class City {
               lampM.push(m.compose(v.set(px, 0, pz), q, s).clone());
               poolM.push(new THREE.Matrix4().makeTranslation(px - lx * 1.6, 0.12, pz - lz * 1.6));
             }
+            // the outer footpath (the lamp side) carries utility poles and their sagging cable bundles
+            poleAcc += 2;
+            const px = x + lx * (half + 3.3), pz = z + lz * (half + 3.3);
+            // never on another road's asphalt, nor in a median beside the other carriageway; try 2 m on
+            const other = poleAcc >= 30 && this.graph.nearestEdge(px, pz, (e) => e.road !== run.road && !e.elev, 1);
+            const blocked = !!other && (other.dist < other.edge.width / 2 + 0.6 || (MAJOR_TYPES.has(this.data.roads[other.edge.road].t) && other.dist < other.edge.width / 2 + 2.5));
+            if (poleAcc >= 30 && !blocked && !rd.t.endsWith("_link")) {
+              poleAcc = 0;
+              poleM.push(m.compose(v.set(px, 0, pz), q.identity(), s).clone());
+              if (prevPole) sagCables(wire, prevPole[0], prevPole[1], px, pz, 5 + ((r() * 4) | 0), r);
+              if (r() < 0.22) {
+                // service drop across the road
+                const ox = x - lx * (half + 1), oz = z - lz * (half + 1);
+                sagCables(wire, px, pz, ox, oz, 1 + ((r() * 2) | 0), r, 6.9);
+              }
+              if (r() < 0.4) {
+                // a coiled tangle and a hanging loose end
+                for (let k = 0; k < 6; k++) wire.push(px, 6.8 - k * 0.12, pz, px + (r() - 0.5) * 1.2, 6.6 - k * 0.12 - r() * 0.4, pz + (r() - 0.5) * 1.2);
+                wire.push(px, 6.5, pz, px + (r() - 0.5) * 0.6, 3 + r() * 2, pz + (r() - 0.5) * 0.6);
+              }
+              if (r() < 0.35 && banners.length) {
+                // a vertical festoon banner hung off the pole, facing the traffic
+                const rect = banners[(r() * banners.length) | 0];
+                wallQuad(banner, px, pz, px - lx * 0.95, pz - lz * 0.95, 3.4, 5.6, dx, dz, rect.u0, rect.u1, rect.v0, rect.v1, 1, 1, 1, 0, false);
+              }
+              prevPole = [px, pz];
+            }
             bannerAcc -= 2;
             if (bannerAcc <= 0 && (rd.t === "primary" || rd.t === "trunk" || rd.t === "secondary")) {
               bannerAcc = 160 + r() * 200;
@@ -702,20 +729,7 @@ export class City {
               poleM.push(m.compose(v.set(px, 0, pz), q.identity(), s).clone());
               if (prevPole) {
                 // sagging cables + random extra tangle
-                const cables = 3 + ((r() * 4) | 0);
-                for (let c = 0; c < cables; c++) {
-                  const y0 = 7.2 - c * 0.35;
-                  const sag = 0.6 + r() * 1.4;
-                  const segs = 6;
-                  for (let k = 0; k < segs; k++) {
-                    const t0 = k / segs, t1 = (k + 1) / segs;
-                    const ya = y0 - Math.sin(t0 * Math.PI) * sag, yb = y0 - Math.sin(t1 * Math.PI) * sag;
-                    wire.push(
-                      prevPole[0] + (px - prevPole[0]) * t0, ya, prevPole[1] + (pz - prevPole[1]) * t0,
-                      prevPole[0] + (px - prevPole[0]) * t1, yb, prevPole[1] + (pz - prevPole[1]) * t1,
-                    );
-                  }
-                }
+                sagCables(wire, prevPole[0], prevPole[1], px, pz, 3 + ((r() * 4) | 0), r);
                 if (r() < 0.4) wire.push(px, 7, pz, px + (r() - 0.5), 4 + r() * 2, pz + (r() - 0.5));
               }
               prevPole = [px, pz];
@@ -1240,6 +1254,23 @@ function wallRun(f: Fence, ax: number, az: number, bx: number, bz: number, [cr, 
     const c = r.vert(bx, 1.8, bz, nx * s, 0, nz * s, len, 1);
     const d = r.vert(ax, 1.8, az, nx * s, 0, nz * s, 0, 1);
     if (s === 1) { r.tri(a, b, c); r.tri(a, c, d); } else { r.tri(a, c, b); r.tri(a, d, c); }
+  }
+}
+
+/** `count` cables sagging between two pole tops, stacked downward from `top`, as line segments. */
+function sagCables(wire: number[], ax: number, az: number, bx: number, bz: number, count: number, r: () => number, top = 7.2): void {
+  const len = Math.hypot(bx - ax, bz - az);
+  if (len < 1 || len > 60) return;
+  const segs = 8;
+  for (let c = 0; c < count; c++) {
+    const y0 = top - c * 0.28, sag = 0.5 + r() * 1.3;
+    for (let k = 0; k < segs; k++) {
+      const t0 = k / segs, t1 = (k + 1) / segs;
+      wire.push(
+        ax + (bx - ax) * t0, y0 - Math.sin(t0 * Math.PI) * sag, az + (bz - az) * t0,
+        ax + (bx - ax) * t1, y0 - Math.sin(t1 * Math.PI) * sag, az + (bz - az) * t1,
+      );
+    }
   }
 }
 
