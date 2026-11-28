@@ -69,8 +69,9 @@ export class Sky {
         uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunColor; uniform float night; varying vec3 vDir;
         void main(){
           float h = max(vDir.y, 0.0);
-          vec3 col = mix(horizon, top, pow(h, 0.45));
-          if (vDir.y < 0.0) col = horizon * 0.85;
+          // the haze band hugs the horizon in exactly the fog colour, so far rooftops fade into it
+          // instead of standing out as flat silhouettes against a bluer sky
+          vec3 col = mix(horizon, top, smoothstep(0.03, 0.5, h));
           float s = max(dot(normalize(vDir), normalize(sunDir)), 0.0);
           float sun = pow(s, 600.0) * 4.0 + pow(s, 12.0) * 0.35;
           float moon = pow(s, 1500.0) * 5.5 + pow(s, 90.0) * 0.13;

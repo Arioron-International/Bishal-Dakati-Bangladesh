@@ -179,6 +179,16 @@ python3 tools/overture-buildings.py data/raw/overture-dhaka-buildings.parquet da
 npm run bake     # merges data/raw/overture-dhaka.json when it exists
 ```
 
+Optional: real building heights from Google Open Buildings 2.5D Temporal (2023, CC-BY 4.0). The script reads only
+the 4 m overview of the public cloud-optimised GeoTIFFs over Dhaka (about 150 MB of range requests) and writes a
+height grid on the game's coordinates; the bake calibrates it against OSM's mapped heights and uses it for every
+building without one.
+
+```bash
+python3 tools/building-heights.py data/raw/dhaka-heights.bin
+npm run bake     # uses data/raw/dhaka-heights.bin when it exists
+```
+
 ---
 
 ## Controls
@@ -215,6 +225,7 @@ tools/
   osm-pbf.mjs      dependency-free OSM PBF reader
   osm-bake.mjs     bakes PBF → public/world/dhaka/ (roads, water, places, buildings, shops, metro stations)
   overture-buildings.py  Overture footprints → data/raw/overture-dhaka.json for the bake
+  building-heights.py    Open Buildings 2.5D heights → data/raw/dhaka-heights.bin for the bake
   blender/         Blender Python scripts for every vehicle & landmark GLB
   build-models.mjs runs Blender headlessly; output → public/models/
   shot.mjs         headless in-game screenshot via Playwright
