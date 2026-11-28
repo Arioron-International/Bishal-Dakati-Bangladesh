@@ -169,6 +169,16 @@ curl -L -o data/raw/bangladesh-latest.osm.pbf \
 npm run bake
 ```
 
+Optional: blocks OpenStreetMap has not mapped are filled from Overture Maps building footprints (machine-detected
+outlines from Google and Microsoft, about 100k in Dhaka). Fetch the Dhaka box of the `theme=buildings/type=building`
+GeoParquet from `s3://overturemaps-us-west-2/release/<release>/` (anonymous access, filter on `bbox` to lon
+90.33–90.5, lat 23.68–23.885) to `data/raw/overture-dhaka-buildings.parquet`, then:
+
+```bash
+python3 tools/overture-buildings.py data/raw/overture-dhaka-buildings.parquet data/raw/overture-dhaka.json
+npm run bake     # merges data/raw/overture-dhaka.json when it exists
+```
+
 ---
 
 ## Controls
@@ -203,7 +213,8 @@ src/
 
 tools/
   osm-pbf.mjs      dependency-free OSM PBF reader
-  osm-bake.mjs     bakes PBF → public/world/dhaka/ (roads, water, places, buildings)
+  osm-bake.mjs     bakes PBF → public/world/dhaka/ (roads, water, places, buildings, shops, metro stations)
+  overture-buildings.py  Overture footprints → data/raw/overture-dhaka.json for the bake
   blender/         Blender Python scripts for every vehicle & landmark GLB
   build-models.mjs runs Blender headlessly; output → public/models/
   shot.mjs         headless in-game screenshot via Playwright

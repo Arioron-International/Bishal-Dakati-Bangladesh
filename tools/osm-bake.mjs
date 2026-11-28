@@ -8,11 +8,13 @@
 // Output:
 //   index.json        origin, bounds, tile size, roads, rails, canals, big water/parks, places, landmarks, tile list
 //   t/<i>_<j>.json    buildings, small water/parks, mosques and named shops/services in the tile
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readPbf } from "./osm-pbf.mjs";
 
 const IN = process.argv[2] ?? "data/raw/bangladesh-latest.osm.pbf";
 const OUT = process.argv[3] ?? "public/world/dhaka";
+// optional: machine-detected footprints from Overture Maps (tools/overture-buildings.py) for blocks OSM lacks
+const OVERTURE = process.argv[4] ?? "data/raw/overture-dhaka.json";
 // Dhaka North + South city corporations, Uttara down to the Buriganga
 const BOX = { s: 23.68, w: 90.33, n: 23.885, e: 90.5 };
 const LAT0 = 23.744;
@@ -345,6 +347,64 @@ ways.length = 0;
 wayGeom.clear();
 nodeId = nodeX = nodeZ = null;
 
+// ---------------------------------------------------------------- Overture footprints where OSM has none
+let overtureAdded = 0;
+if (existsSync(OVERTURE)) {
+  const G = 40;
+  const grid = new Map();
+  const put = (k, v) => { const l = grid.get(k); if (l) l.push(v); else grid.set(k, [v]); };
+  const box = (p) => {
+    let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+    for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); b = Math.max(b, p[i]); c = Math.min(c, p[i + 1]); d = Math.max(d, p[i + 1]); }
+    return [a, b, c, d];
+  };
+  const index = (p) => {
+    const [a, b, c, d] = box(p);
+    for (let gx = Math.floor(a / G); gx <= Math.floor(b / G); gx++)
+      for (let gz = Math.floor(c / G); gz <= Math.floor(d / G); gz++) put(gx + "," + gz, p);
+  };
+  const inside = (x, z, p) => {
+    let c = false;
+    for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+      const xi = p[i], zi = p[i + 1], xj = p[j], zj = p[j + 1];
+      if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+    }
+    return c;
+  };
+  for (const b of pendingBuildings) index(b.p);
+  const list = JSON.parse(readFileSync(OVERTURE, "utf8"));
+  let overlap = 0;
+  for (const o of list) {
+    const p = [];
+    let ok = true;
+    for (let i = 0; i < o.p.length; i += 2) {
+      if (!inBox(o.p[i + 1], o.p[i])) { ok = false; break; }
+      p.push(projX(o.p[i]), projZ(o.p[i + 1]));
+    }
+    if (!ok || p.length < 6 || area(p) < 12) continue;
+    // drop it if it touches any building already placed (OSM first, then earlier Overture ones)
+    const [a, b2, c, d] = box(p);
+    const [cx, cz] = centroid(p);
+    let hit = false;
+    for (let gx = Math.floor(a / G); gx <= Math.floor(b2 / G) && !hit; gx++)
+      for (let gz = Math.floor(c / G); gz <= Math.floor(d / G) && !hit; gz++)
+        for (const q of grid.get(gx + "," + gz) ?? []) {
+          if (inside(cx, cz, q)) { hit = true; break; }
+          for (let i = 0; i < p.length && !hit; i += 2) if (inside(p[i], p[i + 1], q)) hit = true;
+          for (let i = 0; i < q.length && !hit; i += 2) if (inside(q[i], q[i + 1], p)) hit = true;
+          if (hit) break;
+        }
+    if (hit) { overlap++; continue; }
+    const tags = {};
+    if (o.h) tags.height = String(o.h);
+    if (o.f) tags["building:levels"] = String(o.f);
+    const before = pendingBuildings.length;
+    addBuilding(Math.round(cx * 7919 + cz * 104729) >>> 0, tags, p);
+    if (pendingBuildings.length > before) { index(p); overtureAdded++; }
+  }
+  console.log(`overture: ${list.length} footprints, ${overtureAdded} added, ${overlap} overlapped mapped buildings`);
+}
+
 // ---------------------------------------------------------------- clear buildings from ground-level roads
 {
   const GRID = 50;
@@ -481,7 +541,7 @@ const index = {
   origin: { lat: LAT0, lon: LON0 },
   bounds: { minX, maxX, minZ, maxZ },
   tile: TILE,
-  attribution: "© OpenStreetMap contributors (ODbL)",
+  attribution: overtureAdded ? "© OpenStreetMap contributors (ODbL); buildings also © Overture Maps Foundation" : "© OpenStreetMap contributors (ODbL)",
   roads, rails, canals, water: bigWater, parks: bigParks, places, landmarks, stations,
   tiles: tileList,
 };
