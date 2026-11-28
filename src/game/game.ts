@@ -152,7 +152,7 @@ export class Game implements MissionHost {
     r.shadowMap.enabled = q.shadows;
     r.shadowMap.type = THREE.PCFShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.05;
+    r.toneMappingExposure = 1.1;
     r.outputColorSpace = THREE.SRGBColorSpace;
     document.body.appendChild(r.domElement);
     this.camera.far = q.far;
