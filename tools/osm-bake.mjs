@@ -24,7 +24,7 @@ const TILE = 400;
 const ROAD_WIDTH = {
   motorway: 16, trunk: 16, primary: 14, secondary: 11, tertiary: 9,
   motorway_link: 8, trunk_link: 8, primary_link: 8, secondary_link: 7, tertiary_link: 7,
-  unclassified: 7, residential: 6, living_street: 5, service: 4.5,
+  unclassified: 6, residential: 5, living_street: 4, service: 3.5,
 };
 const PARK_LANDUSE = new Set(["grass", "recreation_ground", "cemetery", "forest", "meadow", "village_green", "orchard"]);
 
@@ -237,8 +237,10 @@ const tileOf = (x, z) => {
 };
 let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
 let tagged = 0;
+const pendingBuildings = [];
 
 function addBuilding(id, t, p) {
+  if (t.location === "underground" || Number(t.layer) < 0 || t.building === "bridge" || t.building === "roof") return;
   stripClose(p);
   if (p.length < 6) return;
   const a = area(p);
@@ -259,8 +261,8 @@ function addBuilding(id, t, p) {
   const name = t["name:en"] ?? t.name;
   if (name) b.n = name;
   if (t.building === "mosque" || t.amenity === "place_of_worship") b.k = "m";
-  const [cx, cz] = centroid(p);
-  tileOf(cx, cz).buildings.push(b);
+  else if (t.building === "commercial" || t.building === "office" || t.office || h >= 28) b.k = "c";
+  pendingBuildings.push(b);
 }
 function addArea(pick, big, p, name) {
   stripClose(p);
@@ -335,6 +337,112 @@ for (const r of rels) {
     else addArea((x) => x.parks, bigParks, p, t.name);
     relDone++;
   }
+}
+
+// free PBF lookup arrays before road-clearance pass
+ways.length = 0;
+wayGeom.clear();
+nodeId = nodeX = nodeZ = null;
+
+// ---------------------------------------------------------------- clear buildings from ground-level roads
+{
+  const GRID = 50;
+  const segs = [];
+  const grid = new Map();
+  for (const r of roads) {
+    if (r.b) continue;
+    const half = r.w * 0.5 + 0.35;
+    for (let i = 0; i + 3 < r.p.length; i += 2) {
+      const ax = r.p[i], az = r.p[i + 1], bx = r.p[i + 2], bz = r.p[i + 3];
+      const dx = bx - ax, dz = bz - az;
+      const len2 = dx * dx + dz * dz;
+      if (len2 < 0.01) continue;
+      const len = Math.sqrt(len2);
+      const seg = { ax, az, bx, bz, dx, dz, len2, len, half };
+      const si = segs.length;
+      segs.push(seg);
+      const gx0 = Math.floor((Math.min(ax, bx) - half) / GRID), gx1 = Math.floor((Math.max(ax, bx) + half) / GRID);
+      const gz0 = Math.floor((Math.min(az, bz) - half) / GRID), gz1 = Math.floor((Math.max(az, bz) + half) / GRID);
+      for (let gz = gz0; gz <= gz1; gz++) {
+        for (let gx = gx0; gx <= gx1; gx++) {
+          const k = `${gx}_${gz}`;
+          let cell = grid.get(k);
+          if (!cell) grid.set(k, (cell = []));
+          cell.push(si);
+        }
+      }
+    }
+  }
+
+  let droppedOnRoad = 0, trimmedOnRoad = 0;
+  const seen = new Set();
+  for (const b of pendingBuildings) {
+    const p = b.p;
+    let bx0 = Infinity, bz0 = Infinity, bx1 = -Infinity, bz1 = -Infinity;
+    for (let i = 0; i < p.length; i += 2) {
+      if (p[i] < bx0) bx0 = p[i]; if (p[i] > bx1) bx1 = p[i];
+      if (p[i + 1] < bz0) bz0 = p[i + 1]; if (p[i + 1] > bz1) bz1 = p[i + 1];
+    }
+    seen.clear();
+    const gx0 = Math.floor(bx0 / GRID), gx1 = Math.floor(bx1 / GRID);
+    const gz0 = Math.floor(bz0 / GRID), gz1 = Math.floor(bz1 / GRID);
+    const near = [];
+    for (let gz = gz0; gz <= gz1; gz++) {
+      for (let gx = gx0; gx <= gx1; gx++) {
+        const cell = grid.get(`${gx}_${gz}`);
+        if (!cell) continue;
+        for (const si of cell) {
+          if (!seen.has(si)) { seen.add(si); near.push(segs[si]); }
+        }
+      }
+    }
+
+    let [cx, cz] = centroid(p);
+    let drop = false;
+    for (const s of near) {
+      const t = Math.max(0, Math.min(1, ((cx - s.ax) * s.dx + (cz - s.az) * s.dz) / s.len2));
+      const d = Math.hypot(cx - (s.ax + t * s.dx), cz - (s.az + t * s.dz));
+      if (d < s.half * 0.85) { drop = true; break; }
+    }
+    if (drop) { droppedOnRoad++; continue; }
+
+    let trimmed = false;
+    for (const s of near) {
+      const cSide = s.dx * (cz - s.az) - s.dz * (cx - s.ax);
+      // unit normal pointing toward centroid's side of the road line
+      let nx = -s.dz / s.len, nz = s.dx / s.len;
+      if (cSide < 0) { nx = -nx; nz = -nz; }
+      for (let i = 0; i < p.length; i += 2) {
+        const vx = p[i], vz = p[i + 1];
+        const rawT = ((vx - s.ax) * s.dx + (vz - s.az) * s.dz) / s.len2;
+        const t = Math.max(0, Math.min(1, rawT));
+        const px = s.ax + t * s.dx, pz = s.az + t * s.dz;
+        const d = Math.hypot(vx - px, vz - pz);
+        const vSide = s.dx * (vz - s.az) - s.dz * (vx - s.ax);
+        const wrongSide = rawT > 0 && rawT < 1 && cSide * vSide < 0;
+        if (d < s.half || wrongSide) {
+          if (rawT > 0 && rawT < 1) {
+            p[i] = r1(px + nx * s.half);
+            p[i + 1] = r1(pz + nz * s.half);
+          } else {
+            let ux = vx - px, uz = vz - pz;
+            if (d < 1e-3) { ux = cx - px; uz = cz - pz; }
+            const ul = Math.hypot(ux, uz) || 1;
+            p[i] = r1(px + (ux / ul) * s.half);
+            p[i + 1] = r1(pz + (uz / ul) * s.half);
+          }
+          trimmed = true;
+        }
+      }
+    }
+    if (trimmed) {
+      if (area(p) < 12) { droppedOnRoad++; continue; }
+      [cx, cz] = centroid(p);
+      trimmedOnRoad++;
+    }
+    tileOf(cx, cz).buildings.push(b);
+  }
+  console.log(`road clearance: trimmed ${trimmedOnRoad}, dropped ${droppedOnRoad} buildings`);
 }
 
 // ---------------------------------------------------------------- points: mosques, places, landmarks

@@ -64,6 +64,7 @@ export class Game implements MissionHost {
   private city!: City;
   private sky!: Sky;
   private post!: Post;
+  private headlight!: THREE.SpotLight;
   private rig!: CameraRig;
   private player!: Player;
   private traffic!: Traffic;
@@ -163,6 +164,8 @@ export class Game implements MissionHost {
     this.loading.progress(0.93, "Waking up the city");
     await frame();
     this.sky = new Sky(this.scene, this.settings.quality);
+    this.headlight = new THREE.SpotLight(0xfff4d6, 0, 85, 0.56, 0.65, 1.25);
+    this.scene.add(this.headlight, this.headlight.target);
     this.post = new Post(r, this.scene, this.camera, q.post);
     this.rig = new CameraRig(this.camera, this.phys);
     this.player = new Player(this.scene, this.phys, SPOTS.start);
@@ -613,6 +616,7 @@ export class Game implements MissionHost {
   private step(dt: number): void {
     if (this.state === "paused") return;
     const sdt = dt * this.slowmo;
+    if (sdt <= 1e-6) return;
     const pv = this.player.vehicle;
     for (const v of this.vehicles) {
       if (!v.physics) continue;
@@ -884,9 +888,9 @@ export class Game implements MissionHost {
         const sp = pv.physics.speedKmh;
         const b = pv.physics.body;
         const m = b.mass();
-        const side = (Math.random() - 0.5) * pv.spec.halfExtents[0] * 2;
-        const pt = pv.model.root.localToWorld(new THREE.Vector3(side, 0, -pv.spec.halfExtents[2] * 0.7));
-        b.applyImpulseAtPoint({ x: 0, y: m * Math.min(3, sp / 25), z: 0 }, { x: pt.x, y: pt.y, z: pt.z }, true);
+        const side = (Math.random() - 0.5) * pv.spec.halfExtents[0] * 1.2;
+        const pt = pv.model.root.localToWorld(new THREE.Vector3(side, 0, -pv.spec.halfExtents[2] * 0.5));
+        b.applyImpulseAtPoint({ x: 0, y: m * Math.min(0.45, sp / 120), z: 0 }, { x: pt.x, y: pt.y, z: pt.z }, true);
         this.audio.thump();
         this.rig.addShake(Math.min(0.7, sp / 90));
         pv.health -= sp * 0.08;
@@ -933,6 +937,15 @@ export class Game implements MissionHost {
     if (pv) this.rig.updateVehicle(rawDt, pv, lookBack);
     else this.rig.updateOnFoot(rawDt, player.pos, input.sprint());
     this.sky.update(dt, this.camera.position, true);
+    if (pv && this.sky.night > 0.04) {
+      const fwd = pv.forward();
+      const nose = pv.spec.halfExtents[2] + 0.15;
+      this.headlight.position.set(pv.position.x + fwd.x * nose, pv.position.y + 0.85, pv.position.z + fwd.z * nose);
+      this.headlight.target.position.set(pv.position.x + fwd.x * 28, pv.position.y - 0.5, pv.position.z + fwd.z * 28);
+      this.headlight.intensity = this.sky.night * 55;
+    } else {
+      this.headlight.intensity = 0;
+    }
     this.prompts(pv);
 
     const d = districtAt(ppos.x, ppos.z);

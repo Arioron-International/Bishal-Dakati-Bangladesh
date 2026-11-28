@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "bake": "node tools/osm-bake.mjs",
+    "bake": "node --max-old-space-size=4096 tools/osm-bake.mjs",
     "models": "node tools/build-models.mjs"
   },
   "dependencies": {

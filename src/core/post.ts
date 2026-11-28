@@ -11,20 +11,23 @@ const GradeShader = {
     tDiffuse: { value: null },
     time: { value: 0 },
     desat: { value: 0 },
-    vignette: { value: 0.9 },
-    grain: { value: 0.014 },
+    night: { value: 0 },
+    vignette: { value: 0.42 },
+    grain: { value: 0.006 },
     warmth: { value: 1 },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float time; uniform float desat; uniform float vignette; uniform float grain; uniform float warmth;
+    uniform sampler2D tDiffuse; uniform float time; uniform float desat; uniform float night; uniform float vignette; uniform float grain; uniform float warmth;
     varying vec2 vUv;
     void main(){
       vec4 c = texture2D(tDiffuse, vUv);
       vec3 col = c.rgb;
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col = mix(col, col * vec3(0.9, 1.0, 1.08), smoothstep(0.45, 0.0, l) * 0.55 * warmth);
-      col = mix(col, col * vec3(1.1, 1.0, 0.86), smoothstep(0.25, 1.2, l) * 0.55 * warmth);
+      col = mix(col, col * vec3(0.96, 1.0, 1.04), smoothstep(0.4, 0.0, l) * 0.35 * warmth);
+      col = mix(col, col * vec3(1.08, 1.01, 0.90), smoothstep(0.25, 1.2, l) * 0.45 * warmth);
+      // Let the city lights remain warm while the unlit scene falls into a readable blue night grade.
+      col = mix(col, col * vec3(0.84, 0.90, 1.08), night * smoothstep(0.45, 0.05, l) * 0.2);
       col = mix(vec3(l), col, 1.18);
       col = mix(col, vec3(l) * vec3(1.0, 0.97, 0.94), desat);
       vec2 d = vUv - 0.5;
@@ -68,7 +71,9 @@ export class Post {
     if (this.composer && this.grade && this.bloom) {
       this.grade.uniforms.time.value = time % 100;
       this.grade.uniforms.desat.value = this.desat;
-      this.bloom.strength = 0.35 + night * 0.6;
+      this.grade.uniforms.night.value = night;
+      this.bloom.strength = 0.32 + night * 0.78;
+      this.bloom.threshold = 0.92 - night * 0.16;
       this.composer.render();
     } else {
       this.renderer.render(this.scene, this.camera);

@@ -38,7 +38,7 @@ function quad(hx: number, hz: number, inset = 0.1, zInset = 0.5): WheelDef[] {
 export const SEDAN: VehicleSpec = {
   kind: "sedan", name: { en: "Shonar Sedan", bn: "প্রাইভেট কার" },
   halfExtents: [0.9, 0.4, 2.1], wheelRadius: 0.35, suspensionRest: 0.35,
-  maxEngineForce: 3000, maxBrake: 140, maxSteer: 0.5, mass: 1100, topSpeed: 150,
+  maxEngineForce: 3600, maxBrake: 190, maxSteer: 0.52, mass: 1100, topSpeed: 165,
 };
 
 export const SPECS: Record<VehicleKind, VehicleSpec> = {
@@ -46,7 +46,7 @@ export const SPECS: Record<VehicleKind, VehicleSpec> = {
   cng: {
     kind: "cng", name: { en: "CNG Auto-Rickshaw", bn: "সিএনজি" },
     halfExtents: [0.68, 0.45, 1.35], wheelRadius: 0.27, suspensionRest: 0.3,
-    maxEngineForce: 1150, maxBrake: 60, maxSteer: 0.65, mass: 450, topSpeed: 65,
+    maxEngineForce: 1300, maxBrake: 75, maxSteer: 0.65, mass: 450, topSpeed: 70,
     wheels: [
       { x: 0, z: -1.05, front: true, drive: false },
       { x: -0.6, z: 0.85, front: false, drive: true },
@@ -56,7 +56,7 @@ export const SPECS: Record<VehicleKind, VehicleSpec> = {
   rickshaw: {
     kind: "rickshaw", name: { en: "Cycle Rickshaw", bn: "রিকশা" },
     halfExtents: [0.6, 0.35, 1.25], wheelRadius: 0.34, suspensionRest: 0.3,
-    maxEngineForce: 700, maxBrake: 30, maxSteer: 0.7, mass: 160, topSpeed: 24,
+    maxEngineForce: 750, maxBrake: 35, maxSteer: 0.7, mass: 160, topSpeed: 26,
     wheels: [
       { x: 0, z: -1.1, front: true, drive: true },
       { x: -0.58, z: 0.75, front: false, drive: false },
@@ -66,25 +66,25 @@ export const SPECS: Record<VehicleKind, VehicleSpec> = {
   bus: {
     kind: "bus", name: { en: "Local Bus", bn: "লোকাল বাস" },
     halfExtents: [1.25, 1.1, 5.1], wheelRadius: 0.5, suspensionRest: 0.4,
-    maxEngineForce: 14000, maxBrake: 900, maxSteer: 0.42, mass: 8000, topSpeed: 75,
+    maxEngineForce: 15500, maxBrake: 1000, maxSteer: 0.44, mass: 8000, topSpeed: 80,
     wheels: quad(1.25, 5.1, 0.12, 1.4),
   },
   microbus: {
     kind: "microbus", name: { en: "Microbus", bn: "মাইক্রোবাস" },
     halfExtents: [0.92, 0.7, 2.3], wheelRadius: 0.36, suspensionRest: 0.35,
-    maxEngineForce: 3800, maxBrake: 160, maxSteer: 0.5, mass: 1500, topSpeed: 120,
+    maxEngineForce: 4400, maxBrake: 210, maxSteer: 0.52, mass: 1500, topSpeed: 130,
     wheels: quad(0.92, 2.3, 0.1, 0.55),
   },
   truck: {
     kind: "truck", name: { en: "Painted Truck", bn: "ট্রাক" },
     halfExtents: [1.1, 0.9, 3.6], wheelRadius: 0.5, suspensionRest: 0.4,
-    maxEngineForce: 11000, maxBrake: 700, maxSteer: 0.45, mass: 6000, topSpeed: 80,
+    maxEngineForce: 12500, maxBrake: 800, maxSteer: 0.46, mass: 6000, topSpeed: 85,
     wheels: quad(1.1, 3.6, 0.1, 0.9),
   },
   police: {
     kind: "police", name: { en: "Police Pickup", bn: "পুলিশের পিকআপ" },
     halfExtents: [0.95, 0.5, 2.6], wheelRadius: 0.4, suspensionRest: 0.35,
-    maxEngineForce: 4600, maxBrake: 180, maxSteer: 0.5, mass: 1700, topSpeed: 150,
+    maxEngineForce: 5200, maxBrake: 230, maxSteer: 0.52, mass: 1700, topSpeed: 165,
     wheels: quad(0.95, 2.6, 0.1, 0.65),
   },
 };
@@ -110,7 +110,7 @@ export class Vehicle {
         .setTranslation(spawn.x, spawn.y, spawn.z)
         .setRotation(q)
         .setCanSleep(false)
-        .setAngularDamping(0.3),
+        .setAngularDamping(0.65),
     );
     world.createCollider(rapier.ColliderDesc.cuboid(hx, hy, hz).setMass(spec.mass).setFriction(0.6), this.body);
 
@@ -139,31 +139,71 @@ export class Vehicle {
     if (input.reset) this.reset();
     if (input.throttle !== 0 || input.steer !== 0) this.body.wakeUp();
 
-    // less steering at speed so highways don't feel twitchy
-    const speedFactor = 1 / (1 + this.speedKmh / 60);
-    const target = -input.steer * spec.maxSteer * (0.45 + 0.55 * speedFactor);
-    this.steer += (target - this.steer) * Math.min(1, dt * 6);
+    const kmh = this.speedKmh;
+    // snappy steering & faster counter-steer return like GTA
+    const speedFactor = 1 / (1 + kmh / 55);
+    const target = -input.steer * spec.maxSteer * (0.38 + 0.62 * speedFactor);
+    const steerRate = input.steer === 0 || Math.sign(target) !== Math.sign(this.steer) ? 14 : 9;
+    this.steer += (target - this.steer) * Math.min(1, dt * steerRate);
 
     const fwdSpeed = this.forwardSpeed;
-    let force = input.throttle * spec.maxEngineForce;
-    if (this.speedKmh > spec.topSpeed && Math.sign(input.throttle) === Math.sign(-fwdSpeed)) force = 0;
-    // reversing is slow
-    if (input.throttle < 0 && fwdSpeed > -1) force *= 0.5;
-    let brake = input.brake ? spec.maxBrake : 0;
-    // pressing against the direction of travel brakes first
-    if (input.throttle !== 0 && Math.abs(fwdSpeed) > 1 && Math.sign(input.throttle) === Math.sign(fwdSpeed)) {
-      brake = spec.maxBrake * 0.8;
-      force = 0;
-    }
-    // gentle rolling resistance when coasting
-    if (input.throttle === 0 && !input.brake) brake = spec.maxBrake * 0.04;
+    // low-end launch torque boost for crisp off-the-line acceleration
+    const launch = kmh < 40 ? 1 + 0.45 * (1 - kmh / 40) : 1;
+    let force = input.throttle * spec.maxEngineForce * launch;
+    if (kmh > spec.topSpeed && Math.sign(input.throttle) === Math.sign(-fwdSpeed)) force = 0;
+    if (input.throttle < 0 && fwdSpeed > -1) force *= 0.55;
+
+    const handbrake = input.brake;
+    const footBrake = input.throttle !== 0 && Math.abs(fwdSpeed) > 1 && Math.sign(input.throttle) === Math.sign(fwdSpeed);
+    if (footBrake) force = 0;
+
+    const baseSlip = spec.kind === "rickshaw" ? 2.2 : 2.9;
+    const rearSlip = handbrake && kmh > 12 ? (spec.kind === "rickshaw" ? 1.0 : 1.25) : baseSlip;
 
     this.wheels.forEach((w, i) => {
       controller.setWheelSteering(i, w.front ? this.steer : 0);
       controller.setWheelEngineForce(i, w.drive ? -force : 0);
-      controller.setWheelBrake(i, brake);
+      controller.setWheelFrictionSlip(i, w.front ? baseSlip : rearSlip);
+      let wheelBrake = 0;
+      if (handbrake) wheelBrake = w.front ? spec.maxBrake * 0.25 : spec.maxBrake;
+      else if (footBrake) wheelBrake = spec.maxBrake * 0.9;
+      else if (input.throttle === 0) wheelBrake = spec.maxBrake * 0.04;
+      controller.setWheelBrake(i, wheelBrake);
     });
     controller.updateVehicle(dt);
+
+    // GTA-style arcade stabilization: gentle downforce, lateral grip, and anti-roll/anti-pitch
+    const r = this.body.rotation();
+    const rx = 1 - 2 * (r.y * r.y + r.z * r.z);
+    const ry = 2 * (r.x * r.y + r.w * r.z);
+    const rz = 2 * (r.x * r.z - r.w * r.y);
+    const uy = 1 - 2 * (r.x * r.x + r.z * r.z);
+    const fx = -(2 * (r.x * r.z + r.w * r.y));
+    const fy = -(2 * (r.y * r.z - r.w * r.x));
+    const fz = -(1 - 2 * (r.x * r.x + r.y * r.y));
+
+    if (uy > 0.35) {
+      if (kmh > 5) {
+        this.body.applyImpulse({ x: 0, y: -spec.mass * 0.03 * kmh * dt, z: 0 }, true);
+        if (!handbrake) {
+          const lv = this.body.linvel();
+          const vLat = lv.x * rx + lv.z * rz;
+          const damp = -vLat * spec.mass * Math.min(1, dt * 2.4);
+          this.body.applyImpulse({ x: rx * damp, y: 0, z: rz * damp }, true);
+        }
+      }
+      // restore upright roll & pitch (with angular velocity damping so it never oscillates)
+      const av = this.body.angvel();
+      const rollVel = av.x * -fx + av.z * -fz;
+      const pitchVel = av.x * rx + av.z * rz;
+      const rollCorr = (ry * 4.5 - rollVel * 0.8) * spec.mass * dt;
+      const pitchCorr = (-fy * 3.0 - pitchVel * 0.6) * spec.mass * dt;
+      this.body.applyTorqueImpulse({
+        x: fx * rollCorr + rx * pitchCorr,
+        y: 0,
+        z: fz * rollCorr + rz * pitchCorr,
+      }, true);
+    }
   }
 
   /** Signed Rapier vehicle speed in m/s: negative = moving forward (-z), positive = reversing. */

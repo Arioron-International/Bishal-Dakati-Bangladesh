@@ -86,9 +86,24 @@ type MeshFn = (geo: THREE.BufferGeometry, mat: THREE.Material, cast?: boolean) =
 type InstFn = (geo: THREE.BufferGeometry, mat: THREE.Material, ms: THREE.Matrix4[], cast?: boolean) => THREE.InstancedMesh | null;
 
 const PALETTE = [
-  [0.91, 0.89, 0.84], [0.85, 0.81, 0.75], [0.79, 0.77, 0.72], [0.9, 0.83, 0.7],
-  [0.94, 0.85, 0.85], [0.85, 0.89, 0.82], [0.91, 0.86, 0.68], [0.73, 0.7, 0.66],
-  [0.81, 0.85, 0.86], [0.66, 0.62, 0.57], [0.95, 0.93, 0.9], [0.86, 0.78, 0.66],
+  [0.98, 0.95, 0.89], // sunlit cream
+  [0.94, 0.88, 0.76], // warm sand
+  [0.86, 0.46, 0.34], // Dhaka terracotta / red brick
+  [0.95, 0.81, 0.50], // warm ochre / mustard
+  [0.95, 0.75, 0.67], // coral peach
+  [0.76, 0.89, 0.79], // mint / sage green
+  [0.75, 0.86, 0.95], // sky blue
+  [0.96, 0.96, 0.94], // crisp whitewash
+  [0.91, 0.88, 0.95], // soft lavender-white
+  [0.80, 0.42, 0.30], // deep brick
+  [0.93, 0.85, 0.66], // golden butter
+  [0.88, 0.84, 0.78], // warm stone
+];
+const GLASS_PALETTE = [
+  [0.84, 0.92, 0.98],
+  [0.86, 0.94, 0.92],
+  [0.92, 0.94, 0.98],
+  [0.94, 0.90, 0.84],
 ];
 
 const ROAD_Y: Record<string, number> = {
@@ -309,7 +324,7 @@ export class City {
     tex.repeat.set(w / 40, h / 40);
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
-      new THREE.MeshStandardMaterial({ map: tex, roughness: 1, color: 0xb9ad98 }),
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 1, color: 0xc8bea8 }),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
@@ -467,10 +482,12 @@ export class City {
     if (!d.buildings.length) return;
     const atlas = this.M.atlas;
     const walls = new GeoBuilder();
+    const glassWalls = new GeoBuilder();
     const roofs = new GeoBuilder();
     const street = new GeoBuilder();
     const solid = new GeoBuilder(); // collision-only walls under hand-modelled landmarks
     const tanks: THREE.Matrix4[] = [];
+    const blueTanks: THREE.Matrix4[] = [];
     const domes: THREE.Matrix4[] = [];
     const minarets: THREE.Matrix4[] = [];
     const caps: THREE.Matrix4[] = [];
@@ -485,8 +502,13 @@ export class City {
       if (n < 3) continue;
       const [cx, cz] = centroid(p);
       const hidden = isLandmarkFootprint(b.n, cx, cz);
-      const pal = b.k === "m" ? [0.95, 0.95, 0.92] : PALETTE[(r() * PALETTE.length) | 0];
-      const shade = 0.78 + r() * 0.22;
+      const isGlass = b.k === "c" && !hidden;
+      const pal = b.k === "m"
+        ? [0.97, 0.97, 0.95]
+        : isGlass
+          ? GLASS_PALETTE[(r() * GLASS_PALETTE.length) | 0]
+          : PALETTE[(r() * PALETTE.length) | 0];
+      const shade = 0.90 + r() * 0.10;
       const cr = pal[0] * shade, cg = pal[1] * shade, cb = pal[2] * shade;
       const h = b.h;
 
@@ -506,6 +528,7 @@ export class City {
         if (pointInPoly(mx + ez * 0.3, mz - ex * 0.3, p)) sign = -1;
       }
 
+      const wallTarget = hidden ? solid : isGlass ? glassWalls : walls;
       let u = r() * 4;
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
@@ -515,7 +538,7 @@ export class City {
         const ex = (x2 - x1) / len, ez = (z2 - z1) / len;
         const nx = ez * sign, nz = -ex * sign;
         const u2 = u + len / 12;
-        wallQuad(hidden ? solid : walls, x1, z1, x2, z2, 0, h, nx, nz, u, u2, 0, h / 12.8, cr, cg, cb);
+        wallQuad(wallTarget, x1, z1, x2, z2, 0, h, nx, nz, u, u2, 0, h / 12.8, cr, cg, cb);
         u = u2;
         if (hidden) continue;
 
@@ -554,8 +577,12 @@ export class City {
       for (let i = 0; i < n; i++) pts.push(new THREE.Vector2(p[i * 2], p[i * 2 + 1]));
       const faces = THREE.ShapeUtils.triangulateShape(pts, []);
       const base = roofs.count;
-      const rs = 0.75 + r() * 0.25;
-      for (const pt of pts) roofs.vert(pt.x, h, pt.y, 0, 1, 0, pt.x / 8, pt.y / 8, rs, rs, rs);
+      const rs = 0.88 + r() * 0.12;
+      const shedRoof = h <= 4.5 && r() < 0.5;
+      const rr = shedRoof ? 0.68 + r() * 0.22 : rs;
+      const rg = shedRoof ? 0.36 + r() * 0.22 : rs * 0.96;
+      const rb = shedRoof ? 0.30 + r() * 0.15 : rs * 0.92;
+      for (const pt of pts) roofs.vert(pt.x, h, pt.y, 0, 1, 0, pt.x / 8, pt.y / 8, rr, rg, rb);
       for (const [a, c, e] of faces) upTri(roofs, base + a, base + c, base + e);
 
       const area = polyArea(p);
@@ -567,19 +594,27 @@ export class City {
         minarets.push(m4.compose(v.set(cx + dr + 2, mh / 2, cz), q, s.set(1, mh, 1)).clone());
         caps.push(m4.compose(v.set(cx + dr + 2, mh + 1, cz), q, s.set(1, 1, 1)).clone());
       } else if (h > 6 && area > 50 && r() < 0.45 && pointInPoly(cx, cz, p)) {
-        tanks.push(new THREE.Matrix4().makeTranslation(cx + (r() - 0.5) * 2, h + 0.75, cz + (r() - 0.5) * 2));
+        const tm = new THREE.Matrix4().makeTranslation(cx + (r() - 0.5) * 2, h + 0.75, cz + (r() - 0.5) * 2);
+        if (r() < 0.45) blueTanks.push(tm);
+        else tanks.push(tm);
       }
     }
 
     if (walls.count) mesh(walls.build(true), this.M.wall, true);
-    if (walls.count || solid.count) {
-      const n = walls.count;
-      t.wallPos = new Float32Array([...walls.pos, ...solid.pos]);
-      t.wallIdx = new Uint32Array([...walls.idx, ...solid.idx.map((i) => i + n)]);
+    if (glassWalls.count) mesh(glassWalls.build(true), this.M.glassWall, true);
+    if (walls.count || glassWalls.count || solid.count) {
+      const nw = walls.count, ng = glassWalls.count;
+      t.wallPos = new Float32Array([...walls.pos, ...glassWalls.pos, ...solid.pos]);
+      t.wallIdx = new Uint32Array([
+        ...walls.idx,
+        ...glassWalls.idx.map((i) => i + nw),
+        ...solid.idx.map((i) => i + nw + ng),
+      ]);
     }
     if (roofs.count) mesh(roofs.build(true), this.M.roof);
     if (street.count) mesh(street.build(true), this.M.street).receiveShadow = false;
     inst(this.G.tank, this.M.tank, tanks, true);
+    inst(this.G.tank, this.M.blueTank, blueTanks, true);
     inst(this.G.dome, this.M.dome, domes, true);
     inst(this.G.minaret, this.M.white, minarets, true);
     inst(this.G.cap, this.M.dome, caps);
@@ -815,7 +850,8 @@ export class City {
   update(dt: number, night: number, wet: number): void {
     this.signalTime += dt;
     for (const { m, k } of this.nightMats) m.emissiveIntensity = night * k;
-    this.M.pool.opacity = night * 0.55;
+    // Pools sell the reach of lamps without the frame cost of a PointLight for every streetlight.
+    this.M.pool.opacity = night * 0.82;
     this.M.asphalt.roughness = 0.92 - wet * 0.7;
     this.M.asphalt.metalness = wet * 0.25;
     this.M.asphalt.color.setScalar(1 - wet * 0.35);
@@ -847,7 +883,12 @@ function makeMaterials() {
   const facades = T.facadeTextures();
   const wall = new THREE.MeshStandardMaterial({
     map: facades.map, emissiveMap: facades.emissive, emissive: 0xffffff, emissiveIntensity: 0,
-    roughnessMap: facades.rough, roughness: 0.85, vertexColors: true,
+    roughnessMap: facades.rough, roughness: 0.8, vertexColors: true,
+  });
+  const glass = T.glassFacadeTextures();
+  const glassWall = new THREE.MeshStandardMaterial({
+    map: glass.map, emissiveMap: glass.emissive, emissive: 0xffffff, emissiveIntensity: 0,
+    roughnessMap: glass.rough, roughness: 0.25, metalness: 0.35, vertexColors: true,
   });
   const atlas = T.streetAtlas();
   const street = new THREE.MeshStandardMaterial({
@@ -857,10 +898,10 @@ function makeMaterials() {
   const banner = street.clone();
   banner.side = THREE.DoubleSide;
   banner.polygonOffset = false;
-  const lampHead = new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0xffb347, emissiveIntensity: 0 });
+  const lampHead = new THREE.MeshStandardMaterial({ color: 0x3b3429, emissive: 0xffb347, emissiveIntensity: 0, toneMapped: false });
   return {
-    atlas, wall, street, banner, lampHead,
-    roof: new THREE.MeshStandardMaterial({ map: T.roofTexture(), roughness: 0.95, vertexColors: true }),
+    atlas, wall, glassWall, street, banner, lampHead,
+    roof: new THREE.MeshStandardMaterial({ map: T.roofTexture(), roughness: 0.9, vertexColors: true }),
     asphalt: new THREE.MeshStandardMaterial({ map: T.asphaltTexture(), roughness: 0.92, metalness: 0, color: 0xffffff }),
     paver: new THREE.MeshStandardMaterial({ map: T.paverTexture(), roughness: 0.95 }),
     grass: new THREE.MeshStandardMaterial({ map: T.grassTexture(), roughness: 1 }),
@@ -869,16 +910,17 @@ function makeMaterials() {
     concrete: new THREE.MeshStandardMaterial({ color: 0xa29d94, emissive: 0x2a2824, roughness: 0.95, side: THREE.DoubleSide }),
     rail: new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 0.35, metalness: 0.8 }),
     tank: new THREE.MeshStandardMaterial({ color: 0x1b1b1d, roughness: 0.6 }),
+    blueTank: new THREE.MeshStandardMaterial({ color: 0x1e6bb8, roughness: 0.45 }),
     dome: new THREE.MeshStandardMaterial({ color: 0x2e7d4f, roughness: 0.45, metalness: 0.2 }),
     white: new THREE.MeshStandardMaterial({ color: 0xf2f0ea, roughness: 0.7 }),
     lamp: new THREE.MeshStandardMaterial({ color: 0x6d6f70, roughness: 0.6, metalness: 0.6 }),
     pole: new THREE.MeshStandardMaterial({ color: 0x9d9890, roughness: 0.9 }),
     pothole: new THREE.MeshStandardMaterial({ color: 0x1d1a17, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -4 }),
-    pool: new THREE.MeshBasicMaterial({ map: radialTexture("rgba(255,190,110,0.9)"), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
+    pool: new THREE.MeshBasicMaterial({ map: radialTexture("rgba(255,185,92,1)"), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
     wire: new THREE.LineBasicMaterial({ color: 0x151515 }),
     trunk: new THREE.MeshStandardMaterial({ color: 0x4e3b2a, roughness: 1 }),
     crown: new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }),
-    night: [{ m: wall, k: 1.15 }, { m: street, k: 0.9 }, { m: banner, k: 0.3 }, { m: lampHead, k: 6 }],
+    night: [{ m: wall, k: 1.35 }, { m: glassWall, k: 1.45 }, { m: street, k: 1.1 }, { m: banner, k: 0.45 }, { m: lampHead, k: 8 }],
   };
 }
 

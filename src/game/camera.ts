@@ -71,17 +71,17 @@ export class CameraRig {
       // drift back behind the vehicle
       let d = ((vYaw - this.yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
       if (d < -Math.PI) d += Math.PI * 2;
-      this.yaw += d * Math.min(1, dt * (lookBack ? 20 : 2.5 + speed / 40));
-      this.pitch += (-0.2 - this.pitch) * Math.min(1, dt * 2);
+      this.yaw += d * Math.min(1, dt * (lookBack ? 24 : 3.6 + speed / 32));
+      this.pitch += (-0.24 - this.pitch) * Math.min(1, dt * 2.8);
     }
     const p = v.position;
-    const target = new THREE.Vector3(p.x, p.y + spec.halfExtents[1] + 0.9, p.z);
-    this.dist = 3.6 + big * 1.35 + Math.min(speed, 120) * 0.012;
+    const target = new THREE.Vector3(p.x, p.y + spec.halfExtents[1] + 1.05, p.z);
+    this.dist = 3.6 + big * 1.35 + Math.min(speed, 120) * 0.014;
     const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), -Math.sin(this.pitch) + 0.08, Math.cos(this.yaw) * Math.cos(this.pitch)).multiplyScalar(this.dist);
     let desired = target.clone().add(off);
     desired.y = Math.max(0.5, desired.y);
     desired = this.collide(target, desired, v.physics?.body.collider(0));
-    this.apply(dt, desired, target, 62 + Math.min(speed, 140) * 0.11, 8);
+    this.apply(dt, desired, target, 62 + Math.min(speed, 140) * 0.12, 10);
   }
 
   /** Free cinematic camera (menu flyover, cutscenes). */

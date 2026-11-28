@@ -74,7 +74,7 @@ export class Player {
     this.punchedThisFrame = false;
     if (this.vehicle) {
       const p = this.vehicle.position;
-      this.pos.set(p.x, 0, p.z);
+      this.pos.set(p.x, Math.max(0, p.y), p.z);
       this.char.update(dt);
       return;
     }
@@ -103,7 +103,8 @@ export class Player {
     const t = this.body.translation();
     const nx = t.x + m.x, ny = Math.max(CENTER, t.y + m.y), nz = t.z + m.z;
     this.body.setNextKinematicTranslation({ x: nx, y: ny, z: nz });
-    this.vel.set(m.x / dt, m.y / dt, m.z / dt);
+    if (dt > 1e-6) this.vel.set(m.x / dt, m.y / dt, m.z / dt);
+    else this.vel.set(0, 0, 0);
     this.pos.set(nx, ny - CENTER, nz);
 
     this.punchCD -= dt;
@@ -145,9 +146,12 @@ export class Player {
     this.scene.add(this.char.root);
     this.collider.setEnabled(true);
     this.yaw = v.yaw;
-    this.pos.set(out.x, 0, out.z);
-    this.body.setTranslation({ x: out.x, y: CENTER, z: out.z }, true);
-    this.body.setNextKinematicTranslation({ x: out.x, y: CENTER, z: out.z });
+    const py = Math.max(0, out.y);
+    const by = Math.max(CENTER, out.y + CENTER);
+    this.velY = 0;
+    this.pos.set(out.x, py, out.z);
+    this.body.setTranslation({ x: out.x, y: by, z: out.z }, true);
+    this.body.setNextKinematicTranslation({ x: out.x, y: by, z: out.z });
     this.syncVisual();
     return out;
   }

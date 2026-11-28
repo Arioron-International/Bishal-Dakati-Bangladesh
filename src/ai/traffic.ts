@@ -83,7 +83,7 @@ export class Traffic {
     const ang = this.rnd() * Math.PI * 2;
     const d = minD + this.rnd() * (maxD - minD);
     const hit = this.city.graph.nearestEdge(near.x + Math.cos(ang) * d, near.z + Math.sin(ang) * d, this.allowed(kind), 2);
-    if (!hit || hit.dist > 40) return null;
+    if (!hit || hit.dist > 40 || Math.hypot(hit.x - near.x, hit.z - near.z) < 25) return null;
     const spec = SPECS[kind];
     const ent = new VehicleEntity(spec, this.scene);
     ent.setDriver(kind === "rickshaw" ? "rickshawalla" : kind === "police" ? "police" : "driver");

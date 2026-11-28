@@ -3,16 +3,17 @@ import type { Quality } from "./city";
 
 type Key = [number, number, number, number, number, number]; // hour, top, horizon, sun colour, sun intensity, hemi intensity
 const KEYS: Key[] = [
-  [0, 0x070b1a, 0x1d2338, 0x8fa6d6, 0.25, 0.28],
-  [4.8, 0x0d1230, 0x34304a, 0x8fa6d6, 0.2, 0.3],
-  [6, 0x4a6a9a, 0xf0a070, 0xffb070, 1.0, 0.6],
+  [0, 0x0b1838, 0x22345e, 0xc8daff, 0.52, 0.56],
+  [4.8, 0x102048, 0x2c3c68, 0xc4d6ff, 0.52, 0.58],
+  [6, 0x4a6a9a, 0xf0a070, 0xffb070, 1.0, 0.65],
   [8, 0x6d9ccc, 0xd9d4c4, 0xfff0d8, 2.4, 1.0],
   [12, 0x6a98c8, 0xe0dccd, 0xfff6e8, 2.8, 1.1],
   [16, 0x6c94c0, 0xe6cfa8, 0xffe1b0, 2.4, 1.0],
   [17.5, 0x5a6fa0, 0xf5a35e, 0xffa050, 1.7, 0.85],
-  [18.5, 0x2c2f5a, 0xd0705a, 0xff7040, 0.6, 0.5],
-  [19.5, 0x0e1330, 0x3a3050, 0x8fa6d6, 0.3, 0.32],
-  [24, 0x070b1a, 0x1d2338, 0x8fa6d6, 0.25, 0.28],
+  [18.5, 0x2c2f5a, 0xd0705a, 0xff7040, 0.75, 0.62],
+  [19.5, 0x101d44, 0x363e6c, 0xc8d8ff, 0.56, 0.60],
+  [21, 0x0c193c, 0x253762, 0xc8daff, 0.52, 0.56],
+  [24, 0x0b1838, 0x22345e, 0xc8daff, 0.52, 0.56],
 ];
 
 const ca = new THREE.Color(), cb = new THREE.Color();
@@ -21,12 +22,12 @@ function lerpColor(a: number, b: number, t: number, out: THREE.Color): THREE.Col
 }
 
 export class Sky {
-  hours = 17.3;
+  hours = 10.5;
   rain = 0;
   targetRain = 0;
   timeScale = 1 / 30; // game minutes per real second / 60 -> 2 real s per game minute
   readonly sun = new THREE.DirectionalLight(0xffffff, 2);
-  readonly hemi = new THREE.HemisphereLight(0xdfe9f2, 0x5a4a38, 1);
+  readonly hemi = new THREE.HemisphereLight(0xe6f0fa, 0x8c7e6c, 1);
   private readonly dome: THREE.Mesh;
   private readonly domeMat: THREE.ShaderMaterial;
   private readonly stars: THREE.Points;
@@ -39,7 +40,7 @@ export class Sky {
   night = 0;
 
   constructor(private readonly scene: THREE.Scene, quality: Quality) {
-    scene.fog = new THREE.Fog(0xd9d4c4, 60, 700);
+    scene.fog = new THREE.Fog(0xe0dcd0, 120, 850);
     this.sun.castShadow = quality !== "low";
     const size = { low: 1024, medium: 2048, high: 2048, ultra: 4096 }[quality];
     this.sun.shadow.mapSize.set(size, size);
@@ -61,16 +62,19 @@ export class Sky {
         horizon: { value: new THREE.Color() },
         sunDir: { value: new THREE.Vector3(0, 1, 0) },
         sunColor: { value: new THREE.Color() },
+        night: { value: 0 },
       },
       vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: `
-        uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunColor; varying vec3 vDir;
+        uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunColor; uniform float night; varying vec3 vDir;
         void main(){
           float h = max(vDir.y, 0.0);
           vec3 col = mix(horizon, top, pow(h, 0.45));
           if (vDir.y < 0.0) col = horizon * 0.85;
           float s = max(dot(normalize(vDir), normalize(sunDir)), 0.0);
-          col += sunColor * (pow(s, 600.0) * 4.0 + pow(s, 12.0) * 0.35);
+          float sun = pow(s, 600.0) * 4.0 + pow(s, 12.0) * 0.35;
+          float moon = pow(s, 1500.0) * 5.5 + pow(s, 90.0) * 0.13;
+          col += sunColor * mix(sun, moon, night);
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
@@ -163,21 +167,24 @@ export class Sky {
     this.sun.color.copy(sunCol);
     this.sun.intensity = sunI;
     this.hemi.intensity = hemiI;
-    this.hemi.color.copy(this.top).lerp(new THREE.Color(0xffffff), 0.5);
+    // Keep broad surfaces cool under moonlight; individual lamps and windows provide the warmth.
+    this.hemi.color.copy(this.top).lerp(new THREE.Color(0xc8dcff), 0.5 + this.night * 0.2);
+    this.hemi.groundColor.set(0x283044).lerp(new THREE.Color(0x6d5a46), 1 - this.night);
 
     const u = this.domeMat.uniforms;
     (u.top.value as THREE.Color).copy(this.top);
     (u.horizon.value as THREE.Color).copy(this.horizon);
     (u.sunDir.value as THREE.Vector3).copy(dir);
     (u.sunColor.value as THREE.Color).copy(sunCol).multiplyScalar(1 - this.rain);
+    u.night.value = this.night;
     this.dome.position.copy(center);
     this.stars.position.copy(center);
     (this.stars.material as THREE.PointsMaterial).opacity = this.night * (1 - this.rain);
 
     const fog = this.scene.fog as THREE.Fog;
     fog.color.copy(this.horizon);
-    fog.near = 40 - this.rain * 20;
-    fog.far = (650 - this.night * 150) * (1 - this.rain * 0.55);
+    fog.near = 90 - this.rain * 45;
+    fog.far = (800 - this.night * 80) * (1 - this.rain * 0.55);
 
     // rain particles follow the camera
     const rm = this.rainLines.material as THREE.LineBasicMaterial;
