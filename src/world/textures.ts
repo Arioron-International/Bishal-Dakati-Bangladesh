@@ -31,9 +31,9 @@ function noise(g: CanvasRenderingContext2D, w: number, h: number, n: number, r: 
 export function asphaltTexture(): THREE.CanvasTexture {
   const [c, g] = canvas(512, 1024);
   const r = rng(11);
-  g.fillStyle = "#47464a";
+  g.fillStyle = "#6a6966";
   g.fillRect(0, 0, 512, 1024);
-  noise(g, 512, 1024, 60000, r, 0.35, 30, 95);
+  noise(g, 512, 1024, 60000, r, 0.3, 60, 140);
   // repair patches (darker and lighter tar)
   for (let i = 0; i < 14; i++) {
     g.fillStyle = r() < 0.5 ? "rgba(25,25,28,0.22)" : "rgba(95,92,88,0.18)";
@@ -91,17 +91,26 @@ export function kerbTexture(): THREE.CanvasTexture {
 }
 
 export function paverTexture(): THREE.CanvasTexture {
+  // terracotta footpath bricks in running bond, with grey grout and dust
   const [c, g] = canvas(256, 256);
   const r = rng(3);
-  g.fillStyle = "#8d877c";
+  g.fillStyle = "#7d736a";
   g.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 32)
-    for (let x = 0; x < 256; x += 32) {
-      const v = 120 + r() * 40;
-      g.fillStyle = `rgb(${v},${v - 6},${v - 14})`;
-      g.fillRect(x + 1, y + 1, 30, 30);
+  for (let row = 0; row < 8; row++)
+    for (let col = -1; col < 5; col++) {
+      const x = col * 64 + (row % 2) * 32, y = row * 32;
+      const v = r();
+      const [cr, cg, cb] = v < 0.12 ? [150, 140, 128] : [134 + r() * 28, 84 + r() * 18, 72 + r() * 14];
+      g.fillStyle = `rgb(${cr | 0},${cg | 0},${cb | 0})`;
+      g.fillRect(x + 2, y + 2, 60, 28);
     }
-  noise(g, 256, 256, 6000, r, 0.25, 40, 120);
+  for (let i = 0; i < 14; i++) {
+    g.fillStyle = "rgba(120,110,96,0.22)";
+    g.beginPath();
+    g.ellipse(r() * 256, r() * 256, 10 + r() * 40, 8 + r() * 26, r() * 3, 0, Math.PI * 2);
+    g.fill();
+  }
+  noise(g, 256, 256, 6000, r, 0.2, 40, 150);
   return tex(c);
 }
 
@@ -124,6 +133,16 @@ export function groundTexture(): THREE.CanvasTexture {
     g.lineWidth = 1 + r();
     const x = r() * 512, y = r() * 512;
     g.strokeRect(x, y, 40 + r() * 90, 40 + r() * 90);
+  }
+  // worn lawns and weedy verges
+  for (let i = 0; i < 26; i++) {
+    const x = r() * 512, y = r() * 512, rx = 20 + r() * 70, ry = 16 + r() * 50, a = r() * 3;
+    for (let k = 0; k < 3; k++) {
+      g.fillStyle = `rgba(${96 + k * 6},${118 + k * 8},${62 + k * 4},${0.22 + k * 0.12})`;
+      g.beginPath();
+      g.ellipse(x, y, rx * (1 - k * 0.22), ry * (1 - k * 0.22), a, 0, Math.PI * 2);
+      g.fill();
+    }
   }
   noise(g, 512, 512, 36000, r, 0.25, 60, 170);
   return tex(c);

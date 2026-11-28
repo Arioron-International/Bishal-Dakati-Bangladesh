@@ -320,7 +320,7 @@ export class City {
     const { minX, maxX, minZ, maxZ } = this.data.bounds;
     const w = maxX - minX + 1600, h = maxZ - minZ + 1600;
     const tex = T.groundTexture();
-    tex.repeat.set(w / 40, h / 40);
+    tex.repeat.set(w / 64, h / 64);
     const ground = new THREE.Mesh(
       // subdivided: a single 18 km quad interpolates depth too coarsely near the camera, and the
       // ground would show through roads a few centimetres above it
@@ -437,7 +437,7 @@ export class City {
       ribbon(road, run.p, rd.w, (ROAD_Y[rd.t] ?? 0.05) + (run.road % 7) * 0.0008, 16, undefined, run.e);
       if (run.e) elevatedDeck(ev, run.p, run.e, rd.w, 1.1, r);
       else if (MAJOR_TYPES.has(rd.t) && !rd.t.endsWith("_link")) {
-        ribbon(walk, run.p, rd.w + 6, 0.03, 4);
+        ribbon(walk, run.p, rd.w + 8, 0.03, 4);
         ribbon(kerb, run.p, rd.w + 0.9, 0.04, 2); // the road covers all but a painted edge each side
         this.dressRoad(run.road, run.p, r, median, medianKerb, roadTrees);
       }
@@ -943,7 +943,7 @@ function makeMaterials() {
     white: new THREE.MeshStandardMaterial({ color: 0xf2f0ea, roughness: 0.7 }),
     lamp: new THREE.MeshStandardMaterial({ color: 0x6d6f70, roughness: 0.6, metalness: 0.6 }),
     pole: new THREE.MeshStandardMaterial({ color: 0x9d9890, roughness: 0.9 }),
-    pothole: new THREE.MeshStandardMaterial({ color: 0x1d1a17, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -4 }),
+    pothole: new THREE.MeshStandardMaterial({ color: 0x3b3733, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -4 }),
     pool: new THREE.MeshBasicMaterial({ map: radialTexture("rgba(255,185,92,1)"), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
     wire: new THREE.LineBasicMaterial({ color: 0x151515 }),
     trunk: new THREE.MeshStandardMaterial({ color: 0x4e3b2a, roughness: 1 }),
