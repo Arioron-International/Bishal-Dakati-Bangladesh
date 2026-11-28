@@ -965,7 +965,8 @@ const SIGN_COLOURS: Record<string, [string, string]> = {
   jewelry: ["#7b5800", "#fff8e1"], mobile_phone: ["#00838f", "#ffffff"], electronics: ["#263238", "#80deea"],
   supermarket: ["#2e7d32", "#ffeb3b"], convenience: ["#f9a825", "#3e2723"], bakery: ["#ffcc80", "#4e342e"],
   confectionery: ["#ad1457", "#fff"], school: ["#283593", "#fff"], fuel: ["#c62828", "#fff"],
-  metro: ["#006a4e", "#ffffff"], bus: ["#0b5d57", "#ffffff"],
+  metro: ["#006a4e", "#ffffff"], bus: ["#0b5d57", "#ffffff"], street: ["#0a5c36", "#ffffff"],
+  building: ["#f4f2ea", "#0d2f5e"], mosque: ["#f4f2ea", "#1b5e20"],
 };
 const SIGN_FALLBACK: [string, string][] = [["#fdd835", "#b71c1c"], ["#ffffff", "#1a237e"], ["#c62828", "#ffffff"], ["#1e88e5", "#ffffff"], ["#2e7d32", "#ffffff"]];
 

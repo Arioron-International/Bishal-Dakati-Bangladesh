@@ -527,6 +527,8 @@ export class City {
 
     const names = new NameSigns();
     this.buildStations(t, names, mesh);
+    this.buildStreetSigns(t, names, mesh);
+    names.reserved = Math.min(16, d.buildings.filter((b) => b.n && b.h >= 6).length);
     this.buildStopsAndPumps(d, names, mesh);
     this.buildBuildings(t, d, r, mesh, inst, names);
     const signs = names.build();
@@ -549,6 +551,60 @@ export class City {
     t.group = g;
     t.state = "built";
     this.tileWatch?.(d.buildings);
+  }
+
+  private ensureJunctions(): void {
+    if (this.incoming && this.junctionsByTile) return;
+    const G = this.graph, S = this.size;
+    this.incoming = new Map();
+    for (const e of G.edges) push(this.incoming, e.b, e);
+    this.junctionsByTile = new Map();
+    for (const n of G.nodes) if (n.major && n.y <= 0.5) push(this.junctionsByTile, tileKey(...tileOf(n.x, n.z, S)), n);
+  }
+
+  /** Green street-name blades on a post at junctions of two named roads, in Bangla and English. */
+  private buildStreetSigns(t: Tile, names: NameSigns, mesh: MeshFn): void {
+    this.ensureJunctions();
+    const S = this.size, x0 = t.i * S, z0 = t.j * S;
+    const G = this.graph, R = this.data.roads;
+    const b = new GeoBuilder();
+    const done: { x: number; z: number }[] = [];
+    for (const n of this.junctionsByTile!.get(t.key) ?? []) {
+      if (done.length >= 10) break;
+      if (n.x < x0 || n.x >= x0 + S || n.z < z0 || n.z >= z0 + S) continue;
+      if (done.some((p) => Math.hypot(p.x - n.x, p.z - n.z) < 60)) continue; // one per junction, not per carriageway
+      const arms: { dx: number; dz: number; e: GEdge }[] = [];
+      const add = (e: GEdge, sgn: number) => {
+        if (e.elev || !R[e.road].n || R[e.road].t === "service") return;
+        const dx = e.dx * sgn, dz = e.dz * sgn;
+        if (!arms.some((a) => a.dx * dx + a.dz * dz > 0.95)) arms.push({ dx, dz, e });
+      };
+      for (const id of n.out) add(G.edges[id], 1);
+      for (const e of this.incoming!.get(n.id) ?? []) add(e, -1);
+      const A = arms[0];
+      const B = arms.find((a) => R[a.e.road].n !== R[A?.e.road ?? 0].n && Math.abs(a.dx * A.dz - a.dz * A.dx) > 0.5);
+      if (!A || !B) continue;
+      done.push({ x: n.x, z: n.z });
+      // on the corner between the two roads, clear of both carriageways
+      let cx = A.dx + B.dx, cz = A.dz + B.dz;
+      const cl = Math.hypot(cx, cz) || 1;
+      cx /= cl; cz /= cl;
+      const off = Math.max(A.e.width, B.e.width) / 2 + 4;
+      const px = n.x + cx * off * 1.2, pz = n.z + cz * off * 1.2;
+      obox(b, px, pz, 2.0, 1, 0, 0.06, 2.0, 0.06, 0.25, 0.27, 0.27);
+      [A, B].forEach((arm, k) => {
+        const rd = R[arm.e.road];
+        const idx = names.add(rd.n, rd.bn ?? "", "street", true);
+        if (idx < 0) return;
+        // the blade runs along the road it names, readable from both sides
+        const hw = 1.5, y0 = 3.05 + k * 0.5, y1 = y0 + 0.4;
+        const ax = px - arm.dx * hw, az = pz - arm.dz * hw, bx = px + arm.dx * hw, bz = pz + arm.dz * hw;
+        const nx = -arm.dz, nz = arm.dx;
+        names.quad(idx, ax, az, bx, bz, y0, y1, nx, nz, 0.02);
+        names.quad(idx, bx, bz, ax, az, y0, y1, -nx, -nz, 0.02);
+      });
+    }
+    if (b.count) mesh(b.build(true), this.M.compound, true);
   }
 
   /** Bus shelters and petrol-pump forecourts where OpenStreetMap has them, squared to the nearest road. */
@@ -645,7 +701,7 @@ export class City {
         wallQuad(glass, x1, z1, x2, z2, mid, top, nx, nz, 0, el / 12, 0, (top - mid) / 12.8, 0.85, 0.93, 0.97);
         if (el > 100) {
           // station name on both long sides, above the concourse
-          const idx = names.add(st.n, st.bn, "metro");
+          const idx = names.add(st.n, st.bn, "metro", true);
           if (idx >= 0) {
             const c = 0.5 - 24 / el, c2 = 0.5 + 24 / el;
             names.quad(idx, x1 + ex * c, z1 + ez * c, x1 + ex * c2, z1 + ez * c2, mid - 3.4, mid - 0.4, nx, nz, 0.05);
@@ -736,7 +792,7 @@ export class City {
       const parapet = !hidden && !isGlass && b.k !== "m" && h > 4.5;
       const wallTarget = hidden ? solid : isGlass ? glassWalls : isBrick ? brickWalls : walls;
       let u = Math.floor(r() * 8) / 8;
-      let hoarded = false;
+      let hoarded = false, named = false;
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
         const x1 = p[i * 2], z1 = p[i * 2 + 1], x2 = p[j * 2], z2 = p[j * 2 + 1];
@@ -765,6 +821,17 @@ export class City {
           const mx = (x1 + x2) / 2 + nx * 4, mz = (z1 + z2) / 2 + nz * 4;
           const hit = this.graph.nearestEdge(mx, mz, undefined, 0);
           if (hit && hit.dist < hit.edge.width / 2 + 7) {
+            // the building's real name, high on its street front, the way hospitals, colleges and
+            // markets announce themselves
+            if (b.n && !named && len > 6 && h >= 6 && !hidden) {
+              const idx = names.add(b.n, "", b.k === "m" ? "mosque" : "building", true);
+              if (idx >= 0) {
+                named = true;
+                const bw = Math.min(len - 1, Math.max(6, Math.min(18, b.n.length * 0.45))), s0 = (len - bw) / 2;
+                const top = h - 0.5, bh = bw / 8;
+                names.quad(idx, x1 + ex * s0, z1 + ez * s0, x1 + ex * (s0 + bw), z1 + ez * (s0 + bw), top - bh, top, nx, nz, 0.62);
+              }
+            }
             // chajjas: concrete sunshade bands that stick out over each floor's windows, lined up with
             // the ones painted in the facade texture, so street fronts have real relief and shadow
             if (!isGlass && b.k !== "m") {
@@ -1156,13 +1223,8 @@ export class City {
     const b = new GeoBuilder();
     const S = this.size, x0 = t.i * S, z0 = t.j * S;
     const G = this.graph, R = this.data.roads;
-    if (!this.incoming || !this.junctionsByTile) {
-      this.incoming = new Map();
-      for (const e of G.edges) push(this.incoming, e.b, e);
-      this.junctionsByTile = new Map();
-      for (const n of G.nodes) if (n.major && n.y <= 0.5) push(this.junctionsByTile, tileKey(...tileOf(n.x, n.z, S)), n);
-    }
-    for (const n of this.junctionsByTile.get(t.key) ?? []) {
+    this.ensureJunctions();
+    for (const n of this.junctionsByTile!.get(t.key) ?? []) {
       if (n.x < x0 || n.x >= x0 + S || n.z < z0 || n.z >= z0 + S) continue;
       // every road leaving the junction, whichever way it runs, as a direction away from the node
       const arms: { dx: number; dz: number; e: GEdge }[] = [];
@@ -1172,7 +1234,7 @@ export class City {
         if (!arms.some((a) => a.dx * dx + a.dz * dz > 0.95)) arms.push({ dx, dz, e });
       };
       for (const id of n.out) add(G.edges[id], 1);
-      for (const e of this.incoming.get(n.id) ?? []) add(e, -1);
+      for (const e of this.incoming!.get(n.id) ?? []) add(e, -1);
       if (arms.length < 3) continue;
       for (const { dx, dz, e } of arms) {
         const rd = R[e.road];
@@ -1514,13 +1576,16 @@ function hoarding(
  * end (the sheet's layout is only known once every name is in).
  */
 class NameSigns {
-  static readonly MAX = 32;
+  static readonly MAX = 64;
+  /** cells kept back for building and street names, so a busy bazaar's shops cannot crowd them out */
+  reserved = 0;
   private readonly names: { en: string; bn: string; kind: string }[] = [];
   private readonly quads: { i: number; c: number[]; nx: number; nz: number; off: number }[] = [];
 
   /** Index of a new sign cell, or -1 when the sheet is full. */
-  add(en: string, bn: string, kind: string): number {
-    if (this.names.length >= NameSigns.MAX) return -1;
+  add(en: string, bn: string, kind: string, priority = false): number {
+    if (this.names.length >= NameSigns.MAX - (priority ? 0 : this.reserved)) return -1;
+    if (priority && this.reserved > 0) this.reserved--;
     this.names.push({ en, bn, kind });
     return this.names.length - 1;
   }
