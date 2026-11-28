@@ -43,7 +43,7 @@ const NO_RICKSHAW = new Set(["trunk", "motorway", "trunk_link", "motorway_link",
 
 export class Traffic {
   readonly cars: TrafficCar[] = [];
-  target = 45;
+  target = 65;
   onBark: ((kind: BarkKind, pos: THREE.Vector3) => void) | null = null;
   private readonly signalAt = new Map<number, Signal>();
   private readonly grid = new Map<string, TrafficCar[]>();
@@ -83,9 +83,9 @@ export class Traffic {
     const ang = this.rnd() * Math.PI * 2;
     const d = minD + this.rnd() * (maxD - minD);
     // Most of Dhaka's traffic is on its main roads, but lanes outnumber them fifteen to one, so a
-    // uniformly random spot almost always lands in a lane: send two spawns in three to a main road.
+    // uniformly random spot almost always lands in a lane: send about four spawns in five to a main road.
     const allowed = this.allowed(kind), roads = this.city.data.roads;
-    const main = this.rnd() < 0.67;
+    const main = this.rnd() < 0.78;
     const filter = main ? (e: GEdge) => allowed(e) && MAJOR_TYPES.has(roads[e.road].t) : allowed;
     const hit = this.city.graph.nearestEdge(near.x + Math.cos(ang) * d, near.z + Math.sin(ang) * d, filter, main ? 3 : 2);
     if (!hit || hit.dist > (main ? 90 : 40) || Math.hypot(hit.x - near.x, hit.z - near.z) < 25) return null;

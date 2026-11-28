@@ -33,7 +33,7 @@ export interface PedEvent {
 
 export class Pedestrians {
   readonly peds: Ped[] = [];
-  target = 60;
+  target = 90;
   readonly events: PedEvent[] = [];
   onBark: ((kind: BarkKind, pos: THREE.Vector3) => void) | null = null;
   private readonly rnd = Math.random;

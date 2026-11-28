@@ -31,45 +31,52 @@ function noise(g: CanvasRenderingContext2D, w: number, h: number, n: number, r: 
 export function asphaltTexture(): THREE.CanvasTexture {
   const [c, g] = canvas(512, 1024);
   const r = rng(11);
-  g.fillStyle = "#6a6966";
+  g.fillStyle = "#6b6f73"; // a touch cool, so it still reads grey under the warm dust haze
   g.fillRect(0, 0, 512, 1024);
   noise(g, 512, 1024, 60000, r, 0.3, 60, 140);
-  // repair patches (darker and lighter tar)
-  for (let i = 0; i < 14; i++) {
-    g.fillStyle = r() < 0.5 ? "rgba(25,25,28,0.22)" : "rgba(95,92,88,0.18)";
-    const w = 30 + r() * 90, h = 40 + r() * 140;
-    g.fillRect(r() * 512 - 20, r() * 1024, w, h);
+  // The road ribbon maps U across the carriageway (about 37 px/m on a main road) and 64 px/m along
+  // it, so everything here is drawn small: half-metre crack runs, not five-metre scribbles.
+  // rectangular repair patches, a shade off the surrounding tar
+  for (let i = 0; i < 11; i++) {
+    const dark = r() < 0.65;
+    const w = 40 + r() * 110, h = 50 + r() * 120, x = 30 + r() * 360, y = r() * 1024;
+    g.fillStyle = dark ? "rgba(38,38,40,0.32)" : "rgba(128,126,120,0.26)";
+    g.fillRect(x, y, w, h);
+    // the cut edge of the patch shows as a thin seam
+    g.strokeStyle = dark ? "rgba(25,25,27,0.35)" : "rgba(70,70,70,0.25)";
+    g.lineWidth = 1.5;
+    g.strokeRect(x, y, w, h);
   }
-  // cracks
-  g.strokeStyle = "rgba(18,18,18,0.75)";
-  for (let i = 0; i < 40; i++) {
-    g.lineWidth = 0.8 + r() * 1.4;
+  // hairline cracks
+  g.strokeStyle = "rgba(35,35,36,0.38)";
+  for (let i = 0; i < 26; i++) {
+    g.lineWidth = 0.6 + r() * 0.6;
     g.beginPath();
     let x = r() * 512, y = r() * 1024;
     g.moveTo(x, y);
-    for (let k = 0; k < 8; k++) {
-      x += (r() - 0.5) * 40;
-      y += (r() - 0.5) * 40;
+    for (let k = 0; k < 5; k++) {
+      x += (r() - 0.5) * 12;
+      y += (r() - 0.5) * 16;
       g.lineTo(x, y);
     }
     g.stroke();
   }
-  // dusty edges (brown dirt creeping in)
+  // a narrow grey gutter of dust and grit at each kerb
   for (const side of [0, 1]) {
-    const grad = g.createLinearGradient(side ? 512 : 0, 0, side ? 430 : 82, 0);
-    grad.addColorStop(0, "rgba(140,115,85,0.85)");
-    grad.addColorStop(1, "rgba(140,115,85,0)");
+    const grad = g.createLinearGradient(side ? 512 : 0, 0, side ? 488 : 24, 0);
+    grad.addColorStop(0, "rgba(128,124,116,0.55)");
+    grad.addColorStop(1, "rgba(128,124,116,0)");
     g.fillStyle = grad;
-    g.fillRect(side ? 430 : 0, 0, 82, 1024);
+    g.fillRect(side ? 488 : 0, 0, 24, 1024);
   }
   // faded centre dashes
   g.fillStyle = "rgba(225,220,200,0.55)";
   for (let y = 0; y < 1024; y += 256) g.fillRect(250, y + 20, 12, 130);
-  // oil stains
-  for (let i = 0; i < 10; i++) {
-    g.fillStyle = "rgba(10,10,12,0.25)";
+  // small oil drips down the middle of the lanes
+  for (let i = 0; i < 12; i++) {
+    g.fillStyle = "rgba(15,15,18,0.12)";
     g.beginPath();
-    g.ellipse(150 + r() * 212, r() * 1024, 10 + r() * 25, 20 + r() * 40, r() * 3, 0, Math.PI * 2);
+    g.ellipse((r() < 0.5 ? 128 : 384) + (r() - 0.5) * 60, r() * 1024, 4 + r() * 6, 8 + r() * 14, 0, 0, Math.PI * 2);
     g.fill();
   }
   return tex(c);
@@ -134,11 +141,11 @@ export function groundTexture(): THREE.CanvasTexture {
     const x = r() * 512, y = r() * 512;
     g.strokeRect(x, y, 40 + r() * 90, 40 + r() * 90);
   }
-  // worn lawns and weedy verges
-  for (let i = 0; i < 26; i++) {
-    const x = r() * 512, y = r() * 512, rx = 20 + r() * 70, ry = 16 + r() * 50, a = r() * 3;
+  // the odd weedy patch: open land in the city is dust and broken slab, not lawn
+  for (let i = 0; i < 9; i++) {
+    const x = r() * 512, y = r() * 512, rx = 10 + r() * 30, ry = 8 + r() * 22, a = r() * 3;
     for (let k = 0; k < 3; k++) {
-      g.fillStyle = `rgba(${96 + k * 6},${118 + k * 8},${62 + k * 4},${0.22 + k * 0.12})`;
+      g.fillStyle = `rgba(${104 + k * 6},${114 + k * 8},${70 + k * 4},${0.10 + k * 0.06})`;
       g.beginPath();
       g.ellipse(x, y, rx * (1 - k * 0.22), ry * (1 - k * 0.22), a, 0, Math.PI * 2);
       g.fill();
@@ -237,9 +244,10 @@ export function facadeTextures(brick = false): { map: THREE.CanvasTexture; emiss
   };
   const glass = (x: number, y: number, w: number, h: number, lit: boolean) => {
     const wg = g.createLinearGradient(0, y, 0, y + h);
-    wg.addColorStop(0, "#8a9aa0");
-    wg.addColorStop(0.45, "#5b686e");
-    wg.addColorStop(1, "#3c4549");
+    // glass catches the pale hazy sky at the top and darkens toward the sill
+    wg.addColorStop(0, "#c2d0d2");
+    wg.addColorStop(0.5, "#8d9ea4");
+    wg.addColorStop(1, "#5e6c72");
     g.fillStyle = wg;
     g.fillRect(x, y, w, h);
     gr.fillStyle = "#303030";

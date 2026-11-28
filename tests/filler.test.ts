@@ -61,4 +61,17 @@ describe("empty-lot infill", () => {
       expect(dRoad).toBeLessThanOrEqual(48 + 0.01);
     }
   });
+
+  it("lines the main road with a near-continuous row of buildings right behind the footpath", () => {
+    // stretch of the main road clear of the lane (x=100) and the park (x>=300): x 120..290, both sides
+    for (const side of [1, -1]) {
+      const covered = new Set<number>();
+      for (const b of lots)
+        for (let x = 120; x < 290; x++) {
+          const z = 200 + side * (6 + 5.4 + 1);
+          if (pointInPoly(x + 0.5, z, b.p)) covered.add(x);
+        }
+      expect(covered.size / 170).toBeGreaterThan(0.6);
+    }
+  });
 });

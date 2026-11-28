@@ -88,17 +88,18 @@ type MeshFn = (geo: THREE.BufferGeometry, mat: THREE.Material, cast?: boolean) =
 type InstFn = (geo: THREE.BufferGeometry, mat: THREE.Material, ms: THREE.Matrix4[], cast?: boolean) => THREE.InstancedMesh | null;
 
 const PALETTE = [
+  // Dhaka walk-ups are painted: cream and whitewash, but plenty of ochre, pink, mint and sky-blue washes
   [0.97, 0.95, 0.90], // off-white
-  [0.95, 0.91, 0.82], // cream
-  [0.93, 0.88, 0.74], // pale yellow
-  [0.94, 0.84, 0.74], // peach
-  [0.90, 0.80, 0.72], // salmon wash
-  [0.86, 0.85, 0.82], // light grey
-  [0.80, 0.79, 0.76], // weathered grey
-  [0.83, 0.58, 0.47], // terracotta
-  [0.74, 0.50, 0.40], // brick red
-  [0.88, 0.86, 0.79], // stone
-  [0.84, 0.88, 0.84], // faded mint
+  [0.95, 0.89, 0.76], // cream
+  [0.95, 0.83, 0.56], // ochre yellow
+  [0.96, 0.80, 0.68], // peach
+  [0.92, 0.72, 0.70], // dusty pink
+  [0.78, 0.88, 0.80], // mint wash
+  [0.74, 0.84, 0.92], // sky-blue wash
+  [0.84, 0.82, 0.78], // weathered grey
+  [0.86, 0.60, 0.46], // terracotta
+  [0.76, 0.50, 0.40], // brick red
+  [0.90, 0.86, 0.66], // lemon wash
   [0.96, 0.93, 0.86], // whitewash
 ];
 const GLASS_PALETTE = [
@@ -330,7 +331,7 @@ export class City {
       // ground would show through roads a few centimetres above it
       new THREE.PlaneGeometry(w, h, Math.ceil(w / 250), Math.ceil(h / 250)),
       // pushed back in depth so roads, pavements and parks a few cm above never lose a depth tie to it
-      new THREE.MeshStandardMaterial({ map: tex, roughness: 1, color: 0xc8bea8, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }),
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 1, color: 0xd4cbb8, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
@@ -1135,7 +1136,7 @@ function makeMaterials() {
     zebra: new THREE.MeshStandardMaterial({ map: T.zebraTexture(), roughness: 0.7, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
     compound: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
     railing: new THREE.MeshStandardMaterial({ map: T.railingTexture(), color: 0x2a2c2a, roughness: 0.6, metalness: 0.4, alphaTest: 0.5 }),
-    pothole: new THREE.MeshStandardMaterial({ color: 0x4d4945, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -4 }),
+    pothole: new THREE.MeshStandardMaterial({ color: 0x3d3f43, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -4 }),
     pool: new THREE.MeshBasicMaterial({ map: radialTexture("rgba(255,185,92,1)"), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
     wire: new THREE.LineBasicMaterial({ color: 0x151515 }),
     trunk: new THREE.MeshStandardMaterial({ color: 0x4e3b2a, roughness: 1 }),

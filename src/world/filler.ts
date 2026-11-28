@@ -27,11 +27,14 @@ export class Filler {
   private readonly segs = new Map<string, Seg[]>();
   private readonly areas = new Map<string, { p: number[]; box: Box }[]>();
   private readonly spots = new Map<string, { x: number; z: number }[]>();
+  /** Main roads at grade, whose frontage gets a continuous row of buildings. */
+  private readonly mains: { p: number[]; half: number; box: Box; idx: number }[] = [];
 
   constructor(private readonly data: MapIndex) {
     for (const r of data.roads) {
       if (r.e?.some((y) => y > 2)) continue; // flyovers leave the ground free underneath
       this.addLine(r.p, r.w / 2, MAJOR.has(r.t.replace("_link", "")), true);
+      if (MAJOR.has(r.t)) this.mains.push({ p: r.p, half: r.w / 2, box: bbox(r.p), idx: this.mains.length });
     }
     for (const r of data.rails) this.addLine(r.p, 4, false, false);
     for (const c of data.canals) this.addLine(c.p, (c.w ?? 8) / 2 + 2, false, false);
@@ -118,6 +121,69 @@ export class Filler {
     const nearSpot = (x: number, z: number) => (this.spots.get(Math.floor(x / CELL) + "," + Math.floor(z / CELL)) ?? []).some((s) => Math.abs(s.x - x) < 45 && Math.abs(s.z - z) < 45);
 
     const out: BuildingData[] = [];
+    const rectOk = (rect: number[], margin = 0) => {
+      for (let k = 0; k < 8; k += 2) {
+        const px = rect[k], pz = rect[k + 1];
+        if ((margin < STEP * 0.72 && this.probe(px, pz).blocked) || inBuilding(px, pz) || inArea(px, pz)) return false;
+      }
+      return !vertsInside(rect);
+    };
+
+    // 1. main-road frontage: a near-continuous row of shophouses right behind the footpath, the way
+    //    Dhaka's arterials look, instead of lattice lots that can stand back up to a cell's width
+    const front: number[][] = [];
+    const fnear = new Map<string, number[][]>();
+    const hitsFront = (rect: number[]) => {
+      const bb = bbox(rect);
+      for (let gx = Math.floor(bb.minX / B); gx <= Math.floor(bb.maxX / B); gx++)
+        for (let gz = Math.floor(bb.minZ / B); gz <= Math.floor(bb.maxZ / B); gz++)
+          for (const o of fnear.get(gx + "," + gz) ?? []) if (quadsOverlap(rect, o)) return true;
+      return false;
+    };
+    const addFront = (rect: number[], h: number) => {
+      front.push(rect);
+      const bb = bbox(rect);
+      for (let gx = Math.floor(bb.minX / B); gx <= Math.floor(bb.maxX / B); gx++)
+        for (let gz = Math.floor(bb.minZ / B); gz <= Math.floor(bb.maxZ / B); gz++) push(fnear, gx + "," + gz, rect);
+      out.push({ h, p: rect, k: "f" });
+    };
+    for (const m of this.mains) {
+      if (m.box.maxX < x0 - 20 || m.box.minX > x0 + S + 20 || m.box.maxZ < z0 - 20 || m.box.minZ > z0 + S + 20) continue;
+      const p = m.p;
+      let along = 0;
+      for (let q = 0; q + 3 < p.length; q += 2) {
+        const ax = p[q], az = p[q + 1], dx = p[q + 2] - ax, dz = p[q + 3] - az, L = Math.hypot(dx, dz);
+        const reach = m.half + FOOTPATH_MAJOR + 20; // a lot never reaches further than this from the road
+        if (L < 1 || Math.max(ax, ax + dx) < x0 - reach || Math.min(ax, ax + dx) > x0 + S + reach ||
+          Math.max(az, az + dz) < z0 - reach || Math.min(az, az + dz) > z0 + S + reach) { along += L; continue; }
+        const ux = dx / L, uz = dz / L;
+        // lots are laid out on a road-wide grid of 4 m slots so tiles agree on where they start
+        let s0 = Math.ceil(along / 4) * 4 - along;
+        for (; s0 < L; s0 += 4) {
+          const slot = Math.round((along + s0) / 4);
+          for (const side of [1, -1]) {
+            const rr = rng(((m.idx * 73856093) ^ (slot * 19349663) ^ (side > 0 ? 83492791 : 2654435761)) >>> 0);
+            if (rr() > 0.62) continue; // not every slot starts a lot; the rest is gaps and gullies
+            const w = 6 + rr() * 8, depth = 9 + rr() * 9;
+            if (s0 + w > L) continue;
+            const nx = -uz * side, nz = ux * side; // away from the road
+            const off = m.half + FOOTPATH_MAJOR + 0.3;
+            const fx = ax + ux * s0 + nx * off, fz = az + uz * s0 + nz * off;
+            const rect = [fx, fz, fx + ux * w, fz + uz * w, fx + ux * w + nx * depth, fz + uz * w + nz * depth, fx + nx * depth, fz + nz * depth];
+            const [cx, cz] = [(rect[0] + rect[4]) / 2, (rect[1] + rect[5]) / 2];
+            const bb = bbox(rect);
+            if (bb.minX < x0 || bb.maxX >= x0 + S || bb.minZ < z0 || bb.maxZ >= z0 + S) continue; // whole lot in this tile
+            if (inBuilding(cx, cz) || nearSpot(cx, cz) || !rectOk(rect) || hitsFront(rect)) continue;
+            const hr = rr();
+            const floors = hr < 0.1 ? 2 : hr < 0.8 ? 3 + Math.floor((hr - 0.1) * 8) : 9 + Math.floor((hr - 0.8) * 25);
+            addFront(rect, Math.round(floors * 3.2 * 10) / 10);
+          }
+        }
+        along += L;
+      }
+    }
+
+    // 2. lattice infill behind and between the streets
     for (let gz = 0; gz < S / STEP; gz++)
       for (let gx = 0; gx < S / STEP; gx++) {
         const cx = x0 + (gx + 0.5) * STEP, cz = z0 + (gz + 0.5) * STEP;
@@ -140,13 +206,8 @@ export class Filler {
         const ox = (fract(roll * 7.31) * 2 - 1) * sx, oz = (fract(roll * 13.7) * 2 - 1) * sz;
         const rect: number[] = [];
         for (const [sa, sb] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) rect.push(cx + ox + ux * a * sa + vx * b * sb, cz + oz + uz * a * sa + vz * b * sb);
-        let ok = true;
-        for (let k = 0; k < 8 && ok; k += 2) {
-          const px = rect[k], pz = rect[k + 1];
-          // corners lie inside the cell, within STEP/√2 of its centre, so a roomy centre clears them without probing
-          if ((pr.margin < STEP * 0.72 && this.probe(px, pz).blocked) || inBuilding(px, pz) || inArea(px, pz)) ok = false;
-        }
-        if (!ok || vertsInside(rect)) continue;
+        // corners lie inside the cell, within STEP/√2 of its centre, so a roomy centre clears them without probing
+        if (!rectOk(rect, pr.margin) || (front.length && hitsFront(rect))) continue;
         const floors = hRoll < 0.15 ? 2 : hRoll < 0.85 ? 3 + Math.floor((hRoll - 0.15) * 7) : 8 + Math.floor((hRoll - 0.85) * 20);
         out.push({ h: Math.round(floors * 3.2 * 10) / 10, p: rect, k: "f" });
       }
@@ -155,6 +216,22 @@ export class Filler {
 }
 
 const fract = (x: number) => x - Math.floor(x);
+
+/** Separating-axis test for two convex quads given as [x,z] x4 (touching does not count). */
+function quadsOverlap(a: number[], b: number[]): boolean {
+  for (const P of [a, b])
+    for (let i = 0; i < 8; i += 2) {
+      const j = (i + 2) % 8, ax = -(P[j + 1] - P[i + 1]), az = P[j] - P[i];
+      let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+      for (let k = 0; k < 8; k += 2) {
+        const pa = a[k] * ax + a[k + 1] * az, pb = b[k] * ax + b[k + 1] * az;
+        a0 = Math.min(a0, pa); a1 = Math.max(a1, pa); b0 = Math.min(b0, pb); b1 = Math.max(b1, pb);
+      }
+      const eps = 1e-6 * (Math.abs(ax) + Math.abs(az));
+      if (a1 <= b0 + eps || b1 <= a0 + eps) return false;
+    }
+  return true;
+}
 
 function push<T>(m: Map<string, T[]>, k: string, v: T): void {
   const l = m.get(k);

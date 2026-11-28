@@ -6,9 +6,9 @@ const KEYS: Key[] = [
   [0, 0x0b1838, 0x22345e, 0xc8daff, 0.52, 0.56],
   [4.8, 0x102048, 0x2c3c68, 0xc4d6ff, 0.52, 0.58],
   [6, 0x4a6a9a, 0xf0a070, 0xffb070, 1.0, 0.65],
-  [8, 0x8c9aa4, 0xd8ccb2, 0xffe6c4, 2.6, 1.0],
-  [12, 0x8fa0aa, 0xdcd2bc, 0xffeed4, 3.0, 1.05],
-  [16, 0x949ca0, 0xe0c9a2, 0xffd9a4, 2.6, 1.0],
+  [8, 0xa6a69a, 0xe0c69a, 0xffdcae, 2.6, 1.0],
+  [12, 0xaeb0a4, 0xe4cea6, 0xffe6c0, 3.0, 1.05],
+  [16, 0xb0a894, 0xe6c290, 0xffd296, 2.6, 1.0],
   [17.5, 0x5a6fa0, 0xf5a35e, 0xffa050, 1.7, 0.85],
   [18.5, 0x2c2f5a, 0xd0705a, 0xff7040, 0.75, 0.62],
   [19.5, 0x101d44, 0x363e6c, 0xc8d8ff, 0.56, 0.60],
@@ -168,7 +168,8 @@ export class Sky {
     this.sun.intensity = sunI;
     this.hemi.intensity = hemiI;
     // Keep broad surfaces cool under moonlight; individual lamps and windows provide the warmth.
-    this.hemi.color.copy(this.top).lerp(new THREE.Color(0xc8dcff), 0.5 + this.night * 0.2);
+    // by day the dust haze bounces warm light; at night the sky fill turns cool
+    this.hemi.color.copy(this.top).lerp(new THREE.Color(0xf0e2c6), 0.45 * (1 - this.night)).lerp(new THREE.Color(0xc8dcff), this.night * 0.7);
     this.hemi.groundColor.set(0x283044).lerp(new THREE.Color(0x6d5a46), 1 - this.night);
 
     const u = this.domeMat.uniforms;
@@ -183,8 +184,8 @@ export class Sky {
 
     const fog = this.scene.fog as THREE.Fog;
     fog.color.copy(this.horizon);
-    fog.near = 55 - this.rain * 25; // Dhaka dust haze
-    fog.far = (620 - this.night * 40) * (1 - this.rain * 0.55);
+    fog.near = 30 - this.rain * 15; // Dhaka dust haze: thick, warm, and close
+    fog.far = (470 + this.night * 120) * (1 - this.rain * 0.5);
 
     // rain particles follow the camera
     const rm = this.rainLines.material as THREE.LineBasicMaterial;
