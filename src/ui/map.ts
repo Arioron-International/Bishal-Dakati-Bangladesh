@@ -1,4 +1,5 @@
 import type { MapIndex, TileData } from "../world/city";
+import { fillerFor } from "../world/filler";
 import { DISTRICTS } from "../world/places";
 import { bbox, cellsOf, tileKey, type Box } from "../world/tiles";
 import { BN_FONT } from "../world/textures";
@@ -212,7 +213,10 @@ export class CityMap {
     this.inflight++;
     fetch(`${this.tileBase}t/${key}.json`)
       .then((r) => r.json() as Promise<TileData>)
-      .then((t) => this.addTile(key, t))
+      .then((t) => {
+        const [i, j] = key.split("_").map(Number);
+        this.addTile(key, fillerFor(this.data).extend(i, j, t));
+      })
       .catch(() => this.requested.delete(key))
       .finally(() => this.inflight--);
   }

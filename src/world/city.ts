@@ -6,6 +6,7 @@ import * as T from "./textures";
 import { RoadGraph, MAJOR_TYPES, type RoadIn } from "./roadgraph";
 import { registerPlaces } from "./places";
 import { isLandmarkFootprint } from "./landmarks";
+import { fillerFor, type Filler } from "./filler";
 import { bbox, ringDist, splitRuns, tileKey, tileOf, tileSeed, tilesAround, type Box } from "./tiles";
 
 export interface BuildingData {
@@ -130,6 +131,7 @@ export class City {
   private readonly roadRuns = new Map<string, Run[]>();
   private readonly railRuns = new Map<string, { t: string; p: number[]; e?: number[] }[]>();
   private readonly bigAreas: { a: Area; box: Box; park: boolean }[] = [];
+  private readonly filler: Filler;
   private readonly potGrid = new Map<string, Pothole[]>();
   private readonly fixed: RAPIER.RigidBody;
   private readonly base: string;
@@ -146,6 +148,7 @@ export class City {
 
   private constructor(readonly data: MapIndex, url: string, private readonly phys: PhysicsWorld, private readonly quality: Quality) {
     this.base = url.slice(0, url.lastIndexOf("/") + 1);
+    this.filler = fillerFor(data);
     this.size = data.tile;
     this.rings = RINGS[quality];
     this.graph = new RoadGraph(data.roads);
@@ -238,7 +241,7 @@ export class City {
       .then((d) => {
         this.inflight--;
         if (t.state !== "fetching") return;
-        t.data = d;
+        t.data = this.filler.extend(t.i, t.j, d);
         t.state = "ready";
       });
   }
