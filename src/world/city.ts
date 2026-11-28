@@ -322,7 +322,9 @@ export class City {
     const tex = T.groundTexture();
     tex.repeat.set(w / 40, h / 40);
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(w, h),
+      // subdivided: a single 18 km quad interpolates depth too coarsely near the camera, and the
+      // ground would show through roads a few centimetres above it
+      new THREE.PlaneGeometry(w, h, Math.ceil(w / 250), Math.ceil(h / 250)),
       // pushed back in depth so roads, pavements and parks a few cm above never lose a depth tie to it
       new THREE.MeshStandardMaterial({ map: tex, roughness: 1, color: 0xc8bea8, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }),
     );
@@ -425,15 +427,20 @@ export class City {
     const runs = this.roadRuns.get(t.key) ?? [];
     const road = new GeoBuilder();
     const walk = new GeoBuilder();
+    const kerb = new GeoBuilder();
     const ev: Elevated = { deck: new GeoBuilder(), col: new GeoBuilder(), piers: [], caps: [] };
     for (const run of runs) {
       const rd = this.data.roads[run.road];
       ribbon(road, run.p, rd.w, (ROAD_Y[rd.t] ?? 0.05) + (run.road % 7) * 0.0008, 16, undefined, run.e);
       if (run.e) elevatedDeck(ev, run.p, run.e, rd.w, 1.1, r);
-      else if (MAJOR_TYPES.has(rd.t) && !rd.t.endsWith("_link")) ribbon(walk, run.p, rd.w + 6, 0.03, 4);
+      else if (MAJOR_TYPES.has(rd.t) && !rd.t.endsWith("_link")) {
+        ribbon(walk, run.p, rd.w + 6, 0.03, 4);
+        ribbon(kerb, run.p, rd.w + 0.9, 0.04, 2); // the road covers all but a painted edge each side
+      }
     }
     if (road.count) mesh(road.build(false), this.M.asphalt);
     if (walk.count) mesh(walk.build(false), this.M.paver);
+    if (kerb.count) mesh(kerb.build(false), this.M.kerb);
     const rails = this.railRuns.get(t.key);
     if (rails) {
       const bed = new GeoBuilder();
@@ -847,6 +854,7 @@ function makeMaterials() {
     roof: new THREE.MeshStandardMaterial({ map: T.roofTexture(), roughness: 0.9, vertexColors: true }),
     asphalt: new THREE.MeshStandardMaterial({ map: T.asphaltTexture(), roughness: 0.92, metalness: 0, color: 0xffffff }),
     paver: new THREE.MeshStandardMaterial({ map: T.paverTexture(), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }),
+    kerb: new THREE.MeshStandardMaterial({ map: T.kerbTexture(), roughness: 0.85, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
     grass: new THREE.MeshStandardMaterial({ map: T.grassTexture(), roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }),
     water: new THREE.MeshStandardMaterial({ map: T.waterTexture(), roughness: 0.08, metalness: 0.35, color: 0x9fb7ad }),
     ballast: new THREE.MeshStandardMaterial({ color: 0x5d564e, roughness: 1 }),

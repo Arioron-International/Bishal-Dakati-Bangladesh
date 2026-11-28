@@ -75,6 +75,21 @@ export function asphaltTexture(): THREE.CanvasTexture {
   return tex(c);
 }
 
+/** Painted kerb: alternating black and yellow blocks, 1 m each along the road (v), dirty edges. */
+export function kerbTexture(): THREE.CanvasTexture {
+  const [c, g] = canvas(32, 128);
+  const r = rng(13);
+  g.fillStyle = "#e2b62f";
+  g.fillRect(0, 0, 32, 64);
+  g.fillStyle = "#26262a";
+  g.fillRect(0, 64, 32, 64);
+  g.fillStyle = "rgba(255,255,255,0.12)";
+  g.fillRect(0, 0, 32, 3);
+  g.fillRect(0, 64, 32, 3);
+  noise(g, 32, 128, 900, r, 0.3, 60, 160);
+  return tex(c);
+}
+
 export function paverTexture(): THREE.CanvasTexture {
   const [c, g] = canvas(256, 256);
   const r = rng(3);
