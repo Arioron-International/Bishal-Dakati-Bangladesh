@@ -589,6 +589,12 @@ export class City {
           const mx = (x1 + x2) / 2 + nx * 4, mz = (z1 + z2) / 2 + nz * 4;
           const hit = this.graph.nearestEdge(mx, mz, undefined, 0);
           if (hit && hit.dist < hit.edge.width / 2 + 7) {
+            // chajjas: concrete sunshade bands that stick out over each floor's windows, lined up with
+            // the ones painted in the facade texture, so street fronts have real relief and shadow
+            if (!isGlass && b.k !== "m") {
+              const lc = Math.min(1, cr * 1.04), lg = Math.min(1, cg * 1.04), lb = Math.min(1, cb * 1.04);
+              for (let y = 2 * 3.2 - 0.4; y < h - 0.6; y += 3.2) ledge(roofs, x1, z1, x2, z2, nx, nz, y, 0.55, 0.12, lc, lg, lb);
+            }
             // a row of shops along the whole street side, each with its own signboard
             let s0 = 0.25;
             while (s0 < len - 2.5) {
@@ -1304,6 +1310,32 @@ function hoarding(
       for (const sgn of [1, -1])
         wallQuad(frames, px - dx * w, pz - dz * w, px + dx * w, pz + dz * w, roof, y0 + bh * 0.7, qx * sgn, qz * sgn, 0, 1, 0, 1, dk, dk, dk, w);
   }
+}
+
+/** A thin horizontal slab along a wall, sticking out `depth` along its outward normal. */
+function ledge(
+  b: GeoBuilder, x1: number, z1: number, x2: number, z2: number, nx: number, nz: number,
+  y: number, depth: number, thick: number, r: number, g: number, bl: number,
+): void {
+  const ox = nx * depth, oz = nz * depth;
+  wallQuad(b, x1 + ox, z1 + oz, x2 + ox, z2 + oz, y - thick, y, nx, nz, 0, 0, 0, 0, r, g, bl);
+  const t0 = b.vert(x1, y, z1, 0, 1, 0, 0, 0, r, g, bl), t1 = b.vert(x2, y, z2, 0, 1, 0, 0, 0, r, g, bl);
+  const t2 = b.vert(x2 + ox, y, z2 + oz, 0, 1, 0, 0, 0, r, g, bl), t3 = b.vert(x1 + ox, y, z1 + oz, 0, 1, 0, 0, 0, r, g, bl);
+  upTri(b, t0, t1, t2);
+  upTri(b, t0, t2, t3);
+  // underside, in shade, wound to face down
+  const k = 0.7, yb = y - thick;
+  const d0 = b.vert(x1, yb, z1, 0, -1, 0, 0, 0, r * k, g * k, bl * k), d1 = b.vert(x2, yb, z2, 0, -1, 0, 0, 0, r * k, g * k, bl * k);
+  const d2 = b.vert(x2 + ox, yb, z2 + oz, 0, -1, 0, 0, 0, r * k, g * k, bl * k), d3 = b.vert(x1 + ox, yb, z1 + oz, 0, -1, 0, 0, 0, r * k, g * k, bl * k);
+  downTri(b, d0, d1, d2);
+  downTri(b, d0, d2, d3);
+}
+
+function downTri(b: GeoBuilder, a: number, c: number, d: number): void {
+  const P = b.pos;
+  const ny = (P[c * 3 + 2] - P[a * 3 + 2]) * (P[d * 3] - P[a * 3]) - (P[c * 3] - P[a * 3]) * (P[d * 3 + 2] - P[a * 3 + 2]);
+  if (ny >= 0) b.tri(a, d, c);
+  else b.tri(a, c, d);
 }
 
 function wallQuad(
