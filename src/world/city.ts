@@ -857,7 +857,7 @@ function makeMaterials() {
     wire: new THREE.LineBasicMaterial({ color: 0x151515 }),
     trunk: new THREE.MeshStandardMaterial({ color: 0x4e3b2a, roughness: 1 }),
     crown: new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }),
-    night: [{ m: wall, k: 1.35 }, { m: glassWall, k: 1.45 }, { m: street, k: 1.1 }, { m: banner, k: 0.45 }, { m: lampHead, k: 8 }],
+    night: [{ m: wall, k: 1.0 }, { m: glassWall, k: 1.1 }, { m: street, k: 1.1 }, { m: banner, k: 0.45 }, { m: lampHead, k: 8 }],
   };
 }
 
