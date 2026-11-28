@@ -3,7 +3,7 @@ import type RAPIER from "@dimforge/rapier3d-compat";
 import type { PhysicsWorld } from "../physics/world";
 import { SPECS, yawQuat, type VehicleKind } from "../physics/vehicle";
 import type { City, Signal } from "../world/city";
-import type { GEdge } from "../world/roadgraph";
+import { MAJOR_TYPES, type GEdge } from "../world/roadgraph";
 import { VehicleEntity } from "../entities/vehicles";
 import { Character, randomLook } from "../entities/character";
 import { lerpAngle } from "../entities/player";
@@ -82,8 +82,14 @@ export class Traffic {
     const kind = this.pickKind(night);
     const ang = this.rnd() * Math.PI * 2;
     const d = minD + this.rnd() * (maxD - minD);
-    const hit = this.city.graph.nearestEdge(near.x + Math.cos(ang) * d, near.z + Math.sin(ang) * d, this.allowed(kind), 2);
-    if (!hit || hit.dist > 40 || Math.hypot(hit.x - near.x, hit.z - near.z) < 25) return null;
+    // Most of Dhaka's traffic is on its main roads, but lanes outnumber them fifteen to one, so a
+    // uniformly random spot almost always lands in a lane: send two spawns in three to a main road.
+    const allowed = this.allowed(kind), roads = this.city.data.roads;
+    const main = this.rnd() < 0.67;
+    const filter = main ? (e: GEdge) => allowed(e) && MAJOR_TYPES.has(roads[e.road].t) : allowed;
+    const hit = this.city.graph.nearestEdge(near.x + Math.cos(ang) * d, near.z + Math.sin(ang) * d, filter, main ? 3 : 2);
+    if (!hit || hit.dist > (main ? 90 : 40) || Math.hypot(hit.x - near.x, hit.z - near.z) < 25) return null;
+    if (this.cars.some((c) => Math.abs(c.ent.position.x - hit.x) < 9 && Math.abs(c.ent.position.z - hit.z) < 9)) return null;
     const spec = SPECS[kind];
     const ent = new VehicleEntity(spec, this.scene);
     ent.setDriver(kind === "rickshaw" ? "rickshawalla" : kind === "police" ? "police" : "driver");
