@@ -1669,8 +1669,19 @@ function hoarding(
   const y0 = roof + 1.4 + r() * 0.8, y1 = y0 + bh;
   const u0 = (slot % 2) * 0.5, v1 = 1 - Math.floor(slot / 2) * 0.25;
   wallQuad(boards, ax, az, bx, bz, y0, y1, nx, nz, u0, u0 + 0.5, v1 - 0.25, v1, 1, 1, 1, 0, true);
-  const dk = 0.2;
-  wallQuad(frames, ax, az, bx, bz, y0, y1, -nx, -nz, 0, 1, 0, 1, dk, dk, dk * 1.05, 0.08); // back of the board
+  const dk = 0.2, st = 0.62; // painted backing sheet, galvanised steel frame
+  wallQuad(frames, ax, az, bx, bz, y0, y1, -nx, -nz, 0, 1, 0, 1, 0.46, 0.46, 0.47, 0.08); // back of the board
+  // the framing seen from behind: rails and studs standing proud of the sheet, each catching light and shadow
+  const bkx = -nx * 0.32, bkz = -nz * 0.32;
+  for (const f of [0.06, 0.5, 0.94]) {
+    const y = y0 + bh * f;
+    wallQuad(frames, ax + bkx, az + bkz, bx + bkx, bz + bkz, y - 0.07, y + 0.07, -nx, -nz, 0, 1, 0, 1, st, st, st, 0.06);
+  }
+  const studs = Math.max(3, Math.round(bw / 1.6));
+  for (let k = 0; k <= studs; k++) {
+    const t = k / studs, cx = ax + ex * bw * t + bkx, cz = az + ez * bw * t + bkz;
+    wallQuad(frames, cx - ex * 0.06, cz - ez * 0.06, cx + ex * 0.06, cz + ez * 0.06, y0, y1, -nx, -nz, 0, 1, 0, 1, st, st, st, 0);
+  }
   wallQuad(frames, ax, az, bx, bz, y0 - 0.2, y0, nx, nz, 0, 1, 0, 1, dk, dk, dk, 0.05); // service ledge
   for (const t of [0.22, 0.78]) {
     const px = ax + ex * bw * t - nx * 0.25, pz = az + ez * bw * t - nz * 0.25, w = 0.12;
