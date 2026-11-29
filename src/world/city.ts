@@ -500,15 +500,38 @@ export class City {
     const rails = this.railRuns.get(t.key);
     if (rails) {
       const bed = new GeoBuilder();
+      const slab = new GeoBuilder(); // elevated metro runs on a concrete slab track, not ballast
       const steel = new GeoBuilder();
+      const masts: THREE.Matrix4[] = [];
       for (const { t: kind, p, e } of rails) {
-        ribbon(bed, p, 4.2, 0.04, 3, undefined, e);
+        ribbon(e ? slab : bed, p, e ? 3.2 : 4.2, 0.04, 3, undefined, e);
+        if (e && (kind === "subway" || kind === "light_rail")) {
+          // overhead-line masts with their cantilever over the track, every ~50 m
+          let next = 25, run = 0;
+          for (let i = 0; i + 1 < p.length / 2; i++) {
+            const ax = p[i * 2], az = p[i * 2 + 1], bx = p[i * 2 + 2], bz = p[i * 2 + 3];
+            const L = Math.hypot(bx - ax, bz - az);
+            if (L < 0.01) continue;
+            const dx = (bx - ax) / L, dz = (bz - az) / L;
+            for (; next < run + L; next += 50) {
+              const d = next - run, y = e[i] + (e[i + 1] - e[i]) * (d / L);
+              masts.push(new THREE.Matrix4().compose(
+                new THREE.Vector3(ax + dx * d + dz * 2.5, y, az + dz * d - dx * 2.5),
+                new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(dx, dz)),
+                new THREE.Vector3(1, 1, 1),
+              ));
+            }
+            run += L;
+          }
+        }
         ribbon(steel, offsetLine(p, 0.72), 0.12, 0.2, 4, undefined, e);
         ribbon(steel, offsetLine(p, -0.72), 0.12, 0.2, 4, undefined, e);
         if (e) elevatedDeck(ev, p, e, kind === "subway" || kind === "light_rail" ? 5.6 : 5, 1.6, r);
       }
-      mesh(bed.build(false), this.M.ballast);
+      if (bed.count) mesh(bed.build(false), this.M.ballast);
+      if (slab.count) mesh(slab.build(false), this.M.concrete);
       mesh(steel.build(false), this.M.rail);
+      inst(this.G.mast, this.M.mast, masts, true);
     }
     if (ev.deck.count) mesh(ev.deck.build(false), this.M.concrete, true);
     inst(this.G.unit, this.M.concrete, ev.piers, true);
@@ -1460,6 +1483,7 @@ function makeMaterials() {
     ballast: new THREE.MeshStandardMaterial({ color: 0x5d564e, roughness: 1 }),
     concrete: new THREE.MeshStandardMaterial({ map: T.concreteTexture(), color: 0xd6d2ca, emissive: 0x1e1c19, roughness: 0.95, side: THREE.DoubleSide }),
     rail: new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 0.35, metalness: 0.8 }),
+    mast: new THREE.MeshStandardMaterial({ color: 0xa4a8aa, roughness: 0.6, metalness: 0.1 }),
     tank: new THREE.MeshStandardMaterial({ color: 0x1b1b1d, roughness: 0.6 }),
     blueTank: new THREE.MeshStandardMaterial({ color: 0x1e6bb8, roughness: 0.45 }),
     dome: new THREE.MeshStandardMaterial({ color: 0x2e7d4f, roughness: 0.45, metalness: 0.2 }),
@@ -1508,6 +1532,7 @@ function makeSharedGeometry() {
     minaret: new THREE.CylinderGeometry(0.6, 0.8, 1, 10),
     cap: new THREE.ConeGeometry(0.9, 2, 10),
     trunk: new THREE.CylinderGeometry(0.18, 0.28, 4, 6).translate(0, 2, 0),
+    mast: overheadMast(),
     crown: canopy(),
     leaves: leafCards(),
     cart: hawkerCart(),
@@ -1924,6 +1949,19 @@ function umbrella(): THREE.BufferGeometry {
     new THREE.ConeGeometry(1.25, 0.45, 8, 1, true).translate(0, 2.35, 0),
     new THREE.CylinderGeometry(0.025, 0.025, 2.3, 5).translate(0, 1.15, 0),
   ]);
+}
+
+/**
+ * An overhead-line mast on a metro viaduct, at the deck edge (local +x is away from the track): an
+ * H-section post with a cantilever arm and a dropper reaching back over the track's centreline.
+ */
+function overheadMast(): THREE.BufferGeometry {
+  return mergeGeometries([
+    new THREE.BoxGeometry(0.25, 6.2, 0.25).translate(0, 3.1, 0),
+    new THREE.BoxGeometry(2.9, 0.12, 0.12).translate(-1.35, 5.6, 0),
+    new THREE.BoxGeometry(2.7, 0.08, 0.08).translate(-1.3, 4.9, 0).rotateZ(0),
+    new THREE.BoxGeometry(0.06, 0.8, 0.06).translate(-2.5, 5.2, 0),
+  ])!;
 }
 
 /** Leaf clusters a crown is built from: [x, y, z, radius]. */
