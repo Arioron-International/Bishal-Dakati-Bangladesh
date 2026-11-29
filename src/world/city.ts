@@ -259,7 +259,7 @@ export class City {
       .then((d) => {
         this.inflight--;
         if (t.state !== "fetching") return;
-        t.data = this.filler.extend(t.i, t.j, d);
+        t.data = this.filler.extend(t.i, t.j, saneHeights(d));
         t.state = "ready";
       });
   }
@@ -1440,6 +1440,38 @@ export class City {
     }
     if (this.signalHeads.instanceColor) this.signalHeads.instanceColor.needsUpdate = true;
   }
+}
+
+/** Buildings whose satellite height is known to be wrong, by OSM name: corrected height in metres. */
+const HEIGHT_FIX: Record<string, number> = {
+  // a low DMC staff building beside the Central Shaheed Minar; the 2.5D raster gives it 51 m
+  "3rd class Workers associatioon of DMC, and medical store": 9,
+};
+
+/**
+ * Repair satellite heights that no real building has. The 2.5D raster sometimes hands a tall neighbour's
+ * (or a tree's) height to a sliver of a footprint, which then stands as a 90 m needle on a 25 m² plot. No
+ * Dhaka building is much more than four times as tall as it is wide, so cap the height at that, and apply
+ * the hand corrections above.
+ */
+export function saneHeights(d: TileData): TileData {
+  for (const b of d.buildings) {
+    const fix = b.n ? HEIGHT_FIX[b.n] : undefined;
+    if (fix !== undefined) {
+      b.h = fix;
+      continue;
+    }
+    if (b.h < 16) continue;
+    const p = b.p, n = p.length / 2;
+    let a = 0;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      a += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1];
+    }
+    const cap = Math.max(16, 4 * Math.sqrt(Math.abs(a) / 2));
+    if (b.h > cap) b.h = Math.round(cap / 3.2) * 3.2;
+  }
+  return d;
 }
 
 const potKey = (x: number, z: number) => `${Math.floor(x / 20)},${Math.floor(z / 20)}`;
