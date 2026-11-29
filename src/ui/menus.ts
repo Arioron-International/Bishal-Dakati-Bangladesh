@@ -13,13 +13,13 @@ const TIPS: [string, string][] = [
   ["TIP", "Bangladesh drives on the left. The traffic doesn't care, but the police might."],
   ["টিপস", "রিকশাওয়ালা মামার সাথে ভাড়া নিয়ে তর্ক করবেন না। উনি জিতবেন।"],
   ["TIP", "Potholes on Dhaka roads are real. Hit one at 80 km/h and your suspension will remember it."],
-  ["TIP", "Press F next to any vehicle to take it. The driver will have opinions."],
+  ["TIP", "Press F, or gamepad Y, next to any vehicle to take it. The driver will have opinions."],
   ["টিপস", "বৃষ্টি হলে রাস্তা পিচ্ছিল। আর হাতিরঝিলের দিকে গেলে সাঁতার জানা ভালো।"],
   ["TIP", "Lose the police by breaking line of sight. Narrow lanes in old neighbourhoods are your friend."],
-  ["TIP", "Tab switches between Mushfiq and Meherin when you're not on a job."],
+  ["TIP", "Tab (gamepad RB) switches between Mushfiq and Meherin when you're not on a job."],
   ["TIP", "CNGs are small, nippy and fit through traffic. Buses are big, slow and win every argument."],
   ["টিপস", "ট্রাফিক সিগন্যাল সাজানোর জন্য। কেউ মানে না। তবুও সাবধান।"],
-  ["TIP", "Open the map with M and click anywhere to set a GPS waypoint."],
+  ["TIP", "Open the map with M or gamepad Back, then click anywhere to set a GPS waypoint."],
   ["TIP", "The city is built from real OpenStreetMap data of central Dhaka. Your neighbourhood might be in here."],
 ];
 
