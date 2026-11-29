@@ -1,0 +1,30 @@
+name: Bug
+description: Something in the game is broken, slow or confusing
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: The steps, and where in the city (the area name from the HUD, or the coordinates).
+      placeholder: |
+        1. Start free roam
+        2. Drive a CNG north up Kazi Nazrul Islam Avenue
+        3. ...
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: Chrome 140 on Windows 11, laptop with integrated graphics
+  - type: textarea
+    id: shots
+    attributes:
+      label: Screenshots or console errors
+      description: Drag images in. For errors, open the browser console (F12) and paste what's red.

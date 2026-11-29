@@ -242,6 +242,13 @@ This is fiction. All posters, billboards, brands, parties, politicians and chara
 
 Map data © OpenStreetMap contributors ([ODbL](https://opendatacommons.org/licenses/odbl/)); Overture Maps Foundation; building heights from Google Open Buildings 2.5D Temporal ([CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
 
+## Contributing
+
+New landmarks, map fixes, Bangla dialogue, vehicles and bug reports are all welcome. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md) and the issues labelled
+[`good first issue`](https://github.com/Arioron-International/Bishal-Dakati-Bangladesh/labels/good%20first%20issue).
+Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## License
 
 The game's code, models, textures and other original work are licensed under [Creative Commons Attribution 4.0 International](LICENSE) (CC-BY-4.0). The map data keeps its own licenses, listed above: OpenStreetMap data stays under the ODbL.
