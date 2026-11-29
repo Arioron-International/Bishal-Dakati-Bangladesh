@@ -233,7 +233,7 @@ kbd, .key { display: inline-block; min-width: 20px; padding: 0 6px; margin: 0 2p
 #age-gate button { display: block; width: 100%; margin-top: 8px; padding: 10px; border: 2px solid var(--line); background: none; color: var(--text); font: 700 15px var(--body); cursor: pointer; }
 #age-gate button.primary { background: var(--yellow); border-color: var(--ink); color: var(--ink); }
 
-#webgl-error { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 40px; background: #111114; color: #fff; font-family: var(--body); z-index: 200; }
+#webgl-error, #startup-error { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 40px; background: #111114; color: #fff; font-family: var(--body); z-index: 200; }
 
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pop { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: scale(1); } }
