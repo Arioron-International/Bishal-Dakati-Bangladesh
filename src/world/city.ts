@@ -563,6 +563,65 @@ export class City {
     for (const n of G.nodes) if (n.major && n.y <= 0.5) push(this.junctionsByTile, tileKey(...tileOf(n.x, n.z, S)), n);
   }
 
+  /**
+   * What people keep on a Dhaka roof: a washing line strung between two posts with saris, lungis and
+   * shirts drying on it, and potted plants (tulsi, chilli, bougainvillea) lined along the parapet.
+   */
+  private roofLife(b: GeoBuilder, p: number[], cx: number, cz: number, h: number, ang: number, r: () => number, area: number): void {
+    const tx = Math.cos(ang), tz = -Math.sin(ang), nx = -tz, nz = tx;
+    const inside = (x: number, z: number) => pointInPoly(x, z, p);
+    // big roofs (offices, markets, garment floors) collect plant: AC condensers, vent boxes, solar panels
+    const bb = bbox(p);
+    for (let k = area > 400 ? Math.min(10, Math.floor(area / 220)) : 0; k > 0; k--) {
+      const x = bb.minX + r() * (bb.maxX - bb.minX), z = bb.minZ + r() * (bb.maxZ - bb.minZ);
+      if (!inside(x, z) || !inside(x + 1.5, z + 1.5) || !inside(x - 1.5, z - 1.5)) continue;
+      const kind = r();
+      if (kind < 0.5) rbox(b, x, z, h + 0.35, tx, tz, 0.45, 0.35, 0.3, 0.78, 0.79, 0.78); // AC condenser
+      else if (kind < 0.75) rbox(b, x, z, h + 0.6, tx, tz, 0.6, 0.6, 0.6, 0.55, 0.56, 0.55); // vent / lift motor box
+      else {
+        // a tilted solar panel on a frame
+        rbox(b, x, z, h + 0.45, tx, tz, 1.0, 0.04, 0.55, 0.1, 0.14, 0.24);
+        rbox(b, x, z, h + 0.2, tx, tz, 0.9, 0.2, 0.05, 0.4, 0.4, 0.4);
+      }
+    }
+    if (r() < 0.3) {
+      // washing line across the roof, off the stair hut
+      const off = (r() < 0.5 ? -1 : 1) * (3 + r() * 2), len = 4 + r() * 4;
+      const ax = cx + nx * off - tx * len / 2, az = cz + nz * off - tz * len / 2;
+      const bx = ax + tx * len, bz = az + tz * len;
+      if (inside(ax, az) && inside(bx, bz)) {
+        for (const [x, z] of [[ax, az], [bx, bz]]) rbox(b, x, z, h + 1, tx, tz, 0.04, 1, 0.04, 0.3, 0.3, 0.3);
+        rbox(b, (ax + bx) / 2, (az + bz) / 2, h + 1.95, tx, tz, len / 2, 0.01, 0.01, 0.15, 0.15, 0.15);
+        const cloth: [number, number, number][] = [
+          [0.75, 0.1, 0.15], [0.1, 0.3, 0.65], [0.95, 0.75, 0.15], [0.1, 0.5, 0.3], [0.9, 0.9, 0.88], [0.6, 0.15, 0.5], [0.95, 0.45, 0.1], [0.2, 0.2, 0.25],
+        ];
+        for (let d = 0.4; d < len - 0.5; ) {
+          const w = 0.4 + r() * 0.6, hang = 0.5 + r() * 0.7, [cr, cg, cb] = cloth[(r() * cloth.length) | 0];
+          // one cloth: a card hung from the line, coloured on both faces
+          const x1 = ax + tx * d, z1 = az + tz * d, x2 = x1 + tx * w, z2 = z1 + tz * w;
+          wallQuad(b, x1, z1, x2, z2, h + 1.95 - hang, h + 1.95, nx, nz, 0, 0, 0, 0, cr, cg, cb);
+          wallQuad(b, x2, z2, x1, z1, h + 1.95 - hang, h + 1.95, -nx, -nz, 0, 0, 0, 0, cr * 0.8, cg * 0.8, cb * 0.8);
+          d += w + 0.1 + r() * 0.4;
+        }
+      }
+    }
+    if (r() < 0.2) {
+      // a row of pots along one roof edge, set just inside it
+      const off = (r() < 0.5 ? -1 : 1), n = 2 + ((r() * 4) | 0);
+      for (let k = 0; k < n; k++) {
+        const along = (k - n / 2) * 0.9 + (r() - 0.5) * 0.3;
+        let x = cx + tx * along, z = cz + tz * along;
+        // walk out toward the parapet and stop just inside it
+        for (let s = 0; s < 24 && inside(x + nx * off * 0.8, z + nz * off * 0.8); s++) { x += nx * off * 0.5; z += nz * off * 0.5; }
+        if (!inside(x, z)) continue;
+        rbox(b, x, z, h + 0.18, tx, tz, 0.2, 0.18, 0.2, 0.55, 0.27, 0.16);
+        const g = 0.25 + r() * 0.2, ph = 0.25 + r() * 0.45;
+        const flower = r() < 0.2;
+        rbox(b, x, z, h + 0.36 + ph / 2, tx, tz, 0.26, ph / 2, 0.26, flower ? 0.75 : g * 0.5, flower ? 0.2 : g, flower ? 0.45 : g * 0.35);
+      }
+    }
+  }
+
   /** Green street-name blades on a post at junctions of two named roads, in Bangla and English. */
   private buildStreetSigns(t: Tile, names: NameSigns, mesh: MeshFn): void {
     this.ensureJunctions();
@@ -902,8 +961,8 @@ export class City {
       const rs = 0.72 + r() * 0.3;
       const shedRoof = h <= 4.5 && r() < 0.5;
       const rr = shedRoof ? 0.68 + r() * 0.22 : rs;
-      const rg = shedRoof ? 0.36 + r() * 0.22 : rs * 0.96;
-      const rb = shedRoof ? 0.30 + r() * 0.15 : rs * 0.92;
+      const rg = shedRoof ? 0.36 + r() * 0.22 : rs * 0.99;
+      const rb = shedRoof ? 0.30 + r() * 0.15 : rs * 0.98;
       for (const pt of pts) roofs.vert(pt.x, h, pt.y, 0, 1, 0, pt.x / 32, pt.y / 32, rr, rg, rb);
       for (const [a, c, e] of faces) upTri(roofs, base + a, base + c, base + e);
 
@@ -925,6 +984,7 @@ export class City {
         if (r() < 0.45) blueTanks.push(tm);
         else tanks.push(tm);
       }
+      if (b.k !== "m" && parapet && h > 6 && area > 60) this.roofLife(frames, p, cx, cz, h, mainAng, r, area);
     }
 
     if (walls.count) mesh(walls.build(true), this.M.wall, true);
@@ -1627,6 +1687,22 @@ class NameSigns {
 }
 
 /** An oriented box: centre (cx, cy, cz), long axis (tx, tz), half sizes along it, up, and across. */
+/** `obox` without its underside, for things that sit on a roof or the ground and are never seen from below. */
+function rbox(
+  b: GeoBuilder, cx: number, cz: number, cy: number, tx: number, tz: number,
+  ha: number, hh: number, hc: number, r: number, g: number, bl: number,
+): void {
+  const nx = -tz, nz = tx;
+  const P = (sa: number, sc: number): [number, number] => [cx + tx * ha * sa + nx * hc * sc, cz + tz * ha * sa + nz * hc * sc];
+  const y0 = cy - hh, y1 = cy + hh;
+  const c = [P(-1, -1), P(1, -1), P(1, 1), P(-1, 1)];
+  const sides: [number, number, number, number][] = [[0, 1, -nx, -nz], [1, 2, tx, tz], [2, 3, nx, nz], [3, 0, -tx, -tz]];
+  for (const [i, j, ox, oz] of sides) wallQuad(b, c[i][0], c[i][1], c[j][0], c[j][1], y0, y1, ox, oz, 0, 0, 0, 0, r, g, bl);
+  const top = c.map(([x, z]) => b.vert(x, y1, z, 0, 1, 0, 0, 0, r, g, bl));
+  upTri(b, top[0], top[1], top[2]);
+  upTri(b, top[0], top[2], top[3]);
+}
+
 function obox(
   b: GeoBuilder, cx: number, cz: number, cy: number, tx: number, tz: number,
   ha: number, hh: number, hc: number, r: number, g: number, bl: number,

@@ -512,7 +512,7 @@ export function glassFacadeTextures(): { map: THREE.CanvasTexture; emissive: THR
 export function roofTexture(): THREE.CanvasTexture {
   const [c, g] = canvas(512, 512);
   const r = rng(31);
-  g.fillStyle = "#aaa8a2";
+  g.fillStyle = "#a6a7a5";
   g.fillRect(0, 0, 512, 512);
   // re-screeded patches, lighter and darker
   for (let i = 0; i < 26; i++) {
@@ -520,22 +520,22 @@ export function roofTexture(): THREE.CanvasTexture {
     g.fillRect(r() * 512, r() * 512, 30 + r() * 120, 30 + r() * 120);
   }
   // monsoon mould: soft dark blooms
-  for (let i = 0; i < 40; i++) {
-    const x = r() * 512, y = r() * 512, rad = 15 + r() * 70;
+  for (let i = 0; i < 30; i++) {
+    const x = r() * 512, y = r() * 512, rad = 15 + r() * 60;
     const gr = g.createRadialGradient(x, y, 0, x, y, rad);
-    gr.addColorStop(0, `rgba(48,50,44,${0.25 + r() * 0.3})`);
+    gr.addColorStop(0, `rgba(58,60,54,${0.1 + r() * 0.16})`);
     gr.addColorStop(1, "rgba(48,50,44,0)");
     g.fillStyle = gr;
     g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
   }
   // tar-sealed cracks
-  g.strokeStyle = "rgba(30,30,30,0.5)";
-  for (let i = 0; i < 14; i++) {
-    g.lineWidth = 1 + r() * 2;
+  g.strokeStyle = "rgba(40,40,38,0.28)";
+  for (let i = 0; i < 8; i++) {
+    g.lineWidth = 0.8;
     g.beginPath();
     let x = r() * 512, y = r() * 512;
     g.moveTo(x, y);
-    for (let k = 0; k < 6; k++) { x += (r() - 0.5) * 50; y += (r() - 0.5) * 50; g.lineTo(x, y); }
+    for (let k = 0; k < 5; k++) { x += (r() - 0.5) * 28; y += (r() - 0.5) * 28; g.lineTo(x, y); }
     g.stroke();
   }
   noise(g, 512, 512, 30000, r, 0.16, 90, 210);
