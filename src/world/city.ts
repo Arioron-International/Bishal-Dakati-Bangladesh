@@ -181,6 +181,7 @@ export class City {
     for (const a of data.parks) this.bigAreas.push({ a, box: bbox(a.p), park: true });
     for (const a of data.water) this.bigAreas.push({ a, box: bbox(a.p), park: false });
     registerPlaces(data.places);
+    this.ensureJunctions(); // once, at load, not inside the first tile's frame budget
   }
 
   static async load(
@@ -258,7 +259,7 @@ export class City {
       .then((d) => {
         this.inflight--;
         if (t.state !== "fetching") return;
-        t.data = this.filler.extend(t.i, t.j, d);
+        t.data = this.filler.extend(t.i, t.j, saneHeights(d));
         t.state = "ready";
       });
   }
@@ -353,7 +354,7 @@ export class City {
       // ground would show through roads a few centimetres above it
       new THREE.PlaneGeometry(w, h, Math.ceil(w / 250), Math.ceil(h / 250)),
       // pushed back in depth so roads, pavements and parks a few cm above never lose a depth tie to it
-      new THREE.MeshStandardMaterial({ map: tex, roughness: 1, color: 0xd4cbb8, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }),
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 1, color: 0xbcc0c2, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
@@ -470,6 +471,7 @@ export class City {
     // roads, pavements, railway; flyovers, ramps and the metro viaduct on concrete decks and piers
     const runs = this.roadRuns.get(t.key) ?? [];
     const road = new GeoBuilder();
+    const lane = new GeoBuilder(); // narrow lanes and gullies: unmarked
     const walk = new GeoBuilder();
     const kerb = new GeoBuilder();
     const median = new GeoBuilder();
@@ -479,7 +481,8 @@ export class City {
     const ev: Elevated = { deck: new GeoBuilder(), col: new GeoBuilder(), piers: [], caps: [] };
     for (const run of runs) {
       const rd = this.data.roads[run.road];
-      ribbon(road, run.p, rd.w, (ROAD_Y[rd.t] ?? 0.05) + (run.road % 7) * 0.0008, 16, undefined, run.e);
+      const unmarked = !run.e && (rd.w < 6.5 || rd.t === "service" || rd.t === "living_street" || rd.t === "track");
+      ribbon(unmarked ? lane : road, run.p, rd.w, (ROAD_Y[rd.t] ?? 0.05) + (run.road % 7) * 0.0008, 16, undefined, run.e);
       if (run.e) elevatedDeck(ev, run.p, run.e, rd.w, 1.1, r);
       else if (MAJOR_TYPES.has(rd.t) && !rd.t.endsWith("_link")) {
         ribbon(walk, run.p, rd.w + 8, 0.03, 4);
@@ -488,6 +491,7 @@ export class City {
       }
     }
     if (road.count) mesh(road.build(false), this.M.asphalt);
+    if (lane.count) mesh(lane.build(false), this.M.lane);
     const zebra = this.zebras(t);
     if (zebra.count) mesh(zebra.build(false), this.M.zebra).receiveShadow = true;
     if (walk.count) mesh(walk.build(false), this.M.paver);
@@ -499,15 +503,38 @@ export class City {
     const rails = this.railRuns.get(t.key);
     if (rails) {
       const bed = new GeoBuilder();
+      const slab = new GeoBuilder(); // elevated metro runs on a concrete slab track, not ballast
       const steel = new GeoBuilder();
+      const masts: THREE.Matrix4[] = [];
       for (const { t: kind, p, e } of rails) {
-        ribbon(bed, p, 4.2, 0.04, 3, undefined, e);
+        ribbon(e ? slab : bed, p, e ? 3.2 : 4.2, 0.04, 3, undefined, e);
+        if (e && (kind === "subway" || kind === "light_rail")) {
+          // overhead-line masts with their cantilever over the track, every ~50 m
+          let next = 25, run = 0;
+          for (let i = 0; i + 1 < p.length / 2; i++) {
+            const ax = p[i * 2], az = p[i * 2 + 1], bx = p[i * 2 + 2], bz = p[i * 2 + 3];
+            const L = Math.hypot(bx - ax, bz - az);
+            if (L < 0.01) continue;
+            const dx = (bx - ax) / L, dz = (bz - az) / L;
+            for (; next < run + L; next += 50) {
+              const d = next - run, y = e[i] + (e[i + 1] - e[i]) * (d / L);
+              masts.push(new THREE.Matrix4().compose(
+                new THREE.Vector3(ax + dx * d + dz * 2.5, y, az + dz * d - dx * 2.5),
+                new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(dx, dz)),
+                new THREE.Vector3(1, 1, 1),
+              ));
+            }
+            run += L;
+          }
+        }
         ribbon(steel, offsetLine(p, 0.72), 0.12, 0.2, 4, undefined, e);
         ribbon(steel, offsetLine(p, -0.72), 0.12, 0.2, 4, undefined, e);
         if (e) elevatedDeck(ev, p, e, kind === "subway" || kind === "light_rail" ? 5.6 : 5, 1.6, r);
       }
-      mesh(bed.build(false), this.M.ballast);
+      if (bed.count) mesh(bed.build(false), this.M.ballast);
+      if (slab.count) mesh(slab.build(false), this.M.concrete);
       mesh(steel.build(false), this.M.rail);
+      inst(this.G.mast, this.M.mast, masts, true);
     }
     if (ev.deck.count) mesh(ev.deck.build(false), this.M.concrete, true);
     inst(this.G.unit, this.M.concrete, ev.piers, true);
@@ -560,6 +587,65 @@ export class City {
     for (const e of G.edges) push(this.incoming, e.b, e);
     this.junctionsByTile = new Map();
     for (const n of G.nodes) if (n.major && n.y <= 0.5) push(this.junctionsByTile, tileKey(...tileOf(n.x, n.z, S)), n);
+  }
+
+  /**
+   * What people keep on a Dhaka roof: a washing line strung between two posts with saris, lungis and
+   * shirts drying on it, and potted plants (tulsi, chilli, bougainvillea) lined along the parapet.
+   */
+  private roofLife(b: GeoBuilder, p: number[], cx: number, cz: number, h: number, ang: number, r: () => number, area: number): void {
+    const tx = Math.cos(ang), tz = -Math.sin(ang), nx = -tz, nz = tx;
+    const inside = (x: number, z: number) => pointInPoly(x, z, p);
+    // big roofs (offices, markets, garment floors) collect plant: AC condensers, vent boxes, solar panels
+    const bb = area > 400 ? bbox(p) : null;
+    for (let k = bb ? Math.min(10, Math.floor(area / 220)) : 0; bb && k > 0; k--) {
+      const x = bb.minX + r() * (bb.maxX - bb.minX), z = bb.minZ + r() * (bb.maxZ - bb.minZ);
+      if (!inside(x, z) || !inside(x + 1.5, z + 1.5) || !inside(x - 1.5, z - 1.5)) continue;
+      const kind = r();
+      if (kind < 0.5) rbox(b, x, z, h + 0.35, tx, tz, 0.45, 0.35, 0.3, 0.78, 0.79, 0.78); // AC condenser
+      else if (kind < 0.75) rbox(b, x, z, h + 0.6, tx, tz, 0.6, 0.6, 0.6, 0.55, 0.56, 0.55); // vent / lift motor box
+      else {
+        // a tilted solar panel on a frame
+        rbox(b, x, z, h + 0.45, tx, tz, 1.0, 0.04, 0.55, 0.1, 0.14, 0.24);
+        rbox(b, x, z, h + 0.2, tx, tz, 0.9, 0.2, 0.05, 0.4, 0.4, 0.4);
+      }
+    }
+    if (r() < 0.3) {
+      // washing line across the roof, off the stair hut
+      const off = (r() < 0.5 ? -1 : 1) * (3 + r() * 2), len = 4 + r() * 4;
+      const ax = cx + nx * off - tx * len / 2, az = cz + nz * off - tz * len / 2;
+      const bx = ax + tx * len, bz = az + tz * len;
+      if (inside(ax, az) && inside(bx, bz)) {
+        for (const [x, z] of [[ax, az], [bx, bz]]) rbox(b, x, z, h + 1, tx, tz, 0.04, 1, 0.04, 0.3, 0.3, 0.3);
+        rbox(b, (ax + bx) / 2, (az + bz) / 2, h + 1.95, tx, tz, len / 2, 0.01, 0.01, 0.15, 0.15, 0.15);
+        const cloth: [number, number, number][] = [
+          [0.75, 0.1, 0.15], [0.1, 0.3, 0.65], [0.95, 0.75, 0.15], [0.1, 0.5, 0.3], [0.9, 0.9, 0.88], [0.6, 0.15, 0.5], [0.95, 0.45, 0.1], [0.2, 0.2, 0.25],
+        ];
+        for (let d = 0.4; d < len - 0.5; ) {
+          const w = 0.4 + r() * 0.6, hang = 0.5 + r() * 0.7, [cr, cg, cb] = cloth[(r() * cloth.length) | 0];
+          // one cloth: a card hung from the line, coloured on both faces
+          const x1 = ax + tx * d, z1 = az + tz * d, x2 = x1 + tx * w, z2 = z1 + tz * w;
+          wallQuad(b, x1, z1, x2, z2, h + 1.95 - hang, h + 1.95, nx, nz, 0, 0, 0, 0, cr, cg, cb);
+          wallQuad(b, x2, z2, x1, z1, h + 1.95 - hang, h + 1.95, -nx, -nz, 0, 0, 0, 0, cr * 0.8, cg * 0.8, cb * 0.8);
+          d += w + 0.1 + r() * 0.4;
+        }
+      }
+    }
+    if (r() < 0.2) {
+      // a row of pots along one roof edge, set just inside it
+      const off = (r() < 0.5 ? -1 : 1), n = 2 + ((r() * 4) | 0);
+      for (let k = 0; k < n; k++) {
+        const along = (k - n / 2) * 0.9 + (r() - 0.5) * 0.3;
+        // out toward one roof edge, kept only where it is still on the roof
+        const out = off * (2.5 + r() * 2.5);
+        const x = cx + tx * along + nx * out, z = cz + tz * along + nz * out;
+        if (!inside(x, z)) continue;
+        rbox(b, x, z, h + 0.18, tx, tz, 0.2, 0.18, 0.2, 0.55, 0.27, 0.16);
+        const g = 0.25 + r() * 0.2, ph = 0.25 + r() * 0.45;
+        const flower = r() < 0.2;
+        rbox(b, x, z, h + 0.36 + ph / 2, tx, tz, 0.26, ph / 2, 0.26, flower ? 0.75 : g * 0.5, flower ? 0.2 : g, flower ? 0.45 : g * 0.35);
+      }
+    }
   }
 
   /** Green street-name blades on a post at junctions of two named roads, in Bangla and English. */
@@ -827,7 +913,7 @@ export class City {
               const idx = names.add(b.n, "", b.k === "m" ? "mosque" : "building", true);
               if (idx >= 0) {
                 named = true;
-                const bw = Math.min(len - 1, Math.max(6, Math.min(18, b.n.length * 0.45))), s0 = (len - bw) / 2;
+                const bw = Math.min(len - 1, Math.max(6, Math.min(h > 30 ? 26 : 18, b.n.length * 0.45 + h * 0.12))), s0 = (len - bw) / 2;
                 const top = h - 0.5, bh = bw / 8;
                 names.quad(idx, x1 + ex * s0, z1 + ez * s0, x1 + ex * (s0 + bw), z1 + ez * (s0 + bw), top - bh, top, nx, nz, 0.62);
               }
@@ -837,6 +923,14 @@ export class City {
             if (!isGlass && b.k !== "m") {
               const lc = Math.min(1, cr * 1.04), lg = Math.min(1, cg * 1.04), lb = Math.min(1, cb * 1.04);
               for (let y = 2 * 3.2 - 0.4; y < h - 0.6; y += 3.2) ledge(roofs, x1, z1, x2, z2, nx, nz, y, 0.55, 0.12, lc, lg, lb);
+              // window AC units hung on the street face here and there
+              if (len > 5)
+                for (let y = 3.2 + 1.1; y < h - 1.6; y += 3.2) {
+                  if (r() > 0.16) continue;
+                  const d = 1 + r() * (len - 2);
+                  const ax = x1 + ex * d + nx * 0.3, az = z1 + ez * d + nz * 0.3;
+                  rbox(frames, ax, az, y, ex, ez, 0.42, 0.28, 0.3, 0.86, 0.86, 0.84);
+                }
             }
             // a row of shops along the whole street side, each with its own signboard
             let s0 = 0.25;
@@ -897,12 +991,13 @@ export class City {
       for (let i = 0; i < n; i++) pts.push(new THREE.Vector2(p[i * 2], p[i * 2 + 1]));
       const faces = THREE.ShapeUtils.triangulateShape(pts, []);
       const base = roofs.count;
-      const rs = 0.88 + r() * 0.12;
+      // whitewashed, plain cement or long-weathered dark slabs
+      const rs = 0.72 + r() * 0.3;
       const shedRoof = h <= 4.5 && r() < 0.5;
       const rr = shedRoof ? 0.68 + r() * 0.22 : rs;
-      const rg = shedRoof ? 0.36 + r() * 0.22 : rs * 0.96;
-      const rb = shedRoof ? 0.30 + r() * 0.15 : rs * 0.92;
-      for (const pt of pts) roofs.vert(pt.x, h, pt.y, 0, 1, 0, pt.x / 8, pt.y / 8, rr, rg, rb);
+      const rg = shedRoof ? 0.36 + r() * 0.22 : rs * 0.99;
+      const rb = shedRoof ? 0.30 + r() * 0.15 : rs * 0.98;
+      for (const pt of pts) roofs.vert(pt.x, h, pt.y, 0, 1, 0, pt.x / 32, pt.y / 32, rr, rg, rb);
       for (const [a, c, e] of faces) upTri(roofs, base + a, base + c, base + e);
 
       const area = polyArea(p);
@@ -923,6 +1018,7 @@ export class City {
         if (r() < 0.45) blueTanks.push(tm);
         else tanks.push(tm);
       }
+      if (b.k !== "m" && parapet && h > 6 && area > 60) this.roofLife(frames, p, cx, cz, h, mainAng, r, area);
     }
 
     if (walls.count) mesh(walls.build(true), this.M.wall, true);
@@ -1293,6 +1389,8 @@ export class City {
     const ms = pts.map(([x, z, sc]) => m.compose(v.set(x, 0, z), q.setFromAxisAngle(up, r() * 6), s.set(sc, sc * (0.9 + r() * 0.4), sc)).clone());
     inst(this.G.trunk, this.M.trunk, ms, true);
     const crown = inst(this.G.crown, this.M.crown, ms, true)!;
+    // leaf cards around the solid core break its outline into foliage; no shadow (the core casts it)
+    const leaves = inst(this.G.leaves, this.M.leaves, ms, false)!;
     for (let k = 0; k < ms.length; k++) {
       const kind = r();
       // mostly deep tropical greens (mango, rain tree, mahogany), the odd flowering krishnachura
@@ -1302,6 +1400,7 @@ export class City {
         this.col.setRGB(g * (0.42 + r() * 0.2), g, g * (0.28 + r() * 0.12));
       }
       crown.setColorAt(k, this.col);
+      leaves.setColorAt(k, this.col.multiplyScalar(1.25));
     }
   }
 
@@ -1319,12 +1418,16 @@ export class City {
     this.signalTime += dt;
     for (const { m, k } of this.nightMats) m.emissiveIntensity = night * k;
     this.nightNow = night;
+    (this.M.water.userData.sky as { value: THREE.Color }).value.setRGB(0.77, 0.79, 0.76).multiplyScalar(1 - night * 0.9);
     for (const m of this.tileMats) m.emissiveIntensity = night * 1.1;
     // Pools sell the reach of lamps without the frame cost of a PointLight for every streetlight.
     this.M.pool.opacity = night * 0.82;
     this.M.asphalt.roughness = 0.92 - wet * 0.7;
     this.M.asphalt.metalness = wet * 0.25;
     this.M.asphalt.color.setScalar(1 - wet * 0.35);
+    this.M.lane.roughness = this.M.asphalt.roughness;
+    this.M.lane.metalness = this.M.asphalt.metalness;
+    this.M.lane.color.setScalar(0.95 * (1 - wet * 0.35));
     this.M.paver.roughness = 0.95 - wet * 0.5;
     // signal colours
     const red = new THREE.Color(3, 0.15, 0.1), green = new THREE.Color(0.1, 3, 0.4), amber = new THREE.Color(3, 1.6, 0.1);
@@ -1338,6 +1441,48 @@ export class City {
     }
     if (this.signalHeads.instanceColor) this.signalHeads.instanceColor.needsUpdate = true;
   }
+}
+
+/** Tallest unnamed building kept in the Old Dhaka core (Lalbagh to Sadarghat): twelve floors. */
+const OLD_DHAKA_MAX = 38.4;
+
+/** Buildings whose satellite height is known to be wrong, by OSM name: corrected height in metres. */
+const HEIGHT_FIX: Record<string, number> = {
+  // a low DMC staff building beside the Central Shaheed Minar; the 2.5D raster gives it 51 m
+  "3rd class Workers associatioon of DMC, and medical store": 9,
+};
+
+/**
+ * Repair satellite heights that no real building has. The 2.5D raster sometimes hands a tall neighbour's
+ * (or a tree's) height to a sliver of a footprint, which then stands as a 90 m needle on a 25 m² plot. No
+ * Dhaka building is much more than four times as tall as it is wide, so cap the height at that, and apply
+ * the hand corrections above.
+ */
+export function saneHeights(d: TileData): TileData {
+  for (const b of d.buildings) {
+    const fix = b.n ? HEIGHT_FIX[b.n] : undefined;
+    if (fix !== undefined) {
+      b.h = fix;
+      continue;
+    }
+    if (b.h < 16) continue;
+    const p = b.p, n = p.length / 2;
+    if (!b.n && b.h > OLD_DHAKA_MAX) {
+      // the old city is narrow plots of five to twelve storeys; an unnamed 20-storey glass tower there is raster noise
+      let cx = 0, cz = 0;
+      for (let i = 0; i < n; i++) { cx += p[i * 2]; cz += p[i * 2 + 1]; }
+      cx /= n; cz /= n;
+      if (cx > -900 && cx < 2300 && cz > 2700) b.h = OLD_DHAKA_MAX;
+    }
+    let a = 0;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      a += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1];
+    }
+    const cap = Math.max(16, 4 * Math.sqrt(Math.abs(a) / 2));
+    if (b.h > cap) b.h = Math.round(cap / 3.2) * 3.2;
+  }
+  return d;
 }
 
 const potKey = (x: number, z: number) => `${Math.floor(x / 20)},${Math.floor(z / 20)}`;
@@ -1355,11 +1500,13 @@ function makeMaterials() {
     map: facades.map, emissiveMap: facades.emissive, emissive: 0xffffff, emissiveIntensity: 0,
     roughnessMap: facades.rough, roughness: 0.8, vertexColors: true,
   });
+  weathered(wall);
   const bricks = T.facadeTextures(true);
   const brickWall = new THREE.MeshStandardMaterial({
     map: bricks.map, emissiveMap: bricks.emissive, emissive: 0xffffff, emissiveIntensity: 0,
     roughnessMap: bricks.rough, roughness: 0.9, vertexColors: true,
   });
+  weathered(brickWall);
   const glass = T.glassFacadeTextures();
   const glassWall = new THREE.MeshStandardMaterial({
     map: glass.map, emissiveMap: glass.emissive, emissive: 0xffffff, emissiveIntensity: 0,
@@ -1380,13 +1527,15 @@ function makeMaterials() {
     atlas, wall, brickWall, glassWall, street, banner, lampHead,
     roof: new THREE.MeshStandardMaterial({ map: T.roofTexture(), roughness: 0.9, vertexColors: true }),
     asphalt: new THREE.MeshStandardMaterial({ map: T.asphaltTexture(), roughness: 0.92, metalness: 0, color: 0xffffff }),
+    lane: new THREE.MeshStandardMaterial({ map: T.asphaltTexture(false), roughness: 0.92, metalness: 0, color: 0xf2f0ec }),
     paver: new THREE.MeshStandardMaterial({ map: T.paverTexture(), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }),
     kerb: new THREE.MeshStandardMaterial({ map: T.kerbTexture(), roughness: 0.85, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
     grass: new THREE.MeshStandardMaterial({ map: T.grassTexture(), roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }),
-    water: new THREE.MeshStandardMaterial({ map: T.waterTexture(), roughness: 0.08, metalness: 0.35, color: 0x9fb7ad }),
+    water: waterMaterial(),
     ballast: new THREE.MeshStandardMaterial({ color: 0x5d564e, roughness: 1 }),
-    concrete: new THREE.MeshStandardMaterial({ color: 0xa29d94, emissive: 0x2a2824, roughness: 0.95, side: THREE.DoubleSide }),
+    concrete: new THREE.MeshStandardMaterial({ map: T.concreteTexture(), color: 0xd6d2ca, emissive: 0x1e1c19, roughness: 0.95, side: THREE.DoubleSide }),
     rail: new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 0.35, metalness: 0.8 }),
+    mast: new THREE.MeshStandardMaterial({ color: 0xa4a8aa, roughness: 0.6, metalness: 0.1 }),
     tank: new THREE.MeshStandardMaterial({ color: 0x1b1b1d, roughness: 0.6 }),
     blueTank: new THREE.MeshStandardMaterial({ color: 0x1e6bb8, roughness: 0.45 }),
     dome: new THREE.MeshStandardMaterial({ color: 0x2e7d4f, roughness: 0.45, metalness: 0.2 }),
@@ -1405,7 +1554,8 @@ function makeMaterials() {
     pool: new THREE.MeshBasicMaterial({ map: radialTexture("rgba(255,185,92,1)"), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
     wire: new THREE.LineBasicMaterial({ color: 0x151515 }),
     trunk: new THREE.MeshStandardMaterial({ color: 0x4e3b2a, roughness: 1 }),
-    crown: new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }),
+    crown: new THREE.MeshStandardMaterial({ map: T.leafTexture(true), roughness: 1, emissive: 0x0e1508 }),
+    leaves: foliageMaterial(),
     night: [{ m: wall, k: 1.0 }, { m: brickWall, k: 1.0 }, { m: glassWall, k: 1.1 }, { m: street, k: 1.1 }, { m: banner, k: 0.45 }, { m: hoarding, k: 0.5 }, { m: lampHead, k: 8 }],
   };
 }
@@ -1434,7 +1584,9 @@ function makeSharedGeometry() {
     minaret: new THREE.CylinderGeometry(0.6, 0.8, 1, 10),
     cap: new THREE.ConeGeometry(0.9, 2, 10),
     trunk: new THREE.CylinderGeometry(0.18, 0.28, 4, 6).translate(0, 2, 0),
+    mast: overheadMast(),
     crown: canopy(),
+    leaves: leafCards(),
     cart: hawkerCart(),
     goods: goodsHeap(),
     umbrella: umbrella(),
@@ -1560,8 +1712,19 @@ function hoarding(
   const y0 = roof + 1.4 + r() * 0.8, y1 = y0 + bh;
   const u0 = (slot % 2) * 0.5, v1 = 1 - Math.floor(slot / 2) * 0.25;
   wallQuad(boards, ax, az, bx, bz, y0, y1, nx, nz, u0, u0 + 0.5, v1 - 0.25, v1, 1, 1, 1, 0, true);
-  const dk = 0.2;
-  wallQuad(frames, ax, az, bx, bz, y0, y1, -nx, -nz, 0, 1, 0, 1, dk, dk, dk * 1.05, 0.08); // back of the board
+  const dk = 0.2, st = 0.62; // painted backing sheet, galvanised steel frame
+  wallQuad(frames, ax, az, bx, bz, y0, y1, -nx, -nz, 0, 1, 0, 1, 0.46, 0.46, 0.47, 0.08); // back of the board
+  // the framing seen from behind: rails and studs standing proud of the sheet, each catching light and shadow
+  const bkx = -nx * 0.32, bkz = -nz * 0.32;
+  for (const f of [0.06, 0.5, 0.94]) {
+    const y = y0 + bh * f;
+    wallQuad(frames, ax + bkx, az + bkz, bx + bkx, bz + bkz, y - 0.07, y + 0.07, -nx, -nz, 0, 1, 0, 1, st, st, st, 0.06);
+  }
+  const studs = Math.max(3, Math.round(bw / 1.6));
+  for (let k = 0; k <= studs; k++) {
+    const t = k / studs, cx = ax + ex * bw * t + bkx, cz = az + ez * bw * t + bkz;
+    wallQuad(frames, cx - ex * 0.06, cz - ez * 0.06, cx + ex * 0.06, cz + ez * 0.06, y0, y1, -nx, -nz, 0, 1, 0, 1, st, st, st, 0);
+  }
   wallQuad(frames, ax, az, bx, bz, y0 - 0.2, y0, nx, nz, 0, 1, 0, 1, dk, dk, dk, 0.05); // service ledge
   for (const t of [0.22, 0.78]) {
     const px = ax + ex * bw * t - nx * 0.25, pz = az + ez * bw * t - nz * 0.25, w = 0.12;
@@ -1575,18 +1738,27 @@ function hoarding(
  * Real names for one tile's signs, gathered while the tile is built and drawn onto one sign sheet at the
  * end (the sheet's layout is only known once every name is in).
  */
-class NameSigns {
+export class NameSigns {
   static readonly MAX = 64;
   /** cells kept back for building and street names, so a busy bazaar's shops cannot crowd them out */
   reserved = 0;
-  private readonly names: { en: string; bn: string; kind: string }[] = [];
+  /** the sign cells in sheet order (read by tests) */
+  readonly names: { en: string; bn: string; kind: string }[] = [];
   private readonly quads: { i: number; c: number[]; nx: number; nz: number; off: number }[] = [];
 
-  /** Index of a new sign cell, or -1 when the sheet is full. */
+  private readonly seen = new Map<string, number>();
+
+  /** Index of the sign cell for this name (shared when the same name is signed twice), or -1 when the sheet is full. */
   add(en: string, bn: string, kind: string, priority = false): number {
+    // names mapped only in Bangla go on the Bangla line, in a Bangla face
+    if (!bn && /[\u0980-\u09FF]/.test(en)) [en, bn] = ["", en];
+    const key = `${en}|${bn}|${kind}`;
+    const had = this.seen.get(key);
+    if (had !== undefined) return had;
     if (this.names.length >= NameSigns.MAX - (priority ? 0 : this.reserved)) return -1;
     if (priority && this.reserved > 0) this.reserved--;
     this.names.push({ en, bn, kind });
+    this.seen.set(key, this.names.length - 1);
     return this.names.length - 1;
   }
 
@@ -1612,6 +1784,22 @@ class NameSigns {
 }
 
 /** An oriented box: centre (cx, cy, cz), long axis (tx, tz), half sizes along it, up, and across. */
+/** `obox` without its underside, for things that sit on a roof or the ground and are never seen from below. */
+function rbox(
+  b: GeoBuilder, cx: number, cz: number, cy: number, tx: number, tz: number,
+  ha: number, hh: number, hc: number, r: number, g: number, bl: number,
+): void {
+  const nx = -tz, nz = tx;
+  const P = (sa: number, sc: number): [number, number] => [cx + tx * ha * sa + nx * hc * sc, cz + tz * ha * sa + nz * hc * sc];
+  const y0 = cy - hh, y1 = cy + hh;
+  const c = [P(-1, -1), P(1, -1), P(1, 1), P(-1, 1)];
+  const sides: [number, number, number, number][] = [[0, 1, -nx, -nz], [1, 2, tx, tz], [2, 3, nx, nz], [3, 0, -tx, -tz]];
+  for (const [i, j, ox, oz] of sides) wallQuad(b, c[i][0], c[i][1], c[j][0], c[j][1], y0, y1, ox, oz, 0, 0, 0, 0, r, g, bl);
+  const top = c.map(([x, z]) => b.vert(x, y1, z, 0, 1, 0, 0, 0, r, g, bl));
+  upTri(b, top[0], top[1], top[2]);
+  upTri(b, top[0], top[2], top[3]);
+}
+
 function obox(
   b: GeoBuilder, cx: number, cz: number, cy: number, tx: number, tz: number,
   ha: number, hh: number, hc: number, r: number, g: number, bl: number,
@@ -1826,16 +2014,165 @@ function umbrella(): THREE.BufferGeometry {
   ]);
 }
 
-/** A faceted, lumpy canopy: four overlapping low-poly blobs instead of one smooth ball. */
+/**
+ * An overhead-line mast on a metro viaduct, at the deck edge (local +x is away from the track): an
+ * H-section post with a cantilever arm and a dropper reaching back over the track's centreline.
+ */
+function overheadMast(): THREE.BufferGeometry {
+  return mergeGeometries([
+    new THREE.BoxGeometry(0.25, 6.2, 0.25).translate(0, 3.1, 0),
+    new THREE.BoxGeometry(2.9, 0.12, 0.12).translate(-1.35, 5.6, 0),
+    new THREE.BoxGeometry(2.7, 0.08, 0.08).translate(-1.3, 4.9, 0).rotateZ(0),
+    new THREE.BoxGeometry(0.06, 0.8, 0.06).translate(-2.5, 5.2, 0),
+  ])!;
+}
+
+/**
+ * World-space weathering over the tiling facade texture: broad patches of older and newer paint, monsoon
+ * streaks running down the wall, and the splash grime of the street along the base. Being keyed to world
+ * position rather than UV, it breaks up the repeat and no two walls weather alike.
+ */
+function weathered(m: THREE.MeshStandardMaterial): void {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;")
+      .replace(
+        "#include <project_vertex>",
+        `#include <project_vertex>
+        {
+          vec4 wp = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+          wp = instanceMatrix * wp;
+          #endif
+          vWPos = (modelMatrix * wp).xyz;
+        }`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        varying vec3 vWPos;
+        float wHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float wNoise(vec3 x) {
+          vec3 i = floor(x), f = fract(x);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(wHash(i), wHash(i + vec3(1, 0, 0)), f.x), mix(wHash(i + vec3(0, 1, 0)), wHash(i + vec3(1, 1, 0)), f.x), f.y),
+                     mix(mix(wHash(i + vec3(0, 0, 1)), wHash(i + vec3(1, 0, 1)), f.x), mix(wHash(i + vec3(0, 1, 1)), wHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+        }`,
+      )
+      .replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+        {
+          vec3 wp = vWPos;
+          float patchy = wNoise(wp * 0.045) * 0.65 + wNoise(wp * 0.13) * 0.35;
+          diffuseColor.rgb *= 0.84 + 0.26 * patchy;
+          float col = wNoise(wp * vec3(1.6, 0.05, 1.6));
+          float streak = smoothstep(0.55, 0.9, col) * smoothstep(0.25, 0.6, wNoise(wp * vec3(0.25, 0.02, 0.25) + 5.0));
+          diffuseColor.rgb *= 1.0 - 0.3 * streak;
+          float edge = 0.8 + 0.9 * wNoise(wp * vec3(0.9, 0.0, 0.9) + 11.0);
+          float base = 1.0 - smoothstep(0.0, edge, wp.y);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.6, 0.56, 0.5), base * 0.75);
+        }`,
+      );
+  };
+}
+
+/**
+ * Rivers, lakes and canals. With no environment map a glossy surface reflects nothing and reads as black,
+ * so the water takes the hazy sky colour by Fresnel: dark and murky looking straight down, a pale band of
+ * reflected sky toward the far bank. `uniforms.sky` is dimmed at night by City.update.
+ */
+function waterMaterial(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ map: T.waterTexture(), roughness: 0.3, metalness: 0, color: 0xa9bdb4 });
+  const sky = { value: new THREE.Color(0xc4c9c2) };
+  m.userData.sky = sky;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.waterSky = sky;
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 waterSky;")
+      .replace(
+        "#include <opaque_fragment>",
+        `{
+          float fres = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 4.0);
+          outgoingLight = mix(outgoingLight, waterSky, 0.04 + 0.42 * fres);
+        }
+        #include <opaque_fragment>`,
+      );
+  };
+  return m;
+}
+
+/**
+ * Alpha-tested leaf cards. Mipmapping averages leaf and gap together, so far trees would fade below the
+ * alpha test and go bald; the alpha is scaled up with the mip level so a crown keeps its coverage at range.
+ */
+function foliageMaterial(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ map: T.leafTexture(), roughness: 0.85, alphaTest: 0.42, side: THREE.DoubleSide, emissive: 0x0e1508 });
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      "#include <alphatest_fragment>",
+      `{
+        vec2 px = vMapUv * 256.0;
+        float lod = max(0.0, 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))));
+        diffuseColor.a *= 1.0 + lod * 0.28;
+      }
+      #include <alphatest_fragment>`,
+    );
+  };
+  return m;
+}
+
+/** Leaf clusters a crown is built from: [x, y, z, radius]. */
+const CROWN: [number, number, number, number][] = [
+  [0, 5.0, 0, 2.3], [1.3, 5.5, 0.5, 1.7], [-1.1, 5.7, -0.6, 1.8], [0.2, 6.5, -0.2, 1.6], [-0.4, 5.2, 1.3, 1.5], [0.9, 6.0, -1.2, 1.4],
+];
+
+/** The dense, shaded core of a crown, a little inside the leaf cards, so the tree never looks hollow. */
 function canopy(): THREE.BufferGeometry {
-  const parts: [number, number, number, number][] = [[0, 5.0, 0, 2.3], [1.3, 5.5, 0.5, 1.7], [-1.1, 5.7, -0.6, 1.8], [0.2, 6.5, -0.2, 1.6]];
-  const geos = parts.map(([x, y, z, rad], i) => {
-    const g = new THREE.IcosahedronGeometry(rad, 0);
+  const geos = CROWN.map(([x, y, z, rad], i) => {
+    const g = new THREE.IcosahedronGeometry(rad * 0.7, 1);
     g.rotateY(i * 1.3).rotateX(i * 0.7);
-    g.scale(1, 0.82, 1);
+    g.scale(1, 0.8, 1);
     return g.translate(x, y, z);
   });
   return mergeGeometries(geos)!;
+}
+
+/**
+ * Crossed leaf cards around each cluster, with normals bent outward from the crown's centre so the
+ * whole tree shades like one soft mass (lit on top and sun side, dark underneath) instead of showing flat cards.
+ */
+function leafCards(): THREE.BufferGeometry {
+  const r = rng(77);
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [];
+  const cx = 0, cy = 5.6, cz = 0;
+  const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3(), p = new THREE.Vector3();
+  for (const [x, y, z, rad] of CROWN)
+    for (let k = 0; k < 11; k++) {
+      // a random card through a point near the cluster's surface
+      n.set(r() * 2 - 1, r() * 1.4 - 0.5, r() * 2 - 1).normalize();
+      const c = new THREE.Vector3(x, y, z).addScaledVector(n, rad * (0.35 + r() * 0.45));
+      e1.set(r() * 2 - 1, r() * 2 - 1, r() * 2 - 1).cross(n).normalize();
+      e2.copy(n).cross(e1).normalize();
+      const h = rad * (0.75 + r() * 0.35);
+      const base = pos.length / 3;
+      for (const [a, b, u, v] of [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]]) {
+        p.copy(c).addScaledVector(e1, a * h).addScaledVector(e2, b * h);
+        pos.push(p.x, p.y * 1, p.z);
+        // bent toward the sky so the underside still catches skylight instead of going black
+        const o = new THREE.Vector3(p.x - cx, (p.y - cy) * 1.3, p.z - cz).normalize().add(new THREE.Vector3(0, 0.8, 0)).normalize();
+        nor.push(o.x, o.y, o.z);
+        uv.push(u, v);
+      }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
 }
 
 /** Whether a 3.2 x 3.6 m stair hut centred at (x,z), turned to `ang`, fits on the roof. */

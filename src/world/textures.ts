@@ -28,7 +28,7 @@ function noise(g: CanvasRenderingContext2D, w: number, h: number, n: number, r: 
 }
 
 /** Worn Dhaka asphalt: patches, cracks, dusty edges, faded centre dashes. u across road, v along. */
-export function asphaltTexture(): THREE.CanvasTexture {
+export function asphaltTexture(dashes = true): THREE.CanvasTexture {
   const [c, g] = canvas(512, 1024);
   const r = rng(11);
   g.fillStyle = "#6b6f73"; // a touch cool, so it still reads grey under the warm dust haze
@@ -69,9 +69,9 @@ export function asphaltTexture(): THREE.CanvasTexture {
     g.fillStyle = grad;
     g.fillRect(side ? 488 : 0, 0, 24, 1024);
   }
-  // faded centre dashes
+  // faded centre dashes (lanes and gullies have none)
   g.fillStyle = "rgba(225,220,200,0.55)";
-  for (let y = 0; y < 1024; y += 256) g.fillRect(250, y + 20, 12, 130);
+  if (dashes) for (let y = 0; y < 1024; y += 256) g.fillRect(250, y + 20, 12, 130);
   // small oil drips down the middle of the lanes
   for (let i = 0; i < 12; i++) {
     g.fillStyle = "rgba(15,15,18,0.12)";
@@ -124,8 +124,22 @@ export function paverTexture(): THREE.CanvasTexture {
 export function groundTexture(): THREE.CanvasTexture {
   const [c, g] = canvas(512, 512);
   const r = rng(5);
-  g.fillStyle = "#958c7c";
+  g.fillStyle = "#86888a";
   g.fillRect(0, 0, 512, 512);
+  // poured concrete in 4 m bays (the texture repeats every 64 m: 8 px/m), the way courtyards, lanes and
+  // forecourts between Dhaka's buildings are surfaced, so open ground has scale instead of reading as flat sand
+  for (let y = 0; y < 512; y += 32)
+    for (let x = 0; x < 512; x += 32) {
+      const v = r();
+      g.fillStyle = `rgba(${v < 0.5 ? "70,66,60" : "190,186,176"},${0.03 + r() * 0.07})`;
+      g.fillRect(x + 1, y + 1, 30, 30);
+    }
+  g.strokeStyle = "rgba(60,56,50,0.22)";
+  g.lineWidth = 1;
+  for (let k = 0; k <= 512; k += 32) {
+    g.beginPath(); g.moveTo(k + 0.5, 0); g.lineTo(k + 0.5, 512); g.stroke();
+    g.beginPath(); g.moveTo(0, k + 0.5); g.lineTo(512, k + 0.5); g.stroke();
+  }
   // packed dirt, broken concrete and dust
   for (let i = 0; i < 120; i++) {
     const v = r();
@@ -153,6 +167,77 @@ export function groundTexture(): THREE.CanvasTexture {
   }
   noise(g, 512, 512, 36000, r, 0.25, 60, 170);
   return tex(c);
+}
+
+/**
+ * Weathered cast concrete for flyover fascias, soffits and piers. One repeat spans an 8 m panel (u) and
+ * the face's full height (v, 0 at the bottom): a joint at each panel end, monsoon rain streaks running
+ * down from the top, and grime and splash collecting low on the face.
+ */
+export function concreteTexture(): THREE.CanvasTexture {
+  const [c, g] = canvas(512, 256);
+  const r = rng(41);
+  g.fillStyle = "#b9b5ad";
+  g.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 70; i++) {
+    g.fillStyle = r() < 0.5 ? "rgba(120,116,108,0.12)" : "rgba(220,216,206,0.12)";
+    g.beginPath();
+    g.ellipse(r() * 512, r() * 256, 20 + r() * 60, 10 + r() * 30, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  // rain streaks from the top edge (canvas y=0 is the top of the face: v=1 after the flip)
+  for (let i = 0; i < 150; i++) {
+    const x = r() * 512, len = 30 + r() * 200, w = 1 + r() * 5;
+    const grad = g.createLinearGradient(0, 0, 0, len);
+    grad.addColorStop(0, `rgba(60,58,54,${0.12 + r() * 0.2})`);
+    grad.addColorStop(1, "rgba(60,58,54,0)");
+    g.fillStyle = grad;
+    g.fillRect(x, 0, w, len);
+  }
+  // grime and splash low on the face
+  const low = g.createLinearGradient(0, 256, 0, 150);
+  low.addColorStop(0, "rgba(58,54,46,0.55)");
+  low.addColorStop(1, "rgba(58,54,46,0)");
+  g.fillStyle = low;
+  g.fillRect(0, 150, 512, 106);
+  // expansion joint at the panel end, formwork tie holes in rows
+  g.fillStyle = "rgba(40,38,34,0.6)";
+  g.fillRect(0, 0, 3, 256);
+  g.fillStyle = "rgba(50,48,44,0.35)";
+  for (let y = 40; y < 256; y += 70) for (let x = 32; x < 512; x += 64) g.fillRect(x, y, 3, 3);
+  noise(g, 512, 256, 20000, r, 0.2, 70, 200);
+  return tex(c);
+}
+
+/**
+ * A clump of leaves on a transparent ground, for alpha-tested foliage cards. Near-white greens so the
+ * per-tree instance colour sets the species tint; leaves near the top are lighter, the way light falls.
+ */
+export function leafTexture(opaque = false): THREE.CanvasTexture {
+  const [c, g] = canvas(256, 256);
+  const r = rng(opaque ? 32 : 31);
+  if (opaque) {
+    // the shaded inside of a crown: dense leaves over deep shadow, tiled over the core
+    g.fillStyle = "rgb(92,104,70)";
+    g.fillRect(0, 0, 256, 256);
+  } else g.clearRect(0, 0, 256, 256);
+  for (let i = 0; i < (opaque ? 1400 : 700); i++) {
+    // denser toward the middle, ragged at the edge
+    const a = r() * Math.PI * 2, d = opaque ? 0 : Math.sqrt(r()) * 116;
+    const x = opaque ? r() * 256 : 128 + Math.cos(a) * d, y = opaque ? r() * 256 : 128 + Math.sin(a) * d * 0.9;
+    const light = 0.55 + (1 - y / 256) * 0.35 + r() * 0.2;
+    const v = Math.min(255, 200 * light);
+    g.fillStyle = `rgb(${(v * (0.82 + r() * 0.12)) | 0},${v | 0},${(v * (0.62 + r() * 0.14)) | 0})`;
+    g.beginPath();
+    g.ellipse(x, y, 6 + r() * 6, 3 + r() * 3, r() * Math.PI, 0, Math.PI * 2);
+    g.fill();
+    // a darker vein side gives each leaf some form
+    g.fillStyle = "rgba(40,50,30,0.25)";
+    g.beginPath();
+    g.ellipse(x + 1.5, y + 1.5, 4 + r() * 3, 1.5 + r() * 1.5, r() * Math.PI, 0, Math.PI * 2);
+    g.fill();
+  }
+  return tex(c, opaque);
 }
 
 export function grassTexture(): THREE.CanvasTexture {
@@ -420,18 +505,40 @@ export function glassFacadeTextures(): { map: THREE.CanvasTexture; emissive: THR
   return { map: tex(c), emissive: tex(ce), rough: tex(cr, true, false) };
 }
 
+/**
+ * Flat concrete roof slab, one repeat per 32 m (16 px/m): grey cement, black monsoon mould spreading from
+ * the low corners and drains, patched and re-screeded areas, and the odd tar-sealed crack.
+ */
 export function roofTexture(): THREE.CanvasTexture {
-  const [c, g] = canvas(256, 256);
+  const [c, g] = canvas(512, 512);
   const r = rng(31);
-  g.fillStyle = "#bcb4a8";
-  g.fillRect(0, 0, 256, 256);
-  noise(g, 256, 256, 6000, r, 0.14, 150, 220);
-  g.strokeStyle = "rgba(90,82,74,0.12)";
-  g.lineWidth = 1;
-  for (let i = 0; i < 256; i += 32) {
-    g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke();
-    g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke();
+  g.fillStyle = "#a6a7a5";
+  g.fillRect(0, 0, 512, 512);
+  // re-screeded patches, lighter and darker
+  for (let i = 0; i < 26; i++) {
+    g.fillStyle = r() < 0.5 ? `rgba(200,198,190,${0.15 + r() * 0.2})` : `rgba(130,128,120,${0.12 + r() * 0.15})`;
+    g.fillRect(r() * 512, r() * 512, 30 + r() * 120, 30 + r() * 120);
   }
+  // monsoon mould: soft dark blooms
+  for (let i = 0; i < 30; i++) {
+    const x = r() * 512, y = r() * 512, rad = 15 + r() * 60;
+    const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+    gr.addColorStop(0, `rgba(58,60,54,${0.1 + r() * 0.16})`);
+    gr.addColorStop(1, "rgba(48,50,44,0)");
+    g.fillStyle = gr;
+    g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  // tar-sealed cracks
+  g.strokeStyle = "rgba(40,40,38,0.28)";
+  for (let i = 0; i < 8; i++) {
+    g.lineWidth = 0.8;
+    g.beginPath();
+    let x = r() * 512, y = r() * 512;
+    g.moveTo(x, y);
+    for (let k = 0; k < 5; k++) { x += (r() - 0.5) * 28; y += (r() - 0.5) * 28; g.lineTo(x, y); }
+    g.stroke();
+  }
+  noise(g, 512, 512, 30000, r, 0.16, 90, 210);
   return tex(c);
 }
 
@@ -632,20 +739,29 @@ export function streetAtlas(): StreetAtlas {
         ["#a8453a", "#c9a24a"], ["#3f6e8c", "#d8d2c4"], ["#5f7d3f", "#b78a3c"], ["#8a5a3a", "#d3b58a"],
         ["#c0c0b8", "#7d8a96"], ["#b3523f", "#e0c36a"], ["#4d4a7a", "#c9c1b0"],
       ];
-      for (let sh = 0; sh < 3; sh++) {
-        const sy = y + 50 + sh * 46;
+      // five shelves of small, mixed stock in shadowed bays, so a shop reads as packed rather than as a few big boxes
+      for (let sh = 0; sh < 5; sh++) {
+        const sy = y + 34 + sh * 31;
+        g.fillStyle = "rgba(70,52,32,0.35)"; // the dim bay behind the stock
+        g.fillRect(x + 12, sy + 2, 232, 24);
         const [c1, c2] = stock[(r() * stock.length) | 0];
-        let px = x + 16;
-        while (px < x + 238) {
-          const w = 7 + r() * 12, h = 18 + r() * 16;
-          g.fillStyle = r() < 0.6 ? c1 : c2;
-          g.fillRect(px, sy + 34 - h, Math.min(w, x + 240 - px), h);
-          g.fillStyle = "rgba(255,255,255,0.18)";
-          g.fillRect(px, sy + 34 - h, Math.min(w, x + 240 - px), 3);
-          px += w + 1 + r() * 2;
+        const [c3] = stock[(r() * stock.length) | 0];
+        let px = x + 14;
+        while (px < x + 240) {
+          const w = 3 + r() * 6, h = 9 + r() * 14;
+          const q = r();
+          g.fillStyle = q < 0.45 ? c1 : q < 0.8 ? c2 : c3;
+          g.fillRect(px, sy + 26 - h, Math.min(w, x + 242 - px), h);
+          g.fillStyle = "rgba(255,255,255,0.22)";
+          g.fillRect(px, sy + 26 - h, Math.min(w, x + 242 - px), 2);
+          g.fillStyle = "rgba(0,0,0,0.18)";
+          g.fillRect(px + w - 1, sy + 26 - h, 1, h);
+          px += w + (r() < 0.15 ? 3 + r() * 5 : 0.5);
         }
-        g.fillStyle = "#7b6346";
-        g.fillRect(x + 12, sy + 34, 232, 5);
+        g.fillStyle = "#6e5638";
+        g.fillRect(x + 12, sy + 26, 232, 3);
+        g.fillStyle = "rgba(0,0,0,0.25)";
+        g.fillRect(x + 12, sy + 29, 232, 2);
       }
       // strips of snack packets hanging from the lintel
       for (let k = 0; k < 2; k++) {
@@ -996,15 +1112,23 @@ export function nameSignSheet(names: { en: string; bn: string; kind: string }[])
       g.font = font(s);
       while (s > 10 && g.measureText(text).width > max) g.font = font(--s);
     };
-    if (bn) {
+    // official boards (streets, stations, institutions) centre their lettering; shop boards run from the left
+    const centred = kind === "street" || kind === "building" || kind === "mosque" || kind === "metro" || kind === "bus";
+    g.textAlign = centred ? "center" : "left";
+    const tx = centred ? x + 256 : x + 12;
+    if (bn && !en) {
+      fit(bn, (px) => `bold ${px}px ${BN_FONT}`, 38, 490);
+      g.fillText(bn, tx, y + 33);
+    } else if (bn) {
       fit(bn, (px) => `bold ${px}px ${BN_FONT}`, 34, 490);
-      g.fillText(bn, x + 12, y + 25);
+      g.fillText(bn, tx, y + 25);
       fit(en, (px) => `bold ${px}px Arial, sans-serif`, 15, 490);
-      g.fillText(en, x + 14, y + 53);
+      g.fillText(en, centred ? tx : x + 14, y + 53);
     } else {
       fit(en, (px) => `bold ${px}px Arial, sans-serif`, 36, 490);
-      g.fillText(en, x + 12, y + 34);
+      g.fillText(en, tx, y + 34);
     }
+    g.textAlign = "left";
     g.strokeStyle = "rgba(0,0,0,0.35)";
     g.lineWidth = 3;
     g.strokeRect(x + 1.5, y + 1.5, 509, 61);

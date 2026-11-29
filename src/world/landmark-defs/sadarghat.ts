@@ -9,5 +9,6 @@ export default {
   z: 4047.2,
   yaw: -0.6456,
   hide: [],
-  hideAt: [[1588.12, 4047.2]],
+  // the city matches footprints by vertex-average centroid, not the area-weighted one the model is placed on
+  hideAt: [[1596.5, 4036.5]],
 } satisfies LandmarkDef;

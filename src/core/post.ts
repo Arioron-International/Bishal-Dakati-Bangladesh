@@ -25,10 +25,10 @@ const GradeShader = {
       vec3 col = c.rgb;
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(col, col * vec3(0.96, 1.0, 1.04), smoothstep(0.4, 0.0, l) * 0.35 * warmth);
-      col = mix(col, col * vec3(1.08, 1.01, 0.90), smoothstep(0.25, 1.2, l) * 0.45 * warmth);
+      col = mix(col, col * vec3(1.08, 1.01, 0.90), smoothstep(0.25, 1.2, l) * 0.22 * warmth);
       // Let the city lights remain warm while the unlit scene falls into a readable blue night grade.
       col = mix(col, col * vec3(0.84, 0.90, 1.08), night * smoothstep(0.45, 0.05, l) * 0.2);
-      col = mix(vec3(l), col, 1.36);
+      col = mix(vec3(l), col, 1.2);
       // gentle S-curve: sunlit walls pop, shade stays readable (a sunny, toy-like Dhaka afternoon)
       vec3 cc = clamp(col, 0.0, 1.0);
       col = mix(col, cc * cc * (3.0 - 2.0 * cc), 0.18);
