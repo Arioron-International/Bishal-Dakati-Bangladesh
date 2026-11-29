@@ -739,20 +739,29 @@ export function streetAtlas(): StreetAtlas {
         ["#a8453a", "#c9a24a"], ["#3f6e8c", "#d8d2c4"], ["#5f7d3f", "#b78a3c"], ["#8a5a3a", "#d3b58a"],
         ["#c0c0b8", "#7d8a96"], ["#b3523f", "#e0c36a"], ["#4d4a7a", "#c9c1b0"],
       ];
-      for (let sh = 0; sh < 3; sh++) {
-        const sy = y + 50 + sh * 46;
+      // five shelves of small, mixed stock in shadowed bays, so a shop reads as packed rather than as a few big boxes
+      for (let sh = 0; sh < 5; sh++) {
+        const sy = y + 34 + sh * 31;
+        g.fillStyle = "rgba(70,52,32,0.35)"; // the dim bay behind the stock
+        g.fillRect(x + 12, sy + 2, 232, 24);
         const [c1, c2] = stock[(r() * stock.length) | 0];
-        let px = x + 16;
-        while (px < x + 238) {
-          const w = 7 + r() * 12, h = 18 + r() * 16;
-          g.fillStyle = r() < 0.6 ? c1 : c2;
-          g.fillRect(px, sy + 34 - h, Math.min(w, x + 240 - px), h);
-          g.fillStyle = "rgba(255,255,255,0.18)";
-          g.fillRect(px, sy + 34 - h, Math.min(w, x + 240 - px), 3);
-          px += w + 1 + r() * 2;
+        const [c3] = stock[(r() * stock.length) | 0];
+        let px = x + 14;
+        while (px < x + 240) {
+          const w = 3 + r() * 6, h = 9 + r() * 14;
+          const q = r();
+          g.fillStyle = q < 0.45 ? c1 : q < 0.8 ? c2 : c3;
+          g.fillRect(px, sy + 26 - h, Math.min(w, x + 242 - px), h);
+          g.fillStyle = "rgba(255,255,255,0.22)";
+          g.fillRect(px, sy + 26 - h, Math.min(w, x + 242 - px), 2);
+          g.fillStyle = "rgba(0,0,0,0.18)";
+          g.fillRect(px + w - 1, sy + 26 - h, 1, h);
+          px += w + (r() < 0.15 ? 3 + r() * 5 : 0.5);
         }
-        g.fillStyle = "#7b6346";
-        g.fillRect(x + 12, sy + 34, 232, 5);
+        g.fillStyle = "#6e5638";
+        g.fillRect(x + 12, sy + 26, 232, 3);
+        g.fillStyle = "rgba(0,0,0,0.25)";
+        g.fillRect(x + 12, sy + 29, 232, 2);
       }
       // strips of snack packets hanging from the lintel
       for (let k = 0; k < 2; k++) {
