@@ -1650,11 +1650,12 @@ function hoarding(
  * Real names for one tile's signs, gathered while the tile is built and drawn onto one sign sheet at the
  * end (the sheet's layout is only known once every name is in).
  */
-class NameSigns {
+export class NameSigns {
   static readonly MAX = 64;
   /** cells kept back for building and street names, so a busy bazaar's shops cannot crowd them out */
   reserved = 0;
-  private readonly names: { en: string; bn: string; kind: string }[] = [];
+  /** the sign cells in sheet order (read by tests) */
+  readonly names: { en: string; bn: string; kind: string }[] = [];
   private readonly quads: { i: number; c: number[]; nx: number; nz: number; off: number }[] = [];
 
   private readonly seen = new Map<string, number>();
