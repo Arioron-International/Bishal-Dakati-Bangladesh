@@ -1,0 +1,30 @@
+name: Landmark
+description: Ask for a landmark, or say you're modelling one
+labels: [landmark]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Landmark
+      description: Its name in English and Bangla.
+      placeholder: Salimullah Muslim Hall / সলিমুল্লাহ মুসলিম হল
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: The game coordinates from docs/MODEL_CHECKLIST.md, or a map link.
+    validations:
+      required: true
+  - type: textarea
+    id: looks
+    attributes:
+      label: What it looks like
+      description: The parts that make it recognisable from the street, with photo links if you can (Wikimedia Commons is ideal).
+  - type: checkboxes
+    id: mine
+    attributes:
+      label: Modelling it
+      options:
+        - label: I'd like to model this one myself
