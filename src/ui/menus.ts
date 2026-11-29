@@ -159,8 +159,13 @@ export class LoadingScreen {
     this.el = document.createElement("div");
     this.el.id = "loading";
     this.el.className = "screen";
-    this.el.innerHTML = `<canvas class="art"></canvas><div class="logo-wrap">${LOGO()}</div>
-      <div class="bottom"><div class="tip"></div><div class="progress"><i></i></div><div class="label"></div></div><div class="spinner"></div>`;
+    this.el.innerHTML = `<canvas class="art" aria-hidden="true"></canvas>
+      <div class="logo-wrap">${LOGO()}<div class="edition">AN OPEN-WORLD STORY IN DHAKA</div></div>
+      <div class="location"><span class="overline">DHAKA · BANGLADESH</span><strong>Dhaka</strong><small>23.81 N / 90.41 E</small></div>
+      <div class="bottom"><div class="tip"></div>
+        <div class="progress-copy"><span class="label"></span><span class="percent">0%</span></div>
+        <div class="progress" role="progressbar" aria-label="Loading the game" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+      </div><div class="spinner" aria-hidden="true"></div>`;
     document.body.appendChild(this.el);
   }
 
@@ -180,7 +185,10 @@ export class LoadingScreen {
   }
 
   progress(f: number, label: string): void {
-    (this.el.querySelector(".progress i") as HTMLElement).style.width = `${Math.round(f * 100)}%`;
+    const percent = Math.round(Math.max(0, Math.min(1, f)) * 100);
+    this.el.querySelector<HTMLElement>(".progress i")!.style.width = `${percent}%`;
+    this.el.querySelector(".progress")!.setAttribute("aria-valuenow", String(percent));
+    this.el.querySelector(".percent")!.textContent = `${percent}%`;
     this.el.querySelector(".label")!.textContent = label;
   }
 
@@ -279,8 +287,13 @@ export class MainMenu {
     this.el.innerHTML = `
       <div class="side-panel">
       ${LOGO()}
-      <nav>
-        <button class="mi" data-a="story">Story Mode<small>গল্প</small></button>
+      <div class="menu-intro">
+        <span class="overline">VORTARZ GAMES PRESENTS</span>
+        <h1>ঢাকার রাস্তা,<br><span>তোমার গল্প।</span></h1>
+        <p>Explore a living Dhaka. Make your own story.</p>
+      </div>
+      <nav aria-label="Main menu">
+        <button class="mi featured" data-a="story">Story Mode<small>গল্প</small></button>
         <div class="sub" data-sub="story">
           <button class="mi" data-a="continue">Continue<small>চালিয়ে যান</small></button>
           <button class="mi" data-a="new">New Game<small>নতুন খেলা</small></button>
