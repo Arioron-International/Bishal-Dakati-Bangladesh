@@ -119,7 +119,7 @@ All screenshots are taken in the game with `tools/shot.mjs`. More renders, inclu
 npm install
 npm run dev      # http://localhost:5173
 npm run build    # typecheck + production build → dist/
-npm test         # vitest (87 tests)
+npm test         # vitest (90 tests)
 npm run bake     # rebuild public/world/dhaka/ from OSM PBF (see below)
 npm run models   # rebuild GLB assets with Blender 4+ (or: npm run models -- kamalapur)
 ```
@@ -241,3 +241,11 @@ docs/
 This is fiction. All posters, billboards, brands, parties, politicians and characters in the game are invented. Real place names, building names and OpenStreetMap geometry are used for geography only.
 
 Map data © OpenStreetMap contributors ([ODbL](https://opendatacommons.org/licenses/odbl/)); Overture Maps Foundation; building heights from Google Open Buildings 2.5D Temporal ([CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+
+## License
+
+The game's code, models, textures and other original work are licensed under [Creative Commons Attribution 4.0 International](LICENSE) (CC-BY-4.0). The map data keeps its own licenses, listed above: OpenStreetMap data stays under the ODbL.
+
+## Security
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md). Don't open a public issue.
