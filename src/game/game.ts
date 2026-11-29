@@ -325,7 +325,7 @@ export class Game implements MissionHost {
     this.menu.hide();
     this.play();
     this.hud.titleCard("FREE ROAM", "Dhaka", "ঢাকা শহর, যা খুশি করো", 5);
-    this.hud.help("Free roam: no missions, no rules. <kbd>F</kbd> take a vehicle · <kbd>Tab</kbd> switch character · <kbd>M</kbd> map.", 8);
+    this.hud.help("Free roam: no missions, no rules. <kbd>F</kbd> (gamepad <kbd>Y</kbd>) take a vehicle · <kbd>Tab</kbd> (<kbd>RB</kbd>) switch character · <kbd>M</kbd> (<kbd>Back</kbd>) map.", 8);
   }
 
   /** The pavement beside the nearest road, facing along it. */
@@ -1205,10 +1205,10 @@ export class Game implements MissionHost {
     const p = this.player.pos;
     for (const v of this.vehicles)
       if (!this.wrecks.get(v)?.dead && v.position.distanceTo(p) - v.spec.halfExtents[2] < 2.4)
-        return this.hud.prompt(`<kbd>F</kbd> Drive ${v.spec.name.en} · <span class="bn">${v.spec.name.bn}</span>`);
+        return this.hud.prompt(`<kbd>F</kbd> (gamepad <kbd>Y</kbd>) Drive ${v.spec.name.en} · <span class="bn">${v.spec.name.bn}</span>`);
     const car = this.traffic.nearest(p, 6);
     if (car && car.ent.position.distanceTo(p) - car.ent.spec.halfExtents[2] < 2.4)
-      return this.hud.prompt(`<kbd>F</kbd> Steal ${car.ent.spec.name.en} · <span class="bn">${car.ent.spec.name.bn}</span>`);
+      return this.hud.prompt(`<kbd>F</kbd> (gamepad <kbd>Y</kbd>) Steal ${car.ent.spec.name.en} · <span class="bn">${car.ent.spec.name.bn}</span>`);
     this.hud.prompt(null);
   }
 
