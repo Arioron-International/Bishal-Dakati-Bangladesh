@@ -8,7 +8,7 @@ export interface Settings {
   invertY: boolean;
   profanityFilter: boolean;
   subtitles: "both" | "bn" | "en";
-  traffic: number; // 0.4..1.6
+  traffic: number; // 0.3..1.6
   showFps: boolean;
 }
 
@@ -34,12 +34,44 @@ export const DEFAULT_SETTINGS: Settings = {
   showFps: false,
 };
 
+const QUALITIES: readonly Quality[] = ["low", "medium", "high", "ultra"];
+const SUBTITLE_MODES: readonly Settings["subtitles"][] = ["both", "bn", "en"];
+
 export function loadSettings(): Settings {
   try {
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(localStorage.getItem(SKEY) ?? "{}") as Partial<Settings>) };
+    const stored: unknown = JSON.parse(localStorage.getItem(SKEY) ?? "{}");
+    if (!isRecord(stored)) return { ...DEFAULT_SETTINGS };
+    return {
+      quality: oneOf(stored.quality, QUALITIES, DEFAULT_SETTINGS.quality),
+      volume: boundedNumber(stored.volume, 0, 1, DEFAULT_SETTINGS.volume),
+      music: boundedNumber(stored.music, 0, 1, DEFAULT_SETTINGS.music),
+      sensitivity: boundedNumber(stored.sensitivity, 0.2, 3, DEFAULT_SETTINGS.sensitivity),
+      invertY: booleanValue(stored.invertY, DEFAULT_SETTINGS.invertY),
+      profanityFilter: booleanValue(stored.profanityFilter, DEFAULT_SETTINGS.profanityFilter),
+      subtitles: oneOf(stored.subtitles, SUBTITLE_MODES, DEFAULT_SETTINGS.subtitles),
+      traffic: boundedNumber(stored.traffic, 0.3, 1.6, DEFAULT_SETTINGS.traffic),
+      showFps: booleanValue(stored.showFps, DEFAULT_SETTINGS.showFps),
+    };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function oneOf<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
+  return options.find((option) => option === value) ?? fallback;
+}
+
+function boundedNumber(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
+
+function booleanValue(value: unknown, fallback: boolean): boolean {
+  return typeof value === "boolean" ? value : fallback;
 }
 
 export function saveSettings(s: Settings): void {
