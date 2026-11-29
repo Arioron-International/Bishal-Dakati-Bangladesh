@@ -28,7 +28,7 @@ function noise(g: CanvasRenderingContext2D, w: number, h: number, n: number, r: 
 }
 
 /** Worn Dhaka asphalt: patches, cracks, dusty edges, faded centre dashes. u across road, v along. */
-export function asphaltTexture(): THREE.CanvasTexture {
+export function asphaltTexture(dashes = true): THREE.CanvasTexture {
   const [c, g] = canvas(512, 1024);
   const r = rng(11);
   g.fillStyle = "#6b6f73"; // a touch cool, so it still reads grey under the warm dust haze
@@ -69,9 +69,9 @@ export function asphaltTexture(): THREE.CanvasTexture {
     g.fillStyle = grad;
     g.fillRect(side ? 488 : 0, 0, 24, 1024);
   }
-  // faded centre dashes
+  // faded centre dashes (lanes and gullies have none)
   g.fillStyle = "rgba(225,220,200,0.55)";
-  for (let y = 0; y < 1024; y += 256) g.fillRect(250, y + 20, 12, 130);
+  if (dashes) for (let y = 0; y < 1024; y += 256) g.fillRect(250, y + 20, 12, 130);
   // small oil drips down the middle of the lanes
   for (let i = 0; i < 12; i++) {
     g.fillStyle = "rgba(15,15,18,0.12)";

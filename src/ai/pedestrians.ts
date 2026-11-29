@@ -63,7 +63,8 @@ export class Pedestrians {
   }
 
   spawnAround(player: THREE.Vector3, minD: number, maxD: number): void {
-    const a = this.rnd() * Math.PI * 2, d = minD + this.rnd() * (maxD - minD);
+    // weighted toward the player, so the streets you can actually see are the crowded ones
+    const a = this.rnd() * Math.PI * 2, d = minD + this.rnd() ** 1.8 * (maxD - minD);
     const hit = this.city.graph.nearestEdge(player.x + Math.cos(a) * d, player.z + Math.sin(a) * d, walkable, 2);
     if (!hit || hit.dist > 30) return;
     const r = this.rnd();

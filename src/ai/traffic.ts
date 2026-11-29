@@ -38,6 +38,8 @@ const DAY_MIX: [VehicleKind, number][] = [
 const NIGHT_MIX: [VehicleKind, number][] = [
   ["rickshaw", 18], ["cng", 20], ["sedan", 14], ["bus", 8], ["microbus", 8], ["police", 4], ["truck", 22],
 ];
+/** Lanes and gullies are rickshaw country, with a few CNGs and cars squeezing through. */
+const LANE_MIX: [VehicleKind, number][] = [["rickshaw", 62], ["cng", 22], ["sedan", 8], ["microbus", 6], ["police", 2]];
 const CRUISE: Partial<Record<VehicleKind, number>> = { rickshaw: 4.2, cng: 10, bus: 11, truck: 12 };
 const NO_RICKSHAW = new Set(["trunk", "motorway", "trunk_link", "motorway_link", "primary"]);
 
@@ -68,8 +70,8 @@ export class Traffic {
     };
   }
 
-  private pickKind(night: boolean): VehicleKind {
-    const mix = night ? NIGHT_MIX : DAY_MIX;
+  private pickKind(night: boolean, lane = false): VehicleKind {
+    const mix = lane ? LANE_MIX : night ? NIGHT_MIX : DAY_MIX;
     let r = this.rnd() * mix.reduce((a, [, w]) => a + w, 0);
     for (const [k, w] of mix) {
       r -= w;
@@ -79,15 +81,22 @@ export class Traffic {
   }
 
   spawn(near: THREE.Vector3, night: boolean, minD = 90, maxD = 260): TrafficCar | null {
-    const kind = this.pickKind(night);
     const ang = this.rnd() * Math.PI * 2;
     const d = minD + this.rnd() * (maxD - minD);
+    const px = near.x + Math.cos(ang) * d, pz = near.z + Math.sin(ang) * d;
     // Most of Dhaka's traffic is on its main roads, but lanes outnumber them fifteen to one, so a
     // uniformly random spot almost always lands in a lane: send about four spawns in five to a main road.
-    const allowed = this.allowed(kind), roads = this.city.data.roads;
-    const main = this.rnd() < 0.78;
-    const filter = main ? (e: GEdge) => allowed(e) && MAJOR_TYPES.has(roads[e.road].t) : allowed;
-    const hit = this.city.graph.nearestEdge(near.x + Math.cos(ang) * d, near.z + Math.sin(ang) * d, filter, main ? 3 : 2);
+    // Deep in Old Dhaka there may be no main road in reach; those spawns go to the lanes instead.
+    const roads = this.city.data.roads;
+    let kind = this.pickKind(night);
+    let main = this.rnd() < 0.78;
+    let hit = main ? this.city.graph.nearestEdge(px, pz, (e: GEdge) => this.allowed(kind)(e) && MAJOR_TYPES.has(roads[e.road].t), 3) : null;
+    if (!hit || hit.dist > 90) {
+      main = false;
+      kind = this.pickKind(night, true);
+      const allowed = this.allowed(kind);
+      hit = this.city.graph.nearestEdge(px, pz, (e: GEdge) => allowed(e) && !MAJOR_TYPES.has(roads[e.road].t), 2);
+    }
     if (!hit || hit.dist > (main ? 90 : 40) || Math.hypot(hit.x - near.x, hit.z - near.z) < 25) return null;
     if (this.cars.some((c) => Math.abs(c.ent.position.x - hit.x) < 9 && Math.abs(c.ent.position.z - hit.z) < 9)) return null;
     const spec = SPECS[kind];

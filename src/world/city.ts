@@ -471,6 +471,7 @@ export class City {
     // roads, pavements, railway; flyovers, ramps and the metro viaduct on concrete decks and piers
     const runs = this.roadRuns.get(t.key) ?? [];
     const road = new GeoBuilder();
+    const lane = new GeoBuilder(); // narrow lanes and gullies: unmarked
     const walk = new GeoBuilder();
     const kerb = new GeoBuilder();
     const median = new GeoBuilder();
@@ -480,7 +481,8 @@ export class City {
     const ev: Elevated = { deck: new GeoBuilder(), col: new GeoBuilder(), piers: [], caps: [] };
     for (const run of runs) {
       const rd = this.data.roads[run.road];
-      ribbon(road, run.p, rd.w, (ROAD_Y[rd.t] ?? 0.05) + (run.road % 7) * 0.0008, 16, undefined, run.e);
+      const unmarked = !run.e && (rd.w < 6.5 || rd.t === "service" || rd.t === "living_street" || rd.t === "track");
+      ribbon(unmarked ? lane : road, run.p, rd.w, (ROAD_Y[rd.t] ?? 0.05) + (run.road % 7) * 0.0008, 16, undefined, run.e);
       if (run.e) elevatedDeck(ev, run.p, run.e, rd.w, 1.1, r);
       else if (MAJOR_TYPES.has(rd.t) && !rd.t.endsWith("_link")) {
         ribbon(walk, run.p, rd.w + 8, 0.03, 4);
@@ -489,6 +491,7 @@ export class City {
       }
     }
     if (road.count) mesh(road.build(false), this.M.asphalt);
+    if (lane.count) mesh(lane.build(false), this.M.lane);
     const zebra = this.zebras(t);
     if (zebra.count) mesh(zebra.build(false), this.M.zebra).receiveShadow = true;
     if (walk.count) mesh(walk.build(false), this.M.paver);
@@ -1421,6 +1424,9 @@ export class City {
     this.M.asphalt.roughness = 0.92 - wet * 0.7;
     this.M.asphalt.metalness = wet * 0.25;
     this.M.asphalt.color.setScalar(1 - wet * 0.35);
+    this.M.lane.roughness = this.M.asphalt.roughness;
+    this.M.lane.metalness = this.M.asphalt.metalness;
+    this.M.lane.color.setScalar(0.95 * (1 - wet * 0.35));
     this.M.paver.roughness = 0.95 - wet * 0.5;
     // signal colours
     const red = new THREE.Color(3, 0.15, 0.1), green = new THREE.Color(0.1, 3, 0.4), amber = new THREE.Color(3, 1.6, 0.1);
@@ -1476,6 +1482,7 @@ function makeMaterials() {
     atlas, wall, brickWall, glassWall, street, banner, lampHead,
     roof: new THREE.MeshStandardMaterial({ map: T.roofTexture(), roughness: 0.9, vertexColors: true }),
     asphalt: new THREE.MeshStandardMaterial({ map: T.asphaltTexture(), roughness: 0.92, metalness: 0, color: 0xffffff }),
+    lane: new THREE.MeshStandardMaterial({ map: T.asphaltTexture(false), roughness: 0.92, metalness: 0, color: 0xf2f0ec }),
     paver: new THREE.MeshStandardMaterial({ map: T.paverTexture(), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }),
     kerb: new THREE.MeshStandardMaterial({ map: T.kerbTexture(), roughness: 0.85, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
     grass: new THREE.MeshStandardMaterial({ map: T.grassTexture(), roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }),
