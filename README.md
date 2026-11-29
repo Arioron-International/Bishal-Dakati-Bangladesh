@@ -196,7 +196,20 @@ npm run bake     # uses data/raw/dhaka-heights.bin when it exists
 | Switch character | Tab (outside missions) |
 | Map / pause | M / Esc |
 
-Gamepads with an Xbox layout are supported.
+Xbox-layout gamepads are supported:
+
+| Action | Button |
+|---|---|
+| Move / steer | Left stick |
+| Look around | Right stick |
+| Jump / handbrake | A |
+| Enter / exit vehicle | Y |
+| Punch | X |
+| Flip / reset vehicle | B |
+| Accelerate / reverse | RT / LT |
+| Horn / switch character | LB / RB |
+| Map / pause | Back / Start |
+| Sprint | Click left stick |
 
 ---
 
