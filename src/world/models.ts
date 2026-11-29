@@ -166,7 +166,7 @@ export function instantiateRickshawala(): THREE.Object3D | null {
 
 export const CIVILIAN_MODEL_KINDS = ["civ_saree", "civ_burqa", "civ_salwar", "civ_panjabi", "civ_lungi", "civ_casual"] as const;
 export type CivilianModelKind = (typeof CIVILIAN_MODEL_KINDS)[number];
-export type NpcModelKind = "rickshawala" | "police" | CivilianModelKind;
+export type NpcModelKind = "rickshawala" | "police_npc" | CivilianModelKind;
 
 const npcTemplates = new Map<NpcModelKind, THREE.Object3D>();
 const npcPromises = new Map<NpcModelKind, Promise<THREE.Object3D | null>>();

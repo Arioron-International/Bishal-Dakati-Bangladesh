@@ -44,7 +44,7 @@ export class Pedestrians {
 
   constructor(private readonly scene: THREE.Scene, private readonly city: City) {
     void loadRickshawalaModel();
-    void loadNpcModel("police");
+    void loadNpcModel("police_npc");
     for (const k of CIVILIAN_MODEL_KINDS) void loadNpcModel(k);
   }
 
@@ -78,7 +78,7 @@ export class Pedestrians {
       state, timer: 0, vel: new THREE.Vector3(), role, barkCD: 0, down: false,
     };
     if (role === "rickshawalla" || role === "police") {
-      this.attachRoleGlb(ped, role === "rickshawalla" ? "rickshawala" : role);
+      this.attachRoleGlb(ped, role === "rickshawalla" ? "rickshawala" : "police_npc");
     } else if (role === "civilian") {
       this.attachRoleGlb(ped, this.pickCivilianKind());
     }
