@@ -413,7 +413,7 @@ From the 116 landmarks indexed in `index.json`. Coordinates are game metres (x e
 - [ ] Dhaka Club Limited (432.1, 579.8) 44.8 m, 1,698 m²
 - [ ] Wooden Floor Gymnasium (2204.4, 2029.6) 22.4 m, 1,670 m²
 - [ ] Handball Stadium (2212.7, 1864.2) 32 m, 1,637 m²
-- [ ] National Press Club (1410.3, 1612.7) 38.4 m, 1,627 m²
+- [x] National Press Club (1410.3, 1612.7) 38.4 m, 1,627 m²
 - [ ] International Club Dhaka (2081.6, -6741.8) 25.6 m, 1,336 m²
 - [ ] Gulshan Club (1818.7, -5529.2) 38.4 m, 1,263 m²
 - [ ] Abahoni Club (-2368.1, -574.7) 25.6 m, 1,112 m²
