@@ -391,7 +391,7 @@ From the 116 landmarks indexed in `index.json`. Coordinates are game metres (x e
 ### Culture / museum / library / media: 52 to do (9 done)
 
 - [ ] Government Printing Press (777.0, -1944.3) 28.8 m, 9,721 m²
-- [ ] Museum of Independence (557.9, 1111.7) 3.2 m, 6,351 m²
+- [x] Museum of Independence (557.9, 1111.7) 3.2 m, 6,351 m²
 - [ ] Channel I TV / Impress (700.2, -2711.2) 44.8 m, 4,977 m²
 - [ ] Purnima Cinema Hall (-75.2, -810.9) 25.6 m, 2,118 m²
 - [ ] Science Library (636.4, 1729.2) 6.4 m, 2,058 m²
