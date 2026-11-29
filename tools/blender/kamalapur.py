@@ -2,7 +2,7 @@
 
 Iconic 1960s brutalist-modernist terminal building by Dani Karavan & Robert Boughey.
 Features the distinctive hyperbolic-paraboloid saddle-shell concrete tent roofs
-(six bays) over the main concourse hall.
+(a 5 x 2 grid of shells) over the main concourse hall.
 
 OSM footprint: unnamed large hall cx=3318.8, cz=1200.8, 66.8×26.6m, h=44.8.
 Landmark origin = OSM centroid (x=3318.8, z=1200.8), ground y=0, yaw=0.
@@ -34,48 +34,65 @@ box("plinth", W, 1.0, D + 12.0, (0, 0.5, 0), PLATFORM)
 # End walls (east and west) + interior piers
 for sx in (-1, 1):
     box(f"endwall_{sx}", 2.4, 7.2, D, (sx * (W / 2 - 1.2), 4.0, 0), CONCRETE)
-# Structural H-piers every ~11 m along length (5 bays → 6 piers)
-for xi in range(6):
-    px = -W / 2 + xi * (W / 5)
-    box(f"pier_{xi}_l", 1.6, 14.0, 2.0, (px, 8.0, -(D / 2 - 1.5)), CONCRETE)
-    box(f"pier_{xi}_r", 1.6, 14.0, 2.0, (px, 8.0,  (D / 2 - 1.5)), CONCRETE)
-
 # ── Main lobby / ticket hall (y 1 .. 7) ─────────────────────────────────────
 box("hall_body", W - 4.8, 6.0, D - 4.0, (0, 4.0, 0), GLASS)
 # Horizontal transom band between glass and tent roofs
-box("hall_transom", W, 0.9, D + 1.0, (0, 7.55, 0), CONCRETE)
+box("hall_transom", W, 0.6, D, (0, 7.3, 0), CONCRETE)
 
-# ── Hyperbolic-paraboloid tent roofs ─────────────────────────────────────────
-# Each bay is a saddle shell: low at sides, high at peak in the middle.
-# We approximate with a ridge-box + two side-wedge boxes per bay.
-# 5 bays, each ~13.36 m wide; bay centres at x = -26.7 .. +26.7
-BAY_W = W / 5          # ~13.36 m per bay
-TENT_Y0 = 7.6          # eave height
-TENT_Y_PEAK = 20.0     # ridge / peak height
-TENT_THICK = 0.55      # slab thickness
+# ── Concrete tent roofs ─────────────────────────────────────────────────────
+# The station's signature: a grid of thin concrete shells, each rising from columns at its corners to a
+# peak, with every edge arching between columns, so each facade reads as a row of scalloped arches.
+# Height over a unit (u, v in -1..1): an edge arch of EDGE_H plus a crown that lifts the middle to PEAK.
+NX, NZ = 5, 2
+UX, UZ = W / NX, D / NZ
+TENT_Y0, EDGE_H, PEAK = 7.6, 5.2, 20.0
+SHELL = 0.45
+SEG = 12
 
-for bi in range(5):
-    bx = -W / 2 + (bi + 0.5) * BAY_W
-    # Central ridge slab (top of saddle)
-    box(f"ridge_{bi}", BAY_W - 0.3, TENT_THICK, 4.0, (bx, TENT_Y_PEAK, 0), ROOF)
-    # North half-shell (slopes up from north eave to ridge)
-    for ni in range(4):
-        frac = ni / 4
-        sw = D / 2 * (1 - frac * 0.3)
-        sy = TENT_Y0 + (TENT_Y_PEAK - TENT_Y0) * frac
-        sz = -(D / 4) * (1 - frac * 0.5)
-        box(f"shell_n_{bi}_{ni}", BAY_W - 0.3, TENT_THICK, D / 8 + 0.4,
-            (bx, sy + 0.4, sz - D / 8), ROOF)
-    # South half-shell
-    for ni in range(4):
-        frac = ni / 4
-        sy = TENT_Y0 + (TENT_Y_PEAK - TENT_Y0) * frac
-        sz = (D / 4) * (1 - frac * 0.5)
-        box(f"shell_s_{bi}_{ni}", BAY_W - 0.3, TENT_THICK, D / 8 + 0.4,
-            (bx, sy + 0.4, sz + D / 8), ROOF)
-    # Curved eave drip edge (simple horizontal slab at sides)
-    box(f"eave_n_{bi}", BAY_W - 0.2, 0.4, 1.4, (bx, TENT_Y0, -(D / 2 + 0.5)), CONCRETE)
-    box(f"eave_s_{bi}", BAY_W - 0.2, 0.4, 1.4, (bx, TENT_Y0,  (D / 2 + 0.5)), CONCRETE)
+
+def tent_y(u, v):
+    edge = EDGE_H * max(1 - u * u, 1 - v * v)
+    crown = (PEAK - TENT_Y0 - EDGE_H) * (1 - u * u) * (1 - v * v)
+    return TENT_Y0 + edge + crown
+
+
+def tent(name, cx, cz):
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    top, bot = {}, {}
+    for i in range(SEG + 1):
+        for j in range(SEG + 1):
+            u, v = -1 + 2 * i / SEG, -1 + 2 * j / SEG
+            x, z, y = cx + u * UX / 2, cz + v * UZ / 2, tent_y(u, v)
+            top[i, j] = bm.verts.new(G(x, y, z))
+            bot[i, j] = bm.verts.new(G(x, y - SHELL, z))
+    for i in range(SEG):
+        for j in range(SEG):
+            q = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+            bm.faces.new([top[k] for k in q])
+            bm.faces.new([bot[k] for k in reversed(q)])
+    # the shell's cut edge, so it has visible thickness against the sky
+    ring = [(i, 0) for i in range(SEG)] + [(SEG, j) for j in range(SEG)] + \
+           [(i, SEG) for i in range(SEG, 0, -1)] + [(0, j) for j in range(SEG, 0, -1)]
+    for k in range(len(ring)):
+        a, b = ring[k], ring[(k + 1) % len(ring)]
+        bm.faces.new((top[a], top[b], bot[b], bot[a]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.data.materials.append(ROOF)
+    return ob
+
+
+for bi in range(NX):
+    for bj in range(NZ):
+        tent(f"tent_{bi}_{bj}", -W / 2 + (bi + 0.5) * UX, -D / 2 + (bj + 0.5) * UZ)
+# slim columns where four shells meet, carrying the corners down to the plinth
+for bi in range(NX + 1):
+    for bj in range(NZ + 1):
+        box(f"column_{bi}_{bj}", 0.9, TENT_Y0, 0.9, (-W / 2 + bi * UX, TENT_Y0 / 2, -D / 2 + bj * UZ), CONCRETE)
 
 # ── Platform canopy wings (east and west, low shed roofs) ────────────────────
 for sx in (-1, 1):
