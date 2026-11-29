@@ -34,3 +34,5 @@ for (const name of want) {
   if (!line) throw new Error(`${name}: export failed\n${out.slice(-2000)}`);
   console.log(line.replace(root + "/", ""));
 }
+// the city and the infill read each landmark's ground footprint from the GLBs
+execFileSync(process.execPath, [resolve(root, "tools/landmark-sites.mjs")], { stdio: "inherit" });

@@ -167,8 +167,13 @@ npm run bake     # uses data/raw/dhaka-heights.bin when it exists
 1. Write `tools/blender/<id>.py`: the model, with its origin at the centroid of the landmark's OSM footprint.
 2. Write `src/world/landmark-defs/<id>.ts`: name, position and which OSM footprints the model replaces (`hide` by
    name, `hideAt` by footprint centroid; `hideAt` uses the plain vertex average of the footprint's points, and a
-   test checks every `hideAt` point against the baked tiles).
-3. `npm run models -- <id>`, then check it in the game with `tools/shot.mjs`.
+   test checks every `hideAt` point against the baked tiles). `clear` sets how many metres of open ground (a
+   forecourt, a plaza) the infill leaves round the model; the default is 6.
+3. `npm run models -- <id>`, then check it in the game with `tools/shot.mjs`. This also rewrites
+   `src/world/landmark-sites.json`: each model's box and a 2 m grid of where it stands taller than 1.5 m. The city
+   drops any OSM building that would stand inside the model, the infill keeps off its box, and OSM service ways
+   inside it (garden walks, campus drives) are not paved as streets. `tests/landmark-clearance.test.ts` checks
+   all of that, and that no road runs through a building, across the whole baked city.
 
 ---
 
