@@ -1,13 +1,18 @@
 import type { BuildingData, MapIndex, TileData } from "./city";
-import { pointInPoly, rng } from "./geo";
+import { centroid, pointInPoly, rng } from "./geo";
+import { intrudesLandmark, landmarkOfFootprint, PLACED, type Placed } from "./landmarks";
 import { bbox, tileSeed, type Box } from "./tiles";
 
 /**
  * Infill for the city blocks OpenStreetMap leaves blank. Dhaka is built up wall to wall, but large
  * stretches of it have no mapped footprints, which reads as open dirt in a game. This places plain
  * walk-up blocks along streets wherever a lot is empty: never on a road, its footpath, a park, water, a
- * railway or a canal, never over a mapped building or near a landmark, and only within reach of a
+ * railway or a canal, never over a mapped building or on a landmark's site, and only within reach of a
  * street (open fields far from any road stay open).
+ *
+ * It also drops the few mapped footprints that cannot stand in the game: ones a carriageway runs
+ * through (OSM and the street centrelines disagree by a lane or two in places), and ones inside the
+ * walls, halls and gates of a hand-built landmark model.
  *
  * Deterministic per tile, and pure: the 3D city and the 2D map both call it on the same tile data, so
  * what you see on the map is what stands in the world.
@@ -19,7 +24,7 @@ const MAX_ROAD = 48; // furthest a lot sits from a street
 const FOOTPATH_MAJOR = 5.4; // carriageway edge to building line on main roads (footpath + wall)
 const FOOTPATH_MINOR = 2.2;
 
-interface Seg { ax: number; az: number; bx: number; bz: number; half: number; major: boolean; road: boolean }
+interface Seg { ax: number; az: number; bx: number; bz: number; half: number; major: boolean; road: boolean; carriage: boolean }
 
 const MAJOR = new Set(["motorway", "trunk", "primary", "secondary", "tertiary"]);
 
@@ -27,31 +32,36 @@ export class Filler {
   private readonly segs = new Map<string, Seg[]>();
   private readonly areas = new Map<string, { p: number[]; box: Box }[]>();
   private readonly spots = new Map<string, { x: number; z: number }[]>();
+  private readonly sites = new Map<string, Placed[]>();
   /** Main roads at grade, whose frontage gets a continuous row of buildings. */
   private readonly mains: { p: number[]; half: number; box: Box; idx: number }[] = [];
 
   constructor(private readonly data: MapIndex) {
     for (const r of data.roads) {
       if (r.e?.some((y) => y > 2)) continue; // flyovers leave the ground free underneath
-      this.addLine(r.p, r.w / 2, MAJOR.has(r.t.replace("_link", "")), true);
+      this.addLine(r.p, r.w / 2, MAJOR.has(r.t.replace("_link", "")), true, r.t !== "service");
       if (MAJOR.has(r.t)) this.mains.push({ p: r.p, half: r.w / 2, box: bbox(r.p), idx: this.mains.length });
     }
-    for (const r of data.rails) this.addLine(r.p, 4, false, false);
-    for (const c of data.canals) this.addLine(c.p, (c.w ?? 8) / 2 + 2, false, false);
+    for (const r of data.rails) this.addLine(r.p, 4, false, false, false);
+    for (const c of data.canals) this.addLine(c.p, (c.w ?? 8) / 2 + 2, false, false, false);
     for (const a of [...data.parks, ...data.water]) {
       const box = bbox(a.p);
       for (let cx = Math.floor(box.minX / CELL); cx <= Math.floor(box.maxX / CELL); cx++)
         for (let cz = Math.floor(box.minZ / CELL); cz <= Math.floor(box.maxZ / CELL); cz++) push(this.areas, cx + "," + cz, { p: a.p, box });
     }
-    // keep 45 m clear of landmarks (their hand-built models stand there)
+    // the ground a hand-built landmark model stands on, plus its forecourt
+    for (const pl of PLACED)
+      for (let cx = Math.floor(pl.minX / CELL); cx <= Math.floor(pl.maxX / CELL); cx++)
+        for (let cz = Math.floor(pl.minZ / CELL); cz <= Math.floor(pl.maxZ / CELL); cz++) push(this.sites, cx + "," + cz, pl);
+    // and 45 m around the other named monuments and sites on the map
     for (const l of data.landmarks)
       for (let cx = Math.floor((l.x - 45) / CELL); cx <= Math.floor((l.x + 45) / CELL); cx++)
         for (let cz = Math.floor((l.z - 45) / CELL); cz <= Math.floor((l.z + 45) / CELL); cz++) push(this.spots, cx + "," + cz, l);
   }
 
-  private addLine(p: number[], half: number, major: boolean, road: boolean): void {
+  private addLine(p: number[], half: number, major: boolean, road: boolean, carriage: boolean): void {
     for (let i = 0; i + 3 < p.length; i += 2) {
-      const s: Seg = { ax: p[i], az: p[i + 1], bx: p[i + 2], bz: p[i + 3], half, major, road };
+      const s: Seg = { ax: p[i], az: p[i + 1], bx: p[i + 2], bz: p[i + 3], half, major, road, carriage };
       const pad = half + MAX_ROAD;
       const x0 = Math.floor((Math.min(s.ax, s.bx) - pad) / CELL), x1 = Math.floor((Math.max(s.ax, s.bx) + pad) / CELL);
       const z0 = Math.floor((Math.min(s.az, s.bz) - pad) / CELL), z1 = Math.floor((Math.max(s.az, s.bz) + pad) / CELL);
@@ -85,10 +95,52 @@ export class Filler {
     return { dist: best, tx, tz, blocked, margin };
   }
 
-  /** The tile's own buildings plus infill for its empty lots. */
+  /** Line features whose clearance zones come within `pad` of the box. */
+  private segsNear(minX: number, maxX: number, minZ: number, maxZ: number): Set<Seg> {
+    const out = new Set<Seg>();
+    for (let cx = Math.floor(minX / CELL); cx <= Math.floor(maxX / CELL); cx++)
+      for (let cz = Math.floor(minZ / CELL); cz <= Math.floor(maxZ / CELL); cz++) for (const s of this.segs.get(cx + "," + cz) ?? []) out.add(s);
+    return out;
+  }
+
+  /** True when the quad keeps out of every road, footpath, railway and canal clearance zone. */
+  private quadClear(rect: number[]): boolean {
+    const bb = bbox(rect);
+    for (const s of this.segsNear(bb.minX, bb.maxX, bb.minZ, bb.maxZ)) {
+      const clear = s.half + (s.road ? (s.major ? FOOTPATH_MAJOR : FOOTPATH_MINOR) : 2);
+      if (segPolyDist(s.ax, s.az, s.bx, s.bz, rect) < clear) return false;
+    }
+    return true;
+  }
+
+  /** True when a carriageway's centreline runs through the footprint, more than a metre inside it. */
+  roadThrough(poly: number[]): boolean {
+    const bb = bbox(poly);
+    for (const s of this.segsNear(bb.minX, bb.maxX, bb.minZ, bb.maxZ)) {
+      if (!s.carriage) continue;
+      const L = Math.hypot(s.bx - s.ax, s.bz - s.az), n = Math.max(1, Math.ceil(L / 0.75));
+      for (let k = 0; k <= n; k++) {
+        const x = s.ax + ((s.bx - s.ax) * k) / n, z = s.az + ((s.bz - s.az) * k) / n;
+        if (x < bb.minX || x > bb.maxX || z < bb.minZ || z > bb.maxZ || !pointInPoly(x, z, poly)) continue;
+        if (polyEdgeDist(x, z, poly) > 1) return true;
+      }
+    }
+    return false;
+  }
+
+  /** True when a mapped footprint can stand in the game (see the class comment). */
+  keeps(b: BuildingData): boolean {
+    const [cx, cz] = centroid(b.p);
+    if (landmarkOfFootprint(b.n, cx, cz)) return true; // drawn as the landmark model instead
+    return !this.roadThrough(b.p) && !intrudesLandmark(b.p);
+  }
+
+  /** The tile's own buildings, less the ones that cannot stand, plus infill for its empty lots. */
   extend(i: number, j: number, d: TileData): TileData {
-    const add = this.lots(i, j, d);
-    return add.length ? { ...d, buildings: [...d.buildings, ...add] } : d;
+    const kept = d.buildings.filter((b) => this.keeps(b));
+    const base = kept.length === d.buildings.length ? d : { ...d, buildings: kept };
+    const add = this.lots(i, j, base);
+    return add.length ? { ...base, buildings: [...base.buildings, ...add] } : base;
   }
 
   lots(i: number, j: number, d: TileData): BuildingData[] {
@@ -119,14 +171,24 @@ export class Filler {
       d.parks.some((a) => pointInPoly(x, z, a.p)) || d.water.some((a) => pointInPoly(x, z, a.p)) ||
       (this.areas.get(Math.floor(x / CELL) + "," + Math.floor(z / CELL)) ?? []).some(({ p, box }) => x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ && pointInPoly(x, z, p));
     const nearSpot = (x: number, z: number) => (this.spots.get(Math.floor(x / CELL) + "," + Math.floor(z / CELL)) ?? []).some((s) => Math.abs(s.x - x) < 45 && Math.abs(s.z - z) < 45);
+    const onSite = (rect: number[]) => {
+      const bb = bbox(rect), seen = new Set<Placed>();
+      for (let cx = Math.floor(bb.minX / CELL); cx <= Math.floor(bb.maxX / CELL); cx++)
+        for (let cz = Math.floor(bb.minZ / CELL); cz <= Math.floor(bb.maxZ / CELL); cz++)
+          for (const pl of this.sites.get(cx + "," + cz) ?? []) {
+            if (seen.has(pl)) continue;
+            seen.add(pl);
+            if (quadsOverlap(rect, pl.quad)) return true;
+          }
+      return false;
+    };
 
     const out: BuildingData[] = [];
+    // the whole lot, not just its corners, has to keep off roads (a lane can pass between two corners)
     const rectOk = (rect: number[], margin = 0) => {
-      for (let k = 0; k < 8; k += 2) {
-        const px = rect[k], pz = rect[k + 1];
-        if ((margin < STEP * 0.72 && this.probe(px, pz).blocked) || inBuilding(px, pz) || inArea(px, pz)) return false;
-      }
-      return !vertsInside(rect);
+      for (let k = 0; k < 8; k += 2) if (inBuilding(rect[k], rect[k + 1]) || inArea(rect[k], rect[k + 1])) return false;
+      if (margin < STEP * 0.72 && !this.quadClear(rect)) return false;
+      return !vertsInside(rect) && !onSite(rect);
     };
 
     // 1. main-road frontage: a near-continuous row of shophouses right behind the footpath, the way
@@ -216,6 +278,41 @@ export class Filler {
 }
 
 const fract = (x: number) => x - Math.floor(x);
+
+/** Distance from (x,z) to segment a-b. */
+function pointSegDist(x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
+  const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+  return Math.hypot(x - ax - dx * t, z - az - dz * t);
+}
+
+/** Distance from a point inside a polygon to its nearest edge. */
+function polyEdgeDist(x: number, z: number, p: number[]): number {
+  let d = Infinity;
+  for (let k = 0; k < p.length; k += 2) {
+    const q = (k + 2) % p.length;
+    d = Math.min(d, pointSegDist(x, z, p[k], p[k + 1], p[q], p[q + 1]));
+  }
+  return d;
+}
+
+function segsCross(ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number): boolean {
+  const o = (px: number, pz: number, qx: number, qz: number, rx: number, rz: number) => (qx - px) * (rz - pz) - (qz - pz) * (rx - px);
+  const d1 = o(cx, cz, dx, dz, ax, az), d2 = o(cx, cz, dx, dz, bx, bz), d3 = o(ax, az, bx, bz, cx, cz), d4 = o(ax, az, bx, bz, dx, dz);
+  return d1 * d2 < 0 && d3 * d4 < 0;
+}
+
+/** Distance between segment a-b and a polygon (0 when the segment touches or enters it). */
+function segPolyDist(ax: number, az: number, bx: number, bz: number, p: number[]): number {
+  if (pointInPoly(ax, az, p) || pointInPoly(bx, bz, p)) return 0;
+  let d = Infinity;
+  for (let k = 0; k < p.length; k += 2) {
+    const q = (k + 2) % p.length;
+    if (segsCross(ax, az, bx, bz, p[k], p[k + 1], p[q], p[q + 1])) return 0;
+    d = Math.min(d, pointSegDist(p[k], p[k + 1], ax, az, bx, bz), pointSegDist(ax, az, p[k], p[k + 1], p[q], p[q + 1]), pointSegDist(bx, bz, p[k], p[k + 1], p[q], p[q + 1]));
+  }
+  return d;
+}
 
 /** Separating-axis test for two convex quads given as [x,z] x4 (touching does not count). */
 function quadsOverlap(a: number[], b: number[]): boolean {

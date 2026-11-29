@@ -8,7 +8,10 @@ Pari Bibi's tomb (world -549.0, 2783.8); local axes match the game (-z north, +x
   - the Lalbagh Fort Mosque, 67 m west: three domes in a row, facade of three arches facing east
   - the Diwan-i-Aam, 110 m east: two-storey audience hall with the hammam wing on its west side
   - water channels with fountains joining them across the garden
-  - the south wall with its tall gatehouse, octagonal bastions and crenellations, in red brick
+  - the south rampart with its tall gatehouse, octagonal bastions and crenellations, in red brick
+  - the fortification wall around the whole 18-acre enclosure, on its OpenStreetMap line: five
+    octagonal bastions along the south side, corner bastions, the North Gate on the garden's axis,
+    and the low inner wall that closes off the mosque court on the west
 """
 import math
 import os
@@ -184,9 +187,14 @@ WL = math.hypot(WX1 - WX0, WZ1 - WZ0)
 wyaw = math.atan2(-(WZ1 - WZ0), WX1 - WX0)
 ux, uz = (WX1 - WX0) / WL, (WZ1 - WZ0) / WL
 WH = 7.5
-parts.append(box("south_wall", WL, WH, 5.5, ((WX0 + WX1) / 2, WH / 2, (WZ0 + WZ1) / 2), BRICK, rot=(0, wyaw, 0)))
+GATE_K = ((-538.8 + 549.0) - WX0) / ux  # distance along the rampart to the South Gate's centre
+for k0, k1 in ((0.0, GATE_K - 7.0), (GATE_K + 7.0, WL)):  # the rampart either side of the gatehouse
+    parts.append(box("south_wall", k1 - k0, WH, 5.5, (WX0 + ux * (k0 + k1) / 2, WH / 2, WZ0 + uz * (k0 + k1) / 2), BRICK, rot=(0, wyaw, 0)))
 k = 1.0
 while k < WL - 0.5:  # crenellations along both edges
+    if abs(k - GATE_K) < 7.0:
+        k += 1.8
+        continue
     for off in (-2.5, 2.5):
         x = WX0 + ux * k - uz * off
         z = WZ0 + uz * k + ux * off
@@ -194,6 +202,9 @@ while k < WL - 0.5:  # crenellations along both edges
     k += 1.8
 k = 4.0
 while k < WL - 4:  # blind arcade panels on the outer (south) face
+    if abs(k - GATE_K) < 9.5:
+        k += 4.2
+        continue
     x = WX0 + ux * k - uz * 2.8
     z = WZ0 + uz * k + ux * 2.8
     parts.append(box("panel", 2.4, 3.8, 0.12, (x, 3.0, z), DARK, rot=(0, wyaw, 0)))
@@ -227,6 +238,94 @@ k = -GW / 2 + 0.8
 while k < GW / 2:
     parts.append(box("gate_merlon", 0.8, 1.2, GD, (GX + k, GH + 0.6, GZ), BRICK, rot=(0, wyaw, 0)))
     k += 1.6
+
+# ---- the enclosure wall, on the OSM barrier=wall line (way 624160147) ----------------------
+# OSM puts Lalbagh Road, Shaista Khan Road and Kazi Riaz Uddin Road almost on the wall itself, so the line is
+# densified and each point nudged towards the fort until the wall and bastions clear the carriageways.
+OX, OZ = -549.0, 2783.8
+ENCLOSURE = [(-648.6, 2678.6), (-643.2, 2678.4), (-637.9, 2678.3), (-632.5, 2678.1), (-627.1, 2677.9), (-621.7, 2677.7), (-616.4, 2677.6), (-611, 2677.4), (-605.3, 2677.2), (-599.6, 2677), (-593.9, 2676.8), (-588.2, 2676.6), (-582.5, 2676.4), (-576.8, 2676.2), (-571.1, 2676), (-565.4, 2675.8), (-559.7, 2675.6), (-554, 2675.4), (-548.3, 2675.2), (-542.3, 2675.3), (-536.3, 2675.4), (-530.4, 2675.5), (-524.4, 2675.6), (-518.3, 2676.1), (-512.2, 2676.7), (-506.1, 2677.3), (-500.2, 2677.6), (-494.3, 2678.3), (-488.5, 2678.7), (-482.6, 2679.3), (-476.9, 2679.7), (-471.2, 2680.2), (-465.5, 2680.7), (-459.8, 2681.3), (-454.1, 2681.6), (-448.2, 2681.6), (-442.3, 2681.9), (-436.4, 2682), (-430.4, 2682.3), (-424.5, 2682.6), (-418.7, 2683.2), (-413.3, 2683.1), (-407.8, 2683), (-402.7, 2683.3), (-397.4, 2683.4), (-392.2, 2683.4), (-386.9, 2683.5), (-381.7, 2683.6), (-376.5, 2683.6), (-371.2, 2683.6), (-366, 2683.7), (-360.6, 2683.6), (-354.9, 2683.4), (-350.2, 2684.1), (-345.5, 2684.7), (-340.3, 2684.1), (-335.1, 2683.6), (-330.7, 2683.5), (-329.9, 2685.7), (-328.2, 2691), (-326.4, 2696.1), (-324.5, 2701.3), (-322.6, 2706.5), (-320.9, 2711.7), (-319, 2716.9), (-317.6, 2722.3), (-315.9, 2727.5), (-314.4, 2732.9), (-312.8, 2738.3), (-311.3, 2743.9), (-310.1, 2749.5), (-308.9, 2755.1), (-308.4, 2760.9), (-308, 2766.6), (-308, 2772.3), (-309.5, 2777.4), (-310.8, 2782.6), (-312.1, 2787.8), (-313.6, 2793), (-315.2, 2798.2), (-316.8, 2803.2), (-318.4, 2808.3), (-319.7, 2813.3), (-321.6, 2818.7), (-323.2, 2824.2), (-324.8, 2829.6), (-326.4, 2835.1), (-328.2, 2840.5), (-329.8, 2845.9), (-331.3, 2851.4), (-332.9, 2856.9), (-333.7, 2859.3), (-336.4, 2860.8), (-341.2, 2861.2), (-346, 2861.6), (-346.1, 2865.3), (-346.2, 2869.1), (-351.5, 2869.4), (-356.7, 2869.7), (-362, 2870), (-367.6, 2870.3), (-373.2, 2870.6), (-378.7, 2870.9), (-384.3, 2871.3), (-389.9, 2871.6), (-395.5, 2871.9), (-401, 2872.2), (-406.6, 2872.5), (-412.2, 2872.8), (-417.8, 2873.2), (-423.3, 2873.5), (-428.9, 2873.8), (-434.5, 2874.1), (-440.3, 2874.4), (-446.1, 2874.7), (-451.9, 2875), (-457.7, 2875.3), (-463.5, 2875.6), (-469.2, 2875.9), (-475, 2876.2), (-480.8, 2876.5), (-486.6, 2876.8), (-492.4, 2877.1), (-498.2, 2877.4), (-503.8, 2877.7), (-509.5, 2878), (-515.1, 2878.3), (-520.8, 2878.7), (-526.4, 2879), (-532.1, 2879.3), (-537.7, 2879.6), (-543.4, 2879.9), (-549, 2880.2), (-554.7, 2880.6), (-560.3, 2880.9), (-566, 2881.2), (-570.4, 2880.2), (-575, 2879), (-579.3, 2877.7), (-583.7, 2876.7), (-588.8, 2876.4), (-594.3, 2876.5), (-599.8, 2876.6), (-605.2, 2876.7), (-611.7, 2877.5), (-618.2, 2878.3), (-631.1, 2883.5), (-637.5, 2884), (-637.8, 2878.1), (-638.1, 2872.1), (-638.5, 2866.2), (-638.8, 2860.2), (-639.1, 2854.3), (-639.5, 2848.3), (-639.8, 2842.4), (-640.1, 2836.5), (-640.4, 2830.5), (-640.8, 2824.6), (-641.1, 2818.6), (-641.4, 2812.7), (-641.7, 2806.9), (-642, 2801), (-642.3, 2795.2), (-642.7, 2789.4), (-643, 2783.5), (-643.3, 2777.7), (-643.6, 2771.9), (-643.9, 2766.1), (-644.2, 2760.2), (-644.5, 2754.4), (-644.8, 2748.6), (-645.2, 2742.7), (-645.5, 2736.9), (-645.8, 2731.1), (-646.1, 2725.2), (-646.4, 2719.4), (-646.7, 2713.6), (-647, 2707.8), (-647.3, 2701.9), (-647.7, 2696.1), (-648, 2690.3), (-648.3, 2684.4), (-648.6, 2678.6)]
+INNER_WEST = [(-641.4, 2812.7), (-593.3, 2810.7), (-595.1, 2768.3), (-607.2, 2768.8), (-611.0, 2677.4)]
+# the OSM wall loops out round each bastion; these are the loops' centres, plus the corners
+BASTIONS = [(-362, 2873.5), (-434.6, 2875.6), (-498.2, 2879.6), (-567.3, 2877.9), (-631.1, 2879.9), (-648.6, 2678.6), (-332.6, 2687.5), (-335.8, 2855.4), (-645, 2748)]
+NORTH_GATE_X = -553.0  # on the drive OSM maps through the north wall
+# openings in the enclosure wall: (world x, world z, half-width) — the North Gate, the way out of the
+# South Gate through the outer wall, and the service entrance in the north-west corner
+GAPS = [(NORTH_GATE_X, 2675.4, 5.5), (-538.8, 2880.6, 4.0), (-617.0, 2677.6, 3.0)]
+
+
+def open_runs(pts, gaps):
+    """Split a wall line into the stretches that keep clear of the gaps."""
+    runs, cur = [], [pts[0]]
+    for (ax, az), (bx, bz) in zip(pts, pts[1:]):
+        n = max(1, int(math.hypot(bx - ax, bz - az) / 0.5))
+        for i in range(1, n + 1):
+            x, z = ax + (bx - ax) * i / n, az + (bz - az) * i / n
+            if any(math.hypot(x - gx, z - gz) < r for gx, gz, r in gaps):
+                if len(cur) > 1:
+                    runs.append(cur)
+                cur = []
+            elif not cur or i == n:
+                cur.append((x, z))
+        if cur and cur[-1] != (bx, bz) and not any(math.hypot(bx - gx, bz - gz) < r for gx, gz, r in gaps):
+            cur.append((bx, bz))
+    if len(cur) > 1:
+        runs.append(cur)
+    return runs
+
+
+def wall_run(name, pts, h, t, step=2.0):
+    """A brick curtain wall along world points: a slab per stretch, a coping, merlons along both edges."""
+    out = []
+    for (ax, az), (bx, bz) in zip(pts, pts[1:]):
+        ax, az, bx, bz = ax - OX, az - OZ, bx - OX, bz - OZ
+        L = math.hypot(bx - ax, bz - az)
+        yaw = math.atan2(-(bz - az), bx - ax)
+        ux, uz = (bx - ax) / L, (bz - az) / L
+        cx, cz = (ax + bx) / 2, (az + bz) / 2
+        out.append(box(name, L + t, h, t, (cx, h / 2, cz), BRICK, rot=(0, yaw, 0)))
+        out.append(box(name + "_coping", L + t, 0.25, t + 0.3, (cx, h + 0.12, cz), BRICK, rot=(0, yaw, 0)))
+        k = step / 2
+        while k < L:
+            for off in (-t / 2 + 0.25, t / 2 - 0.25):
+                out.append(box(name + "_merlon", 0.9, 0.9, 0.45, (ax + ux * k - uz * off, h + 0.7, az + uz * k + ux * off), BRICK, rot=(0, yaw, 0)))
+            k += step
+    return out
+
+
+for run in open_runs(ENCLOSURE, GAPS):
+    parts += wall_run("enclosure_wall", run, 6.2, 2.2)
+for gx, gz, r in GAPS[1:]:  # plain brick gate piers either side of the lesser openings
+    for side in (-1, 1):
+        parts.append(box("gate_pier", 1.6, 7.4, 2.6, (gx - OX + side * (r + 0.6), 3.7, gz - OZ), BRICK))
+parts += wall_run("inner_west_wall", INNER_WEST, 4.0, 1.2, step=2.4)
+for (x, z) in BASTIONS:
+    x, z = x - OX, z - OZ
+    parts.append(flat(cyl("bastion", 4.0, 8.0, (x, 4.0, z), "y", BRICK, verts=8)))
+    parts.append(flat(cyl("bastion_band", 4.15, 0.3, (x, 6.6, z), "y", BRICK, verts=8)))
+    parts += kiosk(x, z, 8.0, 1.5, BRICK, BRICK)
+
+# the North Gate: a smaller two-storey gateway in the north wall, its arch on the garden's axis
+NGX = NORTH_GATE_X - OX
+NGZ = 2675.4 - OZ
+NW_, ND_, NH_ = 11.0, 7.0, 11.0
+ngate = box("north_gate", NW_, NH_, ND_, (NGX, NH_ / 2, NGZ), BRICK)
+narch = prism("north_gate_arch", pointed(4.2, 0, 7.6), "z", ND_ + 4, DARK)
+at(narch, NGX, 0, NGZ)
+ncuts = [narch]
+for dx in (-3.4, 3.4):
+    w = prism("north_gate_win", pointed(1.3, 7.2, 9.6), "z", ND_ + 4, DARK)
+    at(w, NGX + dx, 0, NGZ)
+    ncuts.append(w)
+cut(ngate, ncuts)
+parts.append(ngate)
+for y in (4.6, NH_ - 0.3):
+    parts.append(box("north_gate_band", NW_ + 0.3, 0.3, ND_ + 0.3, (NGX, y, NGZ), BRICK))
+for sx in (-1, 1):
+    for sz in (-1, 1):
+        x, z = NGX + sx * NW_ / 2, NGZ + sz * ND_ / 2
+        parts.append(flat(cyl("north_gate_turret", 0.75, NH_ + 2.4, (x, (NH_ + 2.4) / 2, z), "y", BRICK, verts=8)))
+        parts.append(onion("north_gate_turret_dome", 0.8, NH_ + 2.4, 1.4, x, z, BRICK, seg=8))
+parts.append(channel(0, -TD / 2 - 2.5, 0, NGZ + ND_ / 2 + 1.5)[0])  # paved walk on to the gate
 
 lalbagh = join("lalbagh", parts)
 meta(lalbagh, landmark="lalbagh")

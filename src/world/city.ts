@@ -6,7 +6,7 @@ import { GeoBuilder, ribbon, flatPoly, upTri, rng, pointInPoly, polyArea, centro
 import * as T from "./textures";
 import { RoadGraph, MAJOR_TYPES, type GEdge, type GNode, type RoadIn } from "./roadgraph";
 import { registerPlaces } from "./places";
-import { isLandmarkFootprint } from "./landmarks";
+import { clearLandmarkGrounds, landmarkOfFootprint, PLACED } from "./landmarks";
 import { fillerFor, type Filler } from "./filler";
 import { bbox, ringDist, splitRuns, tileKey, tileOf, tileSeed, tilesAround, type Box } from "./tiles";
 
@@ -193,7 +193,7 @@ export class City {
     progress: (f: number, label: string) => void,
   ): Promise<City> {
     progress(0.02, "Loading the map of Dhaka");
-    const data = (await (await fetch(url)).json()) as MapIndex;
+    const data = clearLandmarkGrounds((await (await fetch(url)).json()) as MapIndex);
     progress(0.12, `Linking ${data.roads.length.toLocaleString()} roads`);
     await yieldFrame();
     const city = new City(data, url, phys, quality);
@@ -846,7 +846,8 @@ export class City {
       const n = p.length / 2;
       if (n < 3) continue;
       const [cx, cz] = centroid(p);
-      const hidden = isLandmarkFootprint(b.n, cx, cz);
+      const owner = landmarkOfFootprint(b.n, cx, cz);
+      const hidden = !!owner;
       const isGlass = b.k === "c" && b.h >= 40 && !hidden; // real curtain walls are rare outside the towers
       const isBrick = !hidden && !isGlass && b.k !== "m" && b.k !== "c" && b.h <= 24 && r() < 0.32;
       const pal = b.k === "m" || isBrick
@@ -856,7 +857,9 @@ export class City {
           : PALETTE[(r() * PALETTE.length) | 0];
       const shade = 0.90 + r() * 0.10;
       const cr = pal[0] * shade, cg = pal[1] * shade, cb = pal[2] * shade;
-      const h = b.h;
+      // a hidden footprint is only the landmark's collider, so it stands no taller than the model does
+      const pl = owner && PLACED.find((q) => q.def === owner);
+      const h = pl ? Math.min(b.h, pl.site.top * pl.scale) : b.h;
 
       // outward normal sign from the longest edge
       let sign = 1, mainAng = 0;
