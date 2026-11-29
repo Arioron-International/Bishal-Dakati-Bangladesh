@@ -353,7 +353,7 @@ export class City {
       // ground would show through roads a few centimetres above it
       new THREE.PlaneGeometry(w, h, Math.ceil(w / 250), Math.ceil(h / 250)),
       // pushed back in depth so roads, pavements and parks a few cm above never lose a depth tie to it
-      new THREE.MeshStandardMaterial({ map: tex, roughness: 1, color: 0xd4cbb8, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }),
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 1, color: 0xbcc0c2, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
@@ -827,7 +827,7 @@ export class City {
               const idx = names.add(b.n, "", b.k === "m" ? "mosque" : "building", true);
               if (idx >= 0) {
                 named = true;
-                const bw = Math.min(len - 1, Math.max(6, Math.min(18, b.n.length * 0.45))), s0 = (len - bw) / 2;
+                const bw = Math.min(len - 1, Math.max(6, Math.min(h > 30 ? 26 : 18, b.n.length * 0.45 + h * 0.12))), s0 = (len - bw) / 2;
                 const top = h - 0.5, bh = bw / 8;
                 names.quad(idx, x1 + ex * s0, z1 + ez * s0, x1 + ex * (s0 + bw), z1 + ez * (s0 + bw), top - bh, top, nx, nz, 0.62);
               }

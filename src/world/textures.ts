@@ -124,8 +124,22 @@ export function paverTexture(): THREE.CanvasTexture {
 export function groundTexture(): THREE.CanvasTexture {
   const [c, g] = canvas(512, 512);
   const r = rng(5);
-  g.fillStyle = "#958c7c";
+  g.fillStyle = "#86888a";
   g.fillRect(0, 0, 512, 512);
+  // poured concrete in 4 m bays (the texture repeats every 64 m: 8 px/m), the way courtyards, lanes and
+  // forecourts between Dhaka's buildings are surfaced, so open ground has scale instead of reading as flat sand
+  for (let y = 0; y < 512; y += 32)
+    for (let x = 0; x < 512; x += 32) {
+      const v = r();
+      g.fillStyle = `rgba(${v < 0.5 ? "70,66,60" : "190,186,176"},${0.03 + r() * 0.07})`;
+      g.fillRect(x + 1, y + 1, 30, 30);
+    }
+  g.strokeStyle = "rgba(60,56,50,0.22)";
+  g.lineWidth = 1;
+  for (let k = 0; k <= 512; k += 32) {
+    g.beginPath(); g.moveTo(k + 0.5, 0); g.lineTo(k + 0.5, 512); g.stroke();
+    g.beginPath(); g.moveTo(0, k + 0.5); g.lineTo(512, k + 0.5); g.stroke();
+  }
   // packed dirt, broken concrete and dust
   for (let i = 0; i < 120; i++) {
     const v = r();
@@ -996,15 +1010,20 @@ export function nameSignSheet(names: { en: string; bn: string; kind: string }[])
       g.font = font(s);
       while (s > 10 && g.measureText(text).width > max) g.font = font(--s);
     };
+    // official boards (streets, stations, institutions) centre their lettering; shop boards run from the left
+    const centred = kind === "street" || kind === "building" || kind === "mosque" || kind === "metro" || kind === "bus";
+    g.textAlign = centred ? "center" : "left";
+    const tx = centred ? x + 256 : x + 12;
     if (bn) {
       fit(bn, (px) => `bold ${px}px ${BN_FONT}`, 34, 490);
-      g.fillText(bn, x + 12, y + 25);
+      g.fillText(bn, tx, y + 25);
       fit(en, (px) => `bold ${px}px Arial, sans-serif`, 15, 490);
-      g.fillText(en, x + 14, y + 53);
+      g.fillText(en, centred ? tx : x + 14, y + 53);
     } else {
       fit(en, (px) => `bold ${px}px Arial, sans-serif`, 36, 490);
-      g.fillText(en, x + 12, y + 34);
+      g.fillText(en, tx, y + 34);
     }
+    g.textAlign = "left";
     g.strokeStyle = "rgba(0,0,0,0.35)";
     g.lineWidth = 3;
     g.strokeRect(x + 1.5, y + 1.5, 509, 61);
