@@ -54,6 +54,8 @@ export const BARKS: Record<BarkKind, Line[]> = {
     { bn: "মামা, যাইবেন? পঞ্চাশ টাকা।", en: "Mama, going somewhere? Fifty taka." },
     { bn: "জ্যামে আটকাইলে ভাড়া বেশি।", en: "Stuck in a jam costs extra." },
     { bn: "সরেন, সরেন! রিকশা আসতেছে!", en: "Move, move! Rickshaw coming!" },
+    { bn: "কোন দিকে যাবেন, ভাই?", en: "Where are you headed, brother?" },
+    { bn: "গলি দিয়া গেলে আগে পৌঁছাইবেন।", en: "We'll get there sooner through the alleys." },
   ],
   punched: [
     { bn: "আল্লাহ গো! মাইরা ফালাইলো!", en: "Oh God! He's killing me!" },
@@ -64,6 +66,8 @@ export const BARKS: Record<BarkKind, Line[]> = {
     { bn: "পুলিশ! পুলিশ ডাকো!", en: "Police! Call the police!" },
     { bn: "ভিডিও কর, ভিডিও কর!", en: "Film it, film it!" },
     { bn: "দেশটা গেল রে!", en: "This country's gone to the dogs!" },
+    { bn: "ভাই, ঠিক আছেন? পানি দেই?", en: "Brother, are you okay? Shall I get you some water?" },
+    { bn: "ওই গাড়িটার নম্বরটা লিখে রাখেন!", en: "Write down that car's number!" },
   ],
   mushfiqCrash: [
     { bn: "ধুর!", en: "Damn!" },
@@ -78,6 +82,8 @@ export const BARKS: Record<BarkKind, Line[]> = {
   honked: [
     { bn: "হর্ন দেস ক্যান? উইড়া যামু?", en: "Why are you honking? Should I fly?" },
     { bn: "জ্যাম তো আমি বানাই নাই!", en: "I didn't make the traffic jam!" },
+    { bn: "সামনের গাড়ি নড়লে আমিও নড়মু!", en: "I'll move when the car in front does!" },
+    { bn: "হর্ন বাজাইলে রাস্তা ফাঁকা হয় না!", en: "Honking doesn't clear the road!" },
   ],
 };
 
