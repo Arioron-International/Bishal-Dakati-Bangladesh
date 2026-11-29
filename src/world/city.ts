@@ -897,6 +897,14 @@ export class City {
             if (!isGlass && b.k !== "m") {
               const lc = Math.min(1, cr * 1.04), lg = Math.min(1, cg * 1.04), lb = Math.min(1, cb * 1.04);
               for (let y = 2 * 3.2 - 0.4; y < h - 0.6; y += 3.2) ledge(roofs, x1, z1, x2, z2, nx, nz, y, 0.55, 0.12, lc, lg, lb);
+              // window AC units hung on the street face here and there
+              if (len > 5)
+                for (let y = 3.2 + 1.1; y < h - 1.6; y += 3.2) {
+                  if (r() > 0.16) continue;
+                  const d = 1 + r() * (len - 2);
+                  const ax = x1 + ex * d + nx * 0.3, az = z1 + ez * d + nz * 0.3;
+                  rbox(frames, ax, az, y, ex, ez, 0.42, 0.28, 0.3, 0.86, 0.86, 0.84);
+                }
             }
             // a row of shops along the whole street side, each with its own signboard
             let s0 = 0.25;
