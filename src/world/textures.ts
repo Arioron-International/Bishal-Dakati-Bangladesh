@@ -169,6 +169,37 @@ export function groundTexture(): THREE.CanvasTexture {
   return tex(c);
 }
 
+/**
+ * A clump of leaves on a transparent ground, for alpha-tested foliage cards. Near-white greens so the
+ * per-tree instance colour sets the species tint; leaves near the top are lighter, the way light falls.
+ */
+export function leafTexture(opaque = false): THREE.CanvasTexture {
+  const [c, g] = canvas(256, 256);
+  const r = rng(opaque ? 32 : 31);
+  if (opaque) {
+    // the shaded inside of a crown: dense leaves over deep shadow, tiled over the core
+    g.fillStyle = "rgb(92,104,70)";
+    g.fillRect(0, 0, 256, 256);
+  } else g.clearRect(0, 0, 256, 256);
+  for (let i = 0; i < (opaque ? 1400 : 700); i++) {
+    // denser toward the middle, ragged at the edge
+    const a = r() * Math.PI * 2, d = opaque ? 0 : Math.sqrt(r()) * 116;
+    const x = opaque ? r() * 256 : 128 + Math.cos(a) * d, y = opaque ? r() * 256 : 128 + Math.sin(a) * d * 0.9;
+    const light = 0.55 + (1 - y / 256) * 0.35 + r() * 0.2;
+    const v = Math.min(255, 200 * light);
+    g.fillStyle = `rgb(${(v * (0.82 + r() * 0.12)) | 0},${v | 0},${(v * (0.62 + r() * 0.14)) | 0})`;
+    g.beginPath();
+    g.ellipse(x, y, 6 + r() * 6, 3 + r() * 3, r() * Math.PI, 0, Math.PI * 2);
+    g.fill();
+    // a darker vein side gives each leaf some form
+    g.fillStyle = "rgba(40,50,30,0.25)";
+    g.beginPath();
+    g.ellipse(x + 1.5, y + 1.5, 4 + r() * 3, 1.5 + r() * 1.5, r() * Math.PI, 0, Math.PI * 2);
+    g.fill();
+  }
+  return tex(c, opaque);
+}
+
 export function grassTexture(): THREE.CanvasTexture {
   const [c, g] = canvas(256, 256);
   const r = rng(9);

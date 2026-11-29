@@ -1294,6 +1294,8 @@ export class City {
     const ms = pts.map(([x, z, sc]) => m.compose(v.set(x, 0, z), q.setFromAxisAngle(up, r() * 6), s.set(sc, sc * (0.9 + r() * 0.4), sc)).clone());
     inst(this.G.trunk, this.M.trunk, ms, true);
     const crown = inst(this.G.crown, this.M.crown, ms, true)!;
+    // leaf cards around the solid core break its outline into foliage; no shadow (the core casts it)
+    const leaves = inst(this.G.leaves, this.M.leaves, ms, false)!;
     for (let k = 0; k < ms.length; k++) {
       const kind = r();
       // mostly deep tropical greens (mango, rain tree, mahogany), the odd flowering krishnachura
@@ -1303,6 +1305,7 @@ export class City {
         this.col.setRGB(g * (0.42 + r() * 0.2), g, g * (0.28 + r() * 0.12));
       }
       crown.setColorAt(k, this.col);
+      leaves.setColorAt(k, this.col.multiplyScalar(1.25));
     }
   }
 
@@ -1406,7 +1409,8 @@ function makeMaterials() {
     pool: new THREE.MeshBasicMaterial({ map: radialTexture("rgba(255,185,92,1)"), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
     wire: new THREE.LineBasicMaterial({ color: 0x151515 }),
     trunk: new THREE.MeshStandardMaterial({ color: 0x4e3b2a, roughness: 1 }),
-    crown: new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }),
+    crown: new THREE.MeshStandardMaterial({ map: T.leafTexture(true), roughness: 1 }),
+    leaves: new THREE.MeshStandardMaterial({ map: T.leafTexture(), roughness: 0.85, alphaTest: 0.42, side: THREE.DoubleSide }),
     night: [{ m: wall, k: 1.0 }, { m: brickWall, k: 1.0 }, { m: glassWall, k: 1.1 }, { m: street, k: 1.1 }, { m: banner, k: 0.45 }, { m: hoarding, k: 0.5 }, { m: lampHead, k: 8 }],
   };
 }
@@ -1436,6 +1440,7 @@ function makeSharedGeometry() {
     cap: new THREE.ConeGeometry(0.9, 2, 10),
     trunk: new THREE.CylinderGeometry(0.18, 0.28, 4, 6).translate(0, 2, 0),
     crown: canopy(),
+    leaves: leafCards(),
     cart: hawkerCart(),
     goods: goodsHeap(),
     umbrella: umbrella(),
@@ -1835,16 +1840,55 @@ function umbrella(): THREE.BufferGeometry {
   ]);
 }
 
-/** A faceted, lumpy canopy: four overlapping low-poly blobs instead of one smooth ball. */
+/** Leaf clusters a crown is built from: [x, y, z, radius]. */
+const CROWN: [number, number, number, number][] = [
+  [0, 5.0, 0, 2.3], [1.3, 5.5, 0.5, 1.7], [-1.1, 5.7, -0.6, 1.8], [0.2, 6.5, -0.2, 1.6], [-0.4, 5.2, 1.3, 1.5], [0.9, 6.0, -1.2, 1.4],
+];
+
+/** The dense, shaded core of a crown, a little inside the leaf cards, so the tree never looks hollow. */
 function canopy(): THREE.BufferGeometry {
-  const parts: [number, number, number, number][] = [[0, 5.0, 0, 2.3], [1.3, 5.5, 0.5, 1.7], [-1.1, 5.7, -0.6, 1.8], [0.2, 6.5, -0.2, 1.6]];
-  const geos = parts.map(([x, y, z, rad], i) => {
-    const g = new THREE.IcosahedronGeometry(rad, 0);
+  const geos = CROWN.map(([x, y, z, rad], i) => {
+    const g = new THREE.IcosahedronGeometry(rad * 0.7, 1);
     g.rotateY(i * 1.3).rotateX(i * 0.7);
-    g.scale(1, 0.82, 1);
+    g.scale(1, 0.8, 1);
     return g.translate(x, y, z);
   });
   return mergeGeometries(geos)!;
+}
+
+/**
+ * Crossed leaf cards around each cluster, with normals bent outward from the crown's centre so the
+ * whole tree shades like one soft mass (lit on top and sun side, dark underneath) instead of showing flat cards.
+ */
+function leafCards(): THREE.BufferGeometry {
+  const r = rng(77);
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [];
+  const cx = 0, cy = 5.6, cz = 0;
+  const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3(), p = new THREE.Vector3();
+  for (const [x, y, z, rad] of CROWN)
+    for (let k = 0; k < 11; k++) {
+      // a random card through a point near the cluster's surface
+      n.set(r() * 2 - 1, r() * 1.4 - 0.5, r() * 2 - 1).normalize();
+      const c = new THREE.Vector3(x, y, z).addScaledVector(n, rad * (0.35 + r() * 0.45));
+      e1.set(r() * 2 - 1, r() * 2 - 1, r() * 2 - 1).cross(n).normalize();
+      e2.copy(n).cross(e1).normalize();
+      const h = rad * (0.75 + r() * 0.35);
+      const base = pos.length / 3;
+      for (const [a, b, u, v] of [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]]) {
+        p.copy(c).addScaledVector(e1, a * h).addScaledVector(e2, b * h);
+        pos.push(p.x, p.y * 1, p.z);
+        const o = new THREE.Vector3(p.x - cx, (p.y - cy) * 1.3, p.z - cz).normalize();
+        nor.push(o.x, o.y, o.z);
+        uv.push(u, v);
+      }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
 }
 
 /** Whether a 3.2 x 3.6 m stair hut centred at (x,z), turned to `ang`, fits on the roof. */
