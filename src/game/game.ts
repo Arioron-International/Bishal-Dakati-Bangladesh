@@ -33,8 +33,8 @@ import { formatMoney } from "../ui/format";
 type State = "menu" | "intro" | "playing" | "paused" | "dead";
 
 const QUALITY: Record<Quality, { pr: number; shadows: boolean; post: boolean; traffic: number; peds: number; far: number }> = {
-  low: { pr: 0.75, shadows: false, post: false, traffic: 30, peds: 45, far: 600 },
-  medium: { pr: 1, shadows: true, post: true, traffic: 46, peds: 75, far: 800 },
+  low: { pr: 0.75, shadows: false, post: false, traffic: 22, peds: 28, far: 600 },
+  medium: { pr: 1, shadows: true, post: true, traffic: 32, peds: 42, far: 800 },
   high: { pr: 1.5, shadows: true, post: true, traffic: 62, peds: 110, far: 1000 },
   ultra: { pr: 2, shadows: true, post: true, traffic: 80, peds: 150, far: 1300 },
 };

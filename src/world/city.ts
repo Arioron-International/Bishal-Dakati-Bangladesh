@@ -571,8 +571,8 @@ export class City {
     const tx = Math.cos(ang), tz = -Math.sin(ang), nx = -tz, nz = tx;
     const inside = (x: number, z: number) => pointInPoly(x, z, p);
     // big roofs (offices, markets, garment floors) collect plant: AC condensers, vent boxes, solar panels
-    const bb = bbox(p);
-    for (let k = area > 400 ? Math.min(10, Math.floor(area / 220)) : 0; k > 0; k--) {
+    const bb = area > 400 ? bbox(p) : null;
+    for (let k = bb ? Math.min(10, Math.floor(area / 220)) : 0; bb && k > 0; k--) {
       const x = bb.minX + r() * (bb.maxX - bb.minX), z = bb.minZ + r() * (bb.maxZ - bb.minZ);
       if (!inside(x, z) || !inside(x + 1.5, z + 1.5) || !inside(x - 1.5, z - 1.5)) continue;
       const kind = r();
@@ -610,9 +610,9 @@ export class City {
       const off = (r() < 0.5 ? -1 : 1), n = 2 + ((r() * 4) | 0);
       for (let k = 0; k < n; k++) {
         const along = (k - n / 2) * 0.9 + (r() - 0.5) * 0.3;
-        let x = cx + tx * along, z = cz + tz * along;
-        // walk out toward the parapet and stop just inside it
-        for (let s = 0; s < 24 && inside(x + nx * off * 0.8, z + nz * off * 0.8); s++) { x += nx * off * 0.5; z += nz * off * 0.5; }
+        // out toward one roof edge, kept only where it is still on the roof
+        const out = off * (2.5 + r() * 2.5);
+        const x = cx + tx * along + nx * out, z = cz + tz * along + nz * out;
         if (!inside(x, z)) continue;
         rbox(b, x, z, h + 0.18, tx, tz, 0.2, 0.18, 0.2, 0.55, 0.27, 0.16);
         const g = 0.25 + r() * 0.2, ph = 0.25 + r() * 0.45;
