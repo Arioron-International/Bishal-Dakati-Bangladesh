@@ -181,6 +181,7 @@ export class City {
     for (const a of data.parks) this.bigAreas.push({ a, box: bbox(a.p), park: true });
     for (const a of data.water) this.bigAreas.push({ a, box: bbox(a.p), park: false });
     registerPlaces(data.places);
+    this.ensureJunctions(); // once, at load, not inside the first tile's frame budget
   }
 
   static async load(
@@ -1582,11 +1583,19 @@ class NameSigns {
   private readonly names: { en: string; bn: string; kind: string }[] = [];
   private readonly quads: { i: number; c: number[]; nx: number; nz: number; off: number }[] = [];
 
-  /** Index of a new sign cell, or -1 when the sheet is full. */
+  private readonly seen = new Map<string, number>();
+
+  /** Index of the sign cell for this name (shared when the same name is signed twice), or -1 when the sheet is full. */
   add(en: string, bn: string, kind: string, priority = false): number {
+    // names mapped only in Bangla go on the Bangla line, in a Bangla face
+    if (!bn && /[\u0980-\u09FF]/.test(en)) [en, bn] = ["", en];
+    const key = `${en}|${bn}|${kind}`;
+    const had = this.seen.get(key);
+    if (had !== undefined) return had;
     if (this.names.length >= NameSigns.MAX - (priority ? 0 : this.reserved)) return -1;
     if (priority && this.reserved > 0) this.reserved--;
     this.names.push({ en, bn, kind });
+    this.seen.set(key, this.names.length - 1);
     return this.names.length - 1;
   }
 

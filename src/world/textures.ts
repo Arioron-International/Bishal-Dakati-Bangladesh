@@ -1014,7 +1014,10 @@ export function nameSignSheet(names: { en: string; bn: string; kind: string }[])
     const centred = kind === "street" || kind === "building" || kind === "mosque" || kind === "metro" || kind === "bus";
     g.textAlign = centred ? "center" : "left";
     const tx = centred ? x + 256 : x + 12;
-    if (bn) {
+    if (bn && !en) {
+      fit(bn, (px) => `bold ${px}px ${BN_FONT}`, 38, 490);
+      g.fillText(bn, tx, y + 33);
+    } else if (bn) {
       fit(bn, (px) => `bold ${px}px ${BN_FONT}`, 34, 490);
       g.fillText(bn, tx, y + 25);
       fit(en, (px) => `bold ${px}px Arial, sans-serif`, 15, 490);
