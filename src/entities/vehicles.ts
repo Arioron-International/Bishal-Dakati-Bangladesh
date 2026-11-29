@@ -105,6 +105,14 @@ function lights(model: Partial<VehicleModel>): void {
   model.brakelights = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1a1a, emissiveIntensity: 0.3 });
 }
 
+/** Per-vehicle red / blue light-bar materials; VehicleEntity.sync flashes their emissive intensity. */
+function sirenMaterials(): [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial] {
+  return [
+    new THREE.MeshStandardMaterial({ color: 0x330000, emissive: 0xff0000, emissiveIntensity: 0.2, toneMapped: false }),
+    new THREE.MeshStandardMaterial({ color: 0x000033, emissive: 0x2244ff, emissiveIntensity: 0.2, toneMapped: false }),
+  ];
+}
+
 const BODY_COLORS = [0xf5f5f5, 0xd0d3d6, 0x1c1c1c, 0x7a0f14, 0x1c3f75, 0x6e6e6e, 0xe8e2d0];
 
 export function buildModel(kind: VehicleKind, seed = Math.random() * 1e6): VehicleModel {
@@ -124,13 +132,29 @@ export function buildModel(kind: VehicleKind, seed = Math.random() * 1e6): Vehic
   if (tpl) {
     // detailed Blender model; this vehicle gets its own plate, art and vinyl colours
     const pick = <T,>(a: T[]) => a[(r() * a.length) | 0];
-    root.add(instantiateBody(tpl, {
+    const body = instantiateBody(tpl, {
       headlight: m.headlights!,
       brakelight: m.brakelights!,
       plate: new THREE.MeshStandardMaterial({ map: forGltf(plateTexture(seed | 0)), roughness: 0.5 }),
       rickshaw_art: new THREE.MeshStandardMaterial({ map: forGltf(rickshawArt(seed | 0)), roughness: 0.6, side: THREE.DoubleSide }),
-      recolour: { hood_vinyl: pick(VINYL_COLOURS), seat_vinyl: pick(VINYL_COLOURS) },
-    }));
+      recolour: kind === "sedan"
+        ? { paint: pick(BODY_COLORS) }
+        : { hood_vinyl: pick(VINYL_COLOURS), seat_vinyl: pick(VINYL_COLOURS) },
+    });
+    // light-bar lenses (siren_red / siren_blue) get this vehicle's own flashing materials
+    const siren = sirenMaterials();
+    let hasSiren = false;
+    const sirenSwap = (mat: THREE.Material): THREE.Material => {
+      if (mat.name !== "siren_red" && mat.name !== "siren_blue") return mat;
+      hasSiren = true;
+      return mat.name === "siren_red" ? siren[0] : siren[1];
+    };
+    body.traverse((c) => {
+      const mesh = c as THREE.Mesh;
+      if (mesh.isMesh) mesh.material = Array.isArray(mesh.material) ? mesh.material.map(sirenSwap) : sirenSwap(mesh.material);
+    });
+    if (hasSiren) m.siren = siren;
+    root.add(body);
     m.driverSeat = tpl.seat?.clone() ?? new THREE.Vector3(0, bottom + 0.4, -0.5);
     m.exitSide = tpl.exit?.clone() ?? new THREE.Vector3(-(hx + 0.6), 0, 0);
     if (tpl.pose) m.driverPose = tpl.pose;
@@ -261,8 +285,7 @@ export function buildModel(kind: VehicleKind, seed = Math.random() * 1e6): Vehic
       root.add(plane(1.5, 0.55, GLASS(), 0, bottom + 1.3, -1.71, Math.PI).rotateX(-0.3));
       // open bed rails
       root.add(box(1.85, 0.4, 0.06, white, 0, bottom + 1.15, 2.58));
-      const red = new THREE.MeshStandardMaterial({ color: 0x330000, emissive: 0xff0000, emissiveIntensity: 0.2, toneMapped: false });
-      const blu = new THREE.MeshStandardMaterial({ color: 0x000033, emissive: 0x2244ff, emissiveIntensity: 0.2, toneMapped: false });
+      const [red, blu] = sirenMaterials();
       root.add(box(0.6, 0.14, 0.3, red, -0.35, bottom + 1.65, -0.6));
       root.add(box(0.6, 0.14, 0.3, blu, 0.35, bottom + 1.65, -0.6));
       m.siren = [red, blu];

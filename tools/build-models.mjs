@@ -9,7 +9,7 @@ import { resolve } from "node:path";
 // everything else is a landmark in public/models/landmarks/<name>.glb.
 const root = resolve(import.meta.dirname, "..");
 const VEHICLES = new Set(["sedan", "cng", "rickshaw", "bus", "microbus", "truck", "police"]);
-const HELPERS = new Set(["lib", "preview"]);
+const HELPERS = new Set(["lib", "preview", "heritage_lib"]);
 const MODELS = readdirSync(resolve(root, "tools/blender"))
   .filter((f) => f.endsWith(".py"))
   .map((f) => f.slice(0, -3))
@@ -34,3 +34,5 @@ for (const name of want) {
   if (!line) throw new Error(`${name}: export failed\n${out.slice(-2000)}`);
   console.log(line.replace(root + "/", ""));
 }
+// the city and the infill read each landmark's ground footprint from the GLBs
+execFileSync(process.execPath, [resolve(root, "tools/landmark-sites.mjs")], { stdio: "inherit" });

@@ -87,8 +87,8 @@ function runningLate(): MissionScript {
         enter: (h) => {
           h.sound("phone");
           h.titleCard("MISSION 1", "Running Late", "দেরি কেন?");
-          h.objective("Get a <em>vehicle</em>. Any vehicle. Press <kbd>F</kbd> next to one.");
-          h.help("Walk up to a <b>CNG</b>, car or rickshaw and press <kbd>F</kbd> to take it. The driver won't be happy.", 9);
+          h.objective("Get a <em>vehicle</em>. Any vehicle. Press <kbd>F</kbd> (gamepad <kbd>Y</kbd>) next to one.");
+          h.help("Walk up to a <b>CNG</b>, car or rickshaw and press <kbd>F</kbd> (gamepad <kbd>Y</kbd>) to take it. The driver won't be happy.", 9);
         },
         tick: (_dt, h, s) => {
           if (s.t > 0.6 && lines === 0) {

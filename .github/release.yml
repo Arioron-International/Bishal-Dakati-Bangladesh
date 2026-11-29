@@ -1,0 +1,13 @@
+# Sections for the release notes GitHub generates from merged PRs
+changelog:
+  exclude:
+    authors: [dependabot, "dependabot[bot]"]
+  categories:
+    - title: Landmarks
+      labels: [landmark]
+    - title: Map
+      labels: [map]
+    - title: Fixes
+      labels: [bug]
+    - title: Everything else
+      labels: ["*"]

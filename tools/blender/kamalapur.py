@@ -1,11 +1,17 @@
-"""Kamalapur Railway Station, Dhaka.
+"""Kamalapur Railway Station, Dhaka: the terminus of the country's railways (Daniel Dunham and
+Robert Boughey, Berger Consultants, opened 1969).
 
-Iconic 1960s brutalist-modernist terminal building by Dani Karavan & Robert Boughey.
-Features the distinctive hyperbolic-paraboloid saddle-shell concrete tent roofs
-(six bays) over the main concourse hall.
+Built on the station's OpenStreetMap outline (way 429426172), not the office block north of it:
 
-OSM footprint: unnamed large hall cx=3318.8, cz=1200.8, 66.8×26.6m, h=44.8.
-Landmark origin = OSM centroid (x=3318.8, z=1200.8), ground y=0, yaw=0.
+  - the concourse across the head of the tracks, 86 x 84 m, under the station's signature roof: a 6 x 6
+    grid of thin concrete "umbrella" shells, each rising from columns at its corners to a pointed crown,
+    so every facade reads as a row of scalloped arches
+  - a glazed ticket hall under the middle of the roof, the open colonnade round it
+  - the forecourt on the west, facing the Outer Circular Road
+  - the platform canopies running north between the tracks, on the gaps between the OSM rail lines, and
+    the shed over the two westernmost tracks
+
+Origin = centre of the concourse (world x=3386, z=1330), yaw 0; local +x east, +z south.
 """
 import math
 import os
@@ -13,102 +19,154 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 from lib import *  # noqa: E402,F401,F403
+from mathutils import Matrix, Vector  # noqa: E402
 
 reset()
 
 CONCRETE = mat("kami_concrete", 0xd4cfc8, 0.80)
-BRICK    = mat("kami_brick",    0xb06040, 0.90)
 GLASS    = mat("kami_glass",    0x1e3040, 0.14, 0.20)
 DARK     = mat("kami_dark",     0x18191c, 0.95)
-ROOF     = mat("kami_roof",     0xbfb8b0, 0.75)
+ROOF     = mat("kami_roof",     0xc9c2b8, 0.75)
 TRIM     = mat("kami_trim",     0xa09890, 0.85)
-PLATFORM = mat("kami_platform", 0x9e9892, 0.92)
+PAVING   = mat("kami_paving",   0x9e9892, 0.92)
+SHED     = mat("kami_shed",     0x6f7478, 0.6, 0.3)
+SIGN     = mat("kami_sign",     0x1f6b3a, 0.5)
 
-W = 66.8   # building full width (x-axis)
-D = 26.6   # building full depth (z-axis)
+W = 86.0   # concourse, east-west
+D = 84.0   # concourse, north-south
 
-# ── Ground plinth / platform ──────────────────────────────────────────────────
-box("plinth", W, 1.0, D + 12.0, (0, 0.5, 0), PLATFORM)
+# ── Concourse floor, forecourt and the south apron ───────────────────────────
+box("concourse_floor", W + 2, 0.5, D + 2, (0, 0.25, 0), PAVING)
+box("forecourt", 26.0, 0.12, D + 20, (-W / 2 - 14, 0.06, 4), PAVING)
+box("south_apron", W + 2, 0.12, 10.0, (0, 0.06, D / 2 + 6), PAVING)
 
-# ── Main concourse base walls (y 0 .. 7) ─────────────────────────────────────
-# End walls (east and west) + interior piers
-for sx in (-1, 1):
-    box(f"endwall_{sx}", 2.4, 7.2, D, (sx * (W / 2 - 1.2), 4.0, 0), CONCRETE)
-# Structural H-piers every ~11 m along length (5 bays → 6 piers)
-for xi in range(6):
-    px = -W / 2 + xi * (W / 5)
-    box(f"pier_{xi}_l", 1.6, 14.0, 2.0, (px, 8.0, -(D / 2 - 1.5)), CONCRETE)
-    box(f"pier_{xi}_r", 1.6, 14.0, 2.0, (px, 8.0,  (D / 2 - 1.5)), CONCRETE)
+NX, NZ = 6, 6
+UX, UZ = W / NX, D / NZ
+TENT_Y0, EDGE_H, PEAK = 7.6, 5.2, 20.0
+SHELL = 0.45
+SEG = 12
 
-# ── Main lobby / ticket hall (y 1 .. 7) ─────────────────────────────────────
-box("hall_body", W - 4.8, 6.0, D - 4.0, (0, 4.0, 0), GLASS)
-# Horizontal transom band between glass and tent roofs
-box("hall_transom", W, 0.9, D + 1.0, (0, 7.55, 0), CONCRETE)
 
-# ── Hyperbolic-paraboloid tent roofs ─────────────────────────────────────────
-# Each bay is a saddle shell: low at sides, high at peak in the middle.
-# We approximate with a ridge-box + two side-wedge boxes per bay.
-# 5 bays, each ~13.36 m wide; bay centres at x = -26.7 .. +26.7
-BAY_W = W / 5          # ~13.36 m per bay
-TENT_Y0 = 7.6          # eave height
-TENT_Y_PEAK = 20.0     # ridge / peak height
-TENT_THICK = 0.55      # slab thickness
+def tent_y(u, v):
+    edge = EDGE_H * max(1 - u * u, 1 - v * v)
+    crown = (PEAK - TENT_Y0 - EDGE_H) * (1 - u * u) * (1 - v * v)
+    return TENT_Y0 + edge + crown
 
-for bi in range(5):
-    bx = -W / 2 + (bi + 0.5) * BAY_W
-    # Central ridge slab (top of saddle)
-    box(f"ridge_{bi}", BAY_W - 0.3, TENT_THICK, 4.0, (bx, TENT_Y_PEAK, 0), ROOF)
-    # North half-shell (slopes up from north eave to ridge)
-    for ni in range(4):
-        frac = ni / 4
-        sw = D / 2 * (1 - frac * 0.3)
-        sy = TENT_Y0 + (TENT_Y_PEAK - TENT_Y0) * frac
-        sz = -(D / 4) * (1 - frac * 0.5)
-        box(f"shell_n_{bi}_{ni}", BAY_W - 0.3, TENT_THICK, D / 8 + 0.4,
-            (bx, sy + 0.4, sz - D / 8), ROOF)
-    # South half-shell
-    for ni in range(4):
-        frac = ni / 4
-        sy = TENT_Y0 + (TENT_Y_PEAK - TENT_Y0) * frac
-        sz = (D / 4) * (1 - frac * 0.5)
-        box(f"shell_s_{bi}_{ni}", BAY_W - 0.3, TENT_THICK, D / 8 + 0.4,
-            (bx, sy + 0.4, sz + D / 8), ROOF)
-    # Curved eave drip edge (simple horizontal slab at sides)
-    box(f"eave_n_{bi}", BAY_W - 0.2, 0.4, 1.4, (bx, TENT_Y0, -(D / 2 + 0.5)), CONCRETE)
-    box(f"eave_s_{bi}", BAY_W - 0.2, 0.4, 1.4, (bx, TENT_Y0,  (D / 2 + 0.5)), CONCRETE)
 
-# ── Platform canopy wings (east and west, low shed roofs) ────────────────────
-for sx in (-1, 1):
-    ox = sx * (W / 2 + 15.0)
-    box(f"canopy_{sx}", 30.0, 0.5, D + 4.0, (ox, 6.4, 0), ROOF)
-    # Canopy support posts
-    for pz in range(-3, 4):
-        box(f"cpost_{sx}_{pz}", 0.6, 6.4, 0.6, (ox, 3.2, pz * 4.5), CONCRETE)
+def tent(name, cx, cz):
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    top, bot = {}, {}
+    for i in range(SEG + 1):
+        for j in range(SEG + 1):
+            u, v = -1 + 2 * i / SEG, -1 + 2 * j / SEG
+            x, z, y = cx + u * UX / 2, cz + v * UZ / 2, tent_y(u, v)
+            top[i, j] = bm.verts.new(G(x, y, z))
+            bot[i, j] = bm.verts.new(G(x, y - SHELL, z))
+    for i in range(SEG):
+        for j in range(SEG):
+            q = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+            bm.faces.new([top[k] for k in q])
+            bm.faces.new([bot[k] for k in reversed(q)])
+    # the shell's cut edge, so it has visible thickness against the sky
+    ring = [(i, 0) for i in range(SEG)] + [(SEG, j) for j in range(SEG)] + \
+           [(i, SEG) for i in range(SEG, 0, -1)] + [(0, j) for j in range(SEG, 0, -1)]
+    for k in range(len(ring)):
+        a, b = ring[k], ring[(k + 1) % len(ring)]
+        bm.faces.new((top[a], top[b], bot[b], bot[a]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.data.materials.append(ROOF)
+    return ob
 
-# ── Entrance portico (south face, main road side) ────────────────────────────
-box("portico_slab", 42.0, 0.8, 7.0, (0, 5.5, D / 2 + 3.0), CONCRETE)
-for px in (-16, -8, 0, 8, 16):
-    box(f"pcol_{px}", 0.9, 5.5, 0.9, (px, 2.75, D / 2 + 3.0), CONCRETE)
-box("portico_fascia", 42.0, 1.4, 0.4, (0, 6.0, D / 2 + 6.5), CONCRETE)
-# Entrance lettering band (blank brick band above glass)
-box("sign_band", 36.0, 2.2, 0.5, (0, 9.5, D / 2 - 0.1), BRICK)
 
-# ── Service/admin block (north side, lower asymmetric wing) ─────────────────
-box("admin_block", 28.0, 10.4, 10.0, (-W / 2 + 15.0, 5.2, -(D / 2 + 5.5)), BRICK)
-box("admin_roof",  28.6, 0.5, 10.6, (-W / 2 + 15.0, 10.65, -(D / 2 + 5.5)), ROOF)
-# Admin block windows (louvre strips)
-for zi in range(5):
-    box(f"admin_win_{zi}", 24.0, 0.8, 0.3,
-        (-W / 2 + 15.0, 2.0 + zi * 1.9, -(D / 2 + 10.8)), GLASS)
+for bi in range(NX):
+    for bj in range(NZ):
+        tent(f"tent_{bi}_{bj}", -W / 2 + (bi + 0.5) * UX, -D / 2 + (bj + 0.5) * UZ)
+# slim columns where four shells meet, carrying the corners down to the floor
+for bi in range(NX + 1):
+    for bj in range(NZ + 1):
+        box(f"column_{bi}_{bj}", 0.9, TENT_Y0, 0.9, (-W / 2 + bi * UX, TENT_Y0 / 2, -D / 2 + bj * UZ), CONCRETE)
 
-# ── Walkway bridge over access road (east end) ──────────────────────────────
-box("bridge_deck", 1.0, 0.4, 20.0, (W / 2 + 8.0, 5.8, 0), CONCRETE)
-box("bridge_rail_e", 1.0, 0.8, 20.0, (W / 2 + 8.0, 6.3, 0), TRIM)
+# ── Glazed ticket hall under the middle four-by-four bays, open colonnade round it ──
+HW, HD, HH = 4 * UX - 2, 4 * UZ - 2, 6.6
+box("hall_glass", HW, HH, HD, (0, 0.5 + HH / 2, 0), GLASS)
+box("hall_head", HW + 0.4, 0.6, HD + 0.4, (0, 0.5 + HH + 0.3, 0), CONCRETE)
+for sx in (-1, 1):  # mullions on the long faces
+    for k in range(-8, 9):
+        box("mullion", 0.15, HH, 0.3, (k * HW / 17, 0.5 + HH / 2, sx * HD / 2), TRIM)
+        box("mullion", 0.3, HH, 0.15, (sx * HW / 2, 0.5 + HH / 2, k * HD / 17), TRIM)
+for k in range(-3, 4):  # booking counters along the west side of the hall
+    box("counter", 3.2, 1.2, 1.0, (-HW / 2 + 3, 1.1, k * 5.0), CONCRETE)
+# name board over the west entrance, facing the forecourt: the station's name in Bangla over English
+box("name_board", 0.4, 3.0, 24.0, (-W / 2 - 0.6, TENT_Y0 + 1.0, 0), SIGN)
+LETTER = mat("kami_letter", 0xf4f1e8, 0.5)
+FONTS = {"bn": "NotoSansBengali-Bold.ttf", "en": "NotoSans-Bold.ttf"}
+FONT_DIRS = ["/run/host/fonts/truetype/noto", "/usr/share/fonts/truetype/noto", "/usr/share/fonts/noto"]
 
-# ── Ground-level kiosk / booking counters row ───────────────────────────────
-for ki in range(-2, 3):
-    box(f"kiosk_{ki}", 4.0, 2.4, 2.0, (ki * 8.0, 1.2, D / 2 + 10.0), BRICK)
-    box(f"kiosk_roof_{ki}", 4.6, 0.3, 2.6, (ki * 8.0, 2.55, D / 2 + 10.0), ROOF)
+
+def font(name):
+    for d in FONT_DIRS:
+        if os.path.exists(os.path.join(d, name)):
+            return bpy.data.fonts.load(os.path.join(d, name))
+    print(f"WARNING: {name} not found, Kamalapur name board left blank")
+    return None
+
+
+def lettering(s, f, at, w, h):
+    """Flat lettering on the board's west face, fitted inside w x h m, read by someone facing it."""
+    if f is None:
+        return
+    cu = bpy.data.curves.new("txt", "FONT")
+    cu.body, cu.font, cu.align_x, cu.align_y, cu.resolution_u = s, f, "CENTER", "CENTER", 2
+    ob = bpy.data.objects.new("txt", cu)
+    bpy.context.scene.collection.objects.link(ob)
+    select_only(ob)
+    bpy.ops.object.convert(target="MESH")
+    ob = bpy.context.object
+    bb = [Vector(c) for c in ob.bound_box]
+    c = sum(bb, Vector()) / 8
+    k = min(w / ob.dimensions.x, h / ob.dimensions.y)
+    for v in ob.data.vertices:
+        v.co = (v.co - c) * k
+    ob.data.materials.append(LETTER)
+    # Blender text lies in XY facing +Z: turn it to face game -x, reading towards game +z
+    n, r = Vector(G(-1, 0, 0)), Vector(G(0, 0, 1))
+    m = Matrix((r, n.cross(r), n)).transposed().to_4x4()
+    m.translation = Vector(G(*at))
+    ob.matrix_world = m
+    select_only(ob)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+
+BX = -W / 2 - 0.82
+lettering("কমলাপুর", font(FONTS["bn"]), (BX, TENT_Y0 + 1.75, 0), 12.0, 1.3)  # no conjuncts: needs no shaping
+lettering("KAMALAPUR RAILWAY STATION", font(FONTS["en"]), (BX, TENT_Y0 + 0.2, 0), 21.0, 0.75)
+
+# ── Platform canopies north of the concourse, between the tracks ─────────────
+# platform centres from the gaps between the OSM rail lines (world x 3366, 3392, 3419, 3447)
+Z0, Z1 = -D / 2, 1100 - 1330
+for px in (3366 - 3386, 3392 - 3386, 3419 - 3386, 3447 - 3386):
+    L = Z0 - Z1
+    box("platform", 6.0, 0.9, L, (px, 0.45, (Z0 + Z1) / 2), PAVING)
+    box("canopy", 7.0, 0.35, L, (px, 5.6, (Z0 + Z1) / 2), SHED)
+    box("canopy_fascia", 7.2, 0.6, 0.2, (px, 5.4, Z1), TRIM)
+    z = Z0 - 4
+    while z > Z1 + 2:
+        box("canopy_post", 0.4, 5.4, 0.4, (px, 2.7, z), CONCRETE)
+        box("canopy_arm", 6.4, 0.3, 0.3, (px, 5.25, z), CONCRETE)
+        z -= 9.0
+# the shed over the two westernmost tracks (world x 3346 and 3357), to the concourse's north-west corner
+SX0, SX1, SZ0, SZ1 = 3339 - 3386, 3362 - 3386, 1222 - 1330, -D / 2
+box("shed_roof", SX1 - SX0 + 1, 0.35, SZ1 - SZ0, ((SX0 + SX1) / 2, 7.0, (SZ0 + SZ1) / 2), SHED)
+for x in (SX0, SX1):
+    z = SZ1 - 3
+    while z > SZ0 + 1:
+        box("shed_post", 0.5, 7.0, 0.5, (x, 3.5, z), CONCRETE)
+        z -= 8.0
 
 kamalapur = join("kamalapur", list(bpy.context.scene.objects))
 meta(kamalapur, landmark="kamalapur")

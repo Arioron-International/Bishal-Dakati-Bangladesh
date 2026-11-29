@@ -7,12 +7,16 @@
 //
 // Output:
 //   index.json        origin, bounds, tile size, roads, rails, canals, big water/parks, places, landmarks, tile list
-//   t/<i>_<j>.json    buildings, small water/parks and mosques whose centroid falls in the tile
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+//   t/<i>_<j>.json    buildings, small water/parks, mosques and named shops/services in the tile
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readPbf } from "./osm-pbf.mjs";
 
 const IN = process.argv[2] ?? "data/raw/bangladesh-latest.osm.pbf";
 const OUT = process.argv[3] ?? "public/world/dhaka";
+// optional: machine-detected footprints from Overture Maps (tools/overture-buildings.py) for blocks OSM lacks
+const OVERTURE = process.argv[4] ?? "data/raw/overture-dhaka.json";
+// optional: measured heights on the game grid from Google Open Buildings 2.5D (tools/building-heights.py)
+const HEIGHTS = process.argv[5] ?? "data/raw/dhaka-heights.bin";
 // Dhaka North + South city corporations, Uttara down to the Buriganga
 const BOX = { s: 23.68, w: 90.33, n: 23.885, e: 90.5 };
 const LAT0 = 23.744;
@@ -102,6 +106,8 @@ readPbf(IN, {
     nodeId[nn] = id; nodeX[nn] = projX(lon); nodeZ[nn] = projZ(lat);
     nn++;
     if (tags && (tags.name || tags.amenity === "place_of_worship")) pois.push({ x: projX(lon), z: projZ(lat), tags });
+    else if (tags && (tags.highway === "bus_stop" || tags.highway === "traffic_signals" || tags.amenity === "fuel"))
+      pois.push({ x: projX(lon), z: projZ(lat), tags });
   },
   way(id, refs, tags) {
     if (relWays.has(id)) wayGeom.set(id, refs);
@@ -232,12 +238,46 @@ const tiles = new Map();
 const tileOf = (x, z) => {
   const k = tileKey(x, z);
   let t = tiles.get(k);
-  if (!t) tiles.set(k, (t = { buildings: [], water: [], parks: [], mosques: [] }));
+  if (!t) tiles.set(k, (t = { buildings: [], water: [], parks: [], mosques: [], shops: [], stops: [], fuel: [] }));
   return t;
 };
 let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-let tagged = 0;
+let tagged = 0, measured = 0;
+const calib = []; // [mapped height, measured height] pairs
+const pendingMeasured = []; // buildings whose height comes from the measured grid
 const pendingBuildings = [];
+
+// measured heights grid: header minX, minZ (float32), width, height (uint32), then uint16 decimetres
+let heightGrid = null;
+if (existsSync(HEIGHTS)) {
+  const buf = readFileSync(HEIGHTS);
+  const hx = buf.readFloatLE(0), hz = buf.readFloatLE(4), w = buf.readUInt32LE(8), hh = buf.readUInt32LE(12);
+  heightGrid = { x0: hx, z0: hz, w, h: hh, cell: 4, v: new Uint16Array(buf.buffer, buf.byteOffset + 16, w * hh) };
+}
+/** Typical measured height (m) inside a footprint, or 0 when the grid has nothing there. */
+function measuredHeight(p) {
+  if (!heightGrid) return 0;
+  const g = heightGrid;
+  let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+  for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); b = Math.max(b, p[i]); c = Math.min(c, p[i + 1]); d = Math.max(d, p[i + 1]); }
+  const vals = [];
+  for (let z = c + g.cell / 2; z < d; z += g.cell)
+    for (let x = a + g.cell / 2; x < b; x += g.cell) {
+      let inside = false;
+      for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+        const xi = p[i], zi = p[i + 1], xj = p[j], zj = p[j + 1];
+        if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+      }
+      if (!inside) continue;
+      const col = Math.floor((x - g.x0) / g.cell), row = Math.floor((z - g.z0) / g.cell);
+      if (col < 0 || row < 0 || col >= g.w || row >= g.h) continue;
+      const v = g.v[row * g.w + col];
+      if (v) vals.push(v);
+    }
+  if (vals.length < 2) return 0;
+  vals.sort((x, y) => x - y);
+  return vals[Math.floor(vals.length * 0.75)] / 10;
+}
 
 function addBuilding(id, t, p) {
   if (t.location === "underground" || Number(t.layer) < 0 || t.building === "bridge" || t.building === "roof") return;
@@ -245,12 +285,20 @@ function addBuilding(id, t, p) {
   if (p.length < 6) return;
   const a = area(p);
   if (a < 12) return;
-  let h = Number.parseFloat(t.height);
+  let h = Number.parseFloat(t.height), raw = 0;
   const levels = Number.parseFloat(t["building:levels"]);
   if (h > 0) tagged++;
   else if (levels > 0) {
     h = levels * 3.2;
     tagged++;
+  }
+  if (h > 0 && heightGrid) {
+    // check the measured grid against buildings whose height is mapped
+    const m = measuredHeight(p);
+    if (m > 0) calib.push([h, m]);
+  } else if ((h = measuredHeight(p)) >= 2.5) {
+    raw = h; // calibrated against mapped heights once every building is in (see below)
+    measured++;
   } else {
     const r = hash(id);
     // Dhaka: mostly 4-10 storeys; tiny sheds low, large footprints taller
@@ -258,6 +306,7 @@ function addBuilding(id, t, p) {
     h = Math.round(base) * 3.2;
   }
   const b = { h: r1(Math.min(h, 160)), p };
+  if (raw) pendingMeasured.push(b), (b.raw = raw);
   const name = t["name:en"] ?? t.name;
   if (name) b.n = name;
   if (t.building === "mosque" || t.amenity === "place_of_worship") b.k = "m";
@@ -343,6 +392,90 @@ for (const r of rels) {
 ways.length = 0;
 wayGeom.clear();
 nodeId = nodeX = nodeZ = null;
+
+// ---------------------------------------------------------------- Overture footprints where OSM has none
+let overtureAdded = 0;
+if (existsSync(OVERTURE)) {
+  const G = 40;
+  const grid = new Map();
+  const put = (k, v) => { const l = grid.get(k); if (l) l.push(v); else grid.set(k, [v]); };
+  const box = (p) => {
+    let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+    for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); b = Math.max(b, p[i]); c = Math.min(c, p[i + 1]); d = Math.max(d, p[i + 1]); }
+    return [a, b, c, d];
+  };
+  const index = (p) => {
+    const [a, b, c, d] = box(p);
+    for (let gx = Math.floor(a / G); gx <= Math.floor(b / G); gx++)
+      for (let gz = Math.floor(c / G); gz <= Math.floor(d / G); gz++) put(gx + "," + gz, p);
+  };
+  const inside = (x, z, p) => {
+    let c = false;
+    for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+      const xi = p[i], zi = p[i + 1], xj = p[j], zj = p[j + 1];
+      if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+    }
+    return c;
+  };
+  for (const b of pendingBuildings) index(b.p);
+  const list = JSON.parse(readFileSync(OVERTURE, "utf8"));
+  let overlap = 0;
+  for (const o of list) {
+    const p = [];
+    let ok = true;
+    for (let i = 0; i < o.p.length; i += 2) {
+      if (!inBox(o.p[i + 1], o.p[i])) { ok = false; break; }
+      p.push(projX(o.p[i]), projZ(o.p[i + 1]));
+    }
+    if (!ok || p.length < 6 || area(p) < 12) continue;
+    // drop it if it touches any building already placed (OSM first, then earlier Overture ones)
+    const [a, b2, c, d] = box(p);
+    const [cx, cz] = centroid(p);
+    let hit = false;
+    for (let gx = Math.floor(a / G); gx <= Math.floor(b2 / G) && !hit; gx++)
+      for (let gz = Math.floor(c / G); gz <= Math.floor(d / G) && !hit; gz++)
+        for (const q of grid.get(gx + "," + gz) ?? []) {
+          if (inside(cx, cz, q)) { hit = true; break; }
+          for (let i = 0; i < p.length && !hit; i += 2) if (inside(p[i], p[i + 1], q)) hit = true;
+          for (let i = 0; i < q.length && !hit; i += 2) if (inside(q[i], q[i + 1], p)) hit = true;
+          if (hit) break;
+        }
+    if (hit) { overlap++; continue; }
+    const tags = {};
+    if (o.h) tags.height = String(o.h);
+    if (o.f) tags["building:levels"] = String(o.f);
+    const before = pendingBuildings.length;
+    addBuilding(Math.round(cx * 7919 + cz * 104729) >>> 0, tags, p);
+    if (pendingBuildings.length > before) { index(p); overtureAdded++; }
+  }
+  console.log(`overture: ${list.length} footprints, ${overtureAdded} added, ${overlap} overlapped mapped buildings`);
+}
+
+// ---------------------------------------------------------------- calibrate measured heights
+// Satellite height estimates run high on small sheds and low on mid-rise blocks. Map each measured height
+// to the median mapped (OSM) height of buildings measured alike, in 2 m bins, smoothed and kept increasing.
+if (pendingMeasured.length) {
+  const BIN = 2, NB = 40;
+  const bins = Array.from({ length: NB }, () => []);
+  for (const [mapped, m] of calib) bins[Math.min(NB - 1, Math.floor(m / BIN))].push(mapped);
+  const curve = new Float32Array(NB);
+  let last = 0;
+  for (let i = 0; i < NB; i++) {
+    const l = bins[i].sort((x, y) => x - y);
+    let v = l.length >= 20 ? l[l.length >> 1] : (i + 0.5) * BIN / 0.75; // thin bins: undo the typical 25% shortfall
+    v = Math.max(v, last);
+    curve[i] = last = v;
+  }
+  for (const b of pendingMeasured) {
+    const m = b.raw, i = Math.min(NB - 1, Math.floor(m / BIN));
+    b.h = r1(Math.min(160, Math.max(3, curve[i])));
+    delete b.raw;
+  }
+  const after = calib.map(([a, m]) => curve[Math.min(NB - 1, Math.floor(m / BIN))] / a).sort((x, y) => x - y);
+  console.log(`heights: ${pendingMeasured.length} measured, calibrated on ${calib.length} mapped; ` +
+    `measured/mapped median ${calib.map(([a, m]) => m / a).sort((x, y) => x - y)[calib.length >> 1].toFixed(2)} -> ${after[after.length >> 1].toFixed(2)}; ` +
+    `curve ${[2, 6, 10, 16, 24, 40].map((m) => `${m}->${curve[Math.floor(m / BIN)].toFixed(1)}`).join(" ")}`);
+}
 
 // ---------------------------------------------------------------- clear buildings from ground-level roads
 {
@@ -446,8 +579,20 @@ nodeId = nodeX = nodeZ = null;
 }
 
 // ---------------------------------------------------------------- points: mosques, places, landmarks
-const places = [], landmarks = [];
+const places = [], landmarks = [], stations = [], signals = [];
+// businesses whose real names go up on the shopfront signs nearest to them
+const SIGN_AMENITY = new Set(["bank", "restaurant", "cafe", "fast_food", "pharmacy", "hospital", "clinic", "school", "college",
+  "university", "fuel", "atm", "bureau_de_change", "dentist", "doctors", "marketplace", "bus_station", "community_centre", "library"]);
+const isMetro = (t) => (t.railway === "station" || t.public_transport === "station") &&
+  (t.station === "subway" || t.subway === "yes" || /metro/i.test(t.name ?? "") || /metro/i.test(t.network ?? ""));
 for (const { x, z, tags: t } of pois) {
+  const name = t["name:en"] ?? t.name;
+  if ((t.shop || SIGN_AMENITY.has(t.amenity) || t.office) && name)
+    tileOf(x, z).shops.push([x, z, name.slice(0, 40), (t["name:bn"] ?? "").slice(0, 40), t.shop ?? t.amenity ?? "office"]);
+  if (isMetro(t) && name && !/depot/i.test(name)) stations.push({ x, z, n: name, bn: t["name:bn"] ?? "" });
+  if (t.highway === "traffic_signals") signals.push([x, z]);
+  if (t.highway === "bus_stop") tileOf(x, z).stops.push([x, z, (name ?? "").slice(0, 40), (t["name:bn"] ?? "").slice(0, 40)]);
+  if (t.amenity === "fuel") tileOf(x, z).fuel.push([x, z, (t.brand ?? name ?? "").slice(0, 30)]);
   if (t.amenity === "place_of_worship" && t.religion === "muslim") tileOf(x, z).mosques.push([x, z]);
   if (t.place && ["suburb", "neighbourhood", "quarter", "town", "village"].includes(t.place) && t.name)
     places.push({ x, z, n: t["name:en"] ?? t.name, bn: t["name:bn"] ?? "", k: t.place });
@@ -471,15 +616,15 @@ const index = {
   origin: { lat: LAT0, lon: LON0 },
   bounds: { minX, maxX, minZ, maxZ },
   tile: TILE,
-  attribution: "© OpenStreetMap contributors (ODbL)",
-  roads, rails, canals, water: bigWater, parks: bigParks, places, landmarks,
+  attribution: ["© OpenStreetMap contributors (ODbL)", overtureAdded ? "Overture Maps Foundation" : "", heightGrid ? "heights: Google Open Buildings 2.5D (CC-BY 4.0)" : ""].filter(Boolean).join("; "),
+  roads, rails, canals, water: bigWater, parks: bigParks, places, landmarks, stations, signals,
   tiles: tileList,
 };
 const is = JSON.stringify(index);
 writeFileSync(`${OUT}/index.json`, is);
 console.log(`elevated ways ${elevated}`);
 console.log(`roads ${roads.length}, rails ${rails.length}, canals ${canals.length}, big water ${bigWater.length}, big parks ${bigParks.length}`);
-console.log(`buildings ${nb} in ${tiles.size} tiles (${tagged} with real heights), multipolygon rings ${relDone}`);
-console.log(`places ${places.length}, landmarks ${landmarks.length}`);
+console.log(`buildings ${nb} in ${tiles.size} tiles (${tagged} with mapped heights, ${measured} measured from Open Buildings 2.5D), multipolygon rings ${relDone}`);
+console.log(`places ${places.length}, landmarks ${landmarks.length}, metro stations ${stations.length}, signals ${signals.length}, bus stops ${[...tiles.values()].reduce((a, t) => a + t.stops.length, 0)}, fuel ${[...tiles.values()].reduce((a, t) => a + t.fuel.length, 0)}, shops ${[...tiles.values()].reduce((a, t) => a + t.shops.length, 0)}`);
 console.log(`index ${(is.length / 1e6).toFixed(1)} MB, tiles ${(bytes / 1e6).toFixed(1)} MB total`);
 console.log(`bounds x ${minX}..${maxX}, z ${minZ}..${maxZ}; ${((Date.now() - t0) / 1000).toFixed(1)}s`);

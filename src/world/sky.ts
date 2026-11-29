@@ -6,9 +6,9 @@ const KEYS: Key[] = [
   [0, 0x0b1838, 0x22345e, 0xc8daff, 0.52, 0.56],
   [4.8, 0x102048, 0x2c3c68, 0xc4d6ff, 0.52, 0.58],
   [6, 0x4a6a9a, 0xf0a070, 0xffb070, 1.0, 0.65],
-  [8, 0x6d9ccc, 0xd9d4c4, 0xfff0d8, 2.4, 1.0],
-  [12, 0x6a98c8, 0xe0dccd, 0xfff6e8, 2.8, 1.1],
-  [16, 0x6c94c0, 0xe6cfa8, 0xffe1b0, 2.4, 1.0],
+  [8, 0x9aa9b2, 0xd8cdb6, 0xffdcae, 2.6, 1.0],
+  [12, 0x93a9bd, 0xd9d4c6, 0xffe6c0, 3.0, 1.05],
+  [16, 0xa0a9ae, 0xdccbb0, 0xffd296, 2.6, 1.0],
   [17.5, 0x5a6fa0, 0xf5a35e, 0xffa050, 1.7, 0.85],
   [18.5, 0x2c2f5a, 0xd0705a, 0xff7040, 0.75, 0.62],
   [19.5, 0x101d44, 0x363e6c, 0xc8d8ff, 0.56, 0.60],
@@ -63,18 +63,39 @@ export class Sky {
         sunDir: { value: new THREE.Vector3(0, 1, 0) },
         sunColor: { value: new THREE.Color() },
         night: { value: 0 },
+        time: { value: 0 },
+        cover: { value: 0.45 },
       },
       vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: `
-        uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunColor; uniform float night; varying vec3 vDir;
+        uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunColor; uniform float night;
+        uniform float time; uniform float cover; varying vec3 vDir;
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float vnoise(vec2 p){
+          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+        }
+        float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int k = 0; k < 5; k++){ v += a * vnoise(p); p = p * 2.03 + 17.0; a *= 0.5; } return v; }
         void main(){
           float h = max(vDir.y, 0.0);
-          vec3 col = mix(horizon, top, pow(h, 0.45));
-          if (vDir.y < 0.0) col = horizon * 0.85;
+          // the haze band hugs the horizon in exactly the fog colour, so far rooftops fade into it
+          // instead of standing out as flat silhouettes against a bluer sky
+          vec3 col = mix(horizon, top, smoothstep(0.03, 0.5, h));
           float s = max(dot(normalize(vDir), normalize(sunDir)), 0.0);
           float sun = pow(s, 600.0) * 4.0 + pow(s, 12.0) * 0.35;
           float moon = pow(s, 1500.0) * 5.5 + pow(s, 90.0) * 0.13;
           col += sunColor * mix(sun, moon, night);
+          // a layer of cumulus over the city: projected onto a flat cloud deck, drifting with the wind,
+          // lit on the sun side and grey underneath, thinning into the haze at the horizon
+          if (vDir.y > 0.0) {
+            vec2 cp = vDir.xz / (vDir.y + 0.12) * 1.6 + vec2(time * 0.006, time * 0.002);
+            float d = fbm(cp);
+            float c = smoothstep(1.0 - cover, 1.0 - cover + 0.28, d);
+            float lit = clamp(0.55 + (d - fbm(cp + sunDir.xz * 0.08)) * 6.0, 0.0, 1.0);
+            vec3 day = mix(vec3(0.62, 0.63, 0.64), vec3(1.0, 0.97, 0.92), lit) * mix(vec3(1.0), sunColor, 0.25);
+            vec3 cloud = mix(day, top * 1.4 + 0.02, night * 0.85);
+            col = mix(col, cloud, c * smoothstep(0.02, 0.22, vDir.y) * 0.92);
+          }
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
@@ -168,7 +189,8 @@ export class Sky {
     this.sun.intensity = sunI;
     this.hemi.intensity = hemiI;
     // Keep broad surfaces cool under moonlight; individual lamps and windows provide the warmth.
-    this.hemi.color.copy(this.top).lerp(new THREE.Color(0xc8dcff), 0.5 + this.night * 0.2);
+    // by day the dust haze bounces warm light; at night the sky fill turns cool
+    this.hemi.color.copy(this.top).lerp(new THREE.Color(0xf0e2c6), 0.45 * (1 - this.night)).lerp(new THREE.Color(0xc8dcff), this.night * 0.7);
     this.hemi.groundColor.set(0x283044).lerp(new THREE.Color(0x6d5a46), 1 - this.night);
 
     const u = this.domeMat.uniforms;
@@ -177,14 +199,16 @@ export class Sky {
     (u.sunDir.value as THREE.Vector3).copy(dir);
     (u.sunColor.value as THREE.Color).copy(sunCol).multiplyScalar(1 - this.rain);
     u.night.value = this.night;
+    u.time.value = (u.time.value as number) + dt;
+    u.cover.value = 0.42 + this.rain * 0.45;
     this.dome.position.copy(center);
     this.stars.position.copy(center);
     (this.stars.material as THREE.PointsMaterial).opacity = this.night * (1 - this.rain);
 
     const fog = this.scene.fog as THREE.Fog;
     fog.color.copy(this.horizon);
-    fog.near = 90 - this.rain * 45;
-    fog.far = (800 - this.night * 80) * (1 - this.rain * 0.55);
+    fog.near = 30 - this.rain * 15; // Dhaka dust haze: thick, warm, and close
+    fog.far = (470 + this.night * 120) * (1 - this.rain * 0.5);
 
     // rain particles follow the camera
     const rm = this.rainLines.material as THREE.LineBasicMaterial;

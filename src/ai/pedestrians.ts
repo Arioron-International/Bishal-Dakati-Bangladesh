@@ -36,7 +36,7 @@ export interface PedEvent {
 
 export class Pedestrians {
   readonly peds: Ped[] = [];
-  target = 60;
+  target = 90;
   readonly events: PedEvent[] = [];
   onBark: ((kind: BarkKind, pos: THREE.Vector3) => void) | null = null;
   private readonly rnd = Math.random;
@@ -109,9 +109,12 @@ export class Pedestrians {
   }
 
   spawnAround(player: THREE.Vector3, minD: number, maxD: number): void {
-    const a = this.rnd() * Math.PI * 2, d = minD + this.rnd() * (maxD - minD);
+    // weighted toward the player, so the streets you can actually see are the crowded ones
+    const a = this.rnd() * Math.PI * 2, d = minD + this.rnd() ** 1.8 * (maxD - minD);
     const hit = this.city.graph.nearestEdge(player.x + Math.cos(a) * d, player.z + Math.sin(a) * d, walkable, 2);
     if (!hit || hit.dist > 30) return;
+    // the bias sends many tries to the same nearest point; keep people from being spawned inside each other
+    if (this.peds.some((q) => q.edge === hit.edge && Math.abs(q.t - hit.t) < 1.5)) return;
     const r = this.rnd();
     const role: NpcRole = r < 0.08 ? "rickshawalla" : r < 0.11 ? "mastan" : r < 0.13 ? "police" : "civilian";
     const p = this.make(role, hit.edge, hit.t, this.rnd() < 0.5 ? 1 : -1);

@@ -1,0 +1,29 @@
+name: Map fix
+description: A wrong street name, a building on a road, a missing place
+labels: [map]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: The area and street name from the HUD, or a Google Maps / OpenStreetMap link.
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What's wrong, and what it should be
+      placeholder: The road east of the Sadarghat terminal is named "Unnamed road"; it is Buckland Bund Road.
+    validations:
+      required: true
+  - type: textarea
+    id: shots
+    attributes:
+      label: Screenshots
+      description: In the game, and of the real place if you have one.
+  - type: checkboxes
+    id: osm
+    attributes:
+      label: OpenStreetMap
+      options:
+        - label: The mistake is in OpenStreetMap too (fixing it there fixes it for everyone)

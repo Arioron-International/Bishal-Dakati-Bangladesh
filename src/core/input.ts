@@ -8,6 +8,7 @@ export interface DriveInput {
 /** Keyboard + mouse (pointer lock) + gamepad. `hit()` is true only on the frame a key went down. */
 export class Input {
   private keys = new Set<string>();
+  private padKeys = new Set<string>();
   private pressed = new Set<string>();
   private mdx = 0;
   private mdy = 0;
@@ -23,7 +24,10 @@ export class Input {
       if (["Tab", "Space", "ArrowUp", "ArrowDown"].includes(e.code)) e.preventDefault();
     });
     window.addEventListener("keyup", (e) => this.keys.delete(e.code));
-    window.addEventListener("blur", () => this.keys.clear());
+    window.addEventListener("blur", () => {
+      this.keys.clear();
+      this.padKeys.clear();
+    });
     window.addEventListener("mousemove", (e) => {
       if (!this.locked) return;
       this.mdx += e.movementX;
@@ -48,7 +52,7 @@ export class Input {
   }
 
   down(code: string): boolean {
-    return this.keys.has(code);
+    return this.keys.has(code) || this.padKeys.has(code);
   }
 
   hit(code: string): boolean {
@@ -82,21 +86,25 @@ export class Input {
 
   private pollPad(): void {
     const p = this.pad();
-    if (!p) return;
+    if (!p) {
+      this.padKeys.clear();
+      this.padPrev = [];
+      return;
+    }
     const map: [number, string][] = [[0, "Space"], [3, "KeyF"], [2, "MouseL"], [9, "Escape"], [1, "KeyR"], [4, "KeyH"], [5, "Tab"], [8, "KeyM"]];
     for (const [i, code] of map) {
       const now = !!p.buttons[i]?.pressed;
       if (now && !this.padPrev[i]) this.pressed.add(code);
-      if (now) this.keys.add(code);
-      else if (this.padPrev[i]) this.keys.delete(code);
+      if (now) this.padKeys.add(code);
+      else this.padKeys.delete(code);
       this.padPrev[i] = now;
     }
     if (this.pressed.has("MouseL")) this.mouseClicked = true;
   }
 
   private axis(pos: string[], neg: string[]): number {
-    const p = pos.some((k) => this.keys.has(k)) ? 1 : 0;
-    const n = neg.some((k) => this.keys.has(k)) ? 1 : 0;
+    const p = pos.some((k) => this.down(k)) ? 1 : 0;
+    const n = neg.some((k) => this.down(k)) ? 1 : 0;
     return p - n;
   }
 
@@ -110,7 +118,7 @@ export class Input {
       const sx = dead(pad.axes[0] ?? 0);
       if (sx) steer = sx;
     }
-    return { throttle, steer, brake: this.keys.has("Space"), reset: this.hit("KeyR") };
+    return { throttle, steer, brake: this.down("Space"), reset: this.hit("KeyR") };
   }
 
   /** On-foot movement axes: x right, y forward. */

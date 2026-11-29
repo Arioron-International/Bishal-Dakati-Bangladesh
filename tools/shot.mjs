@@ -10,6 +10,14 @@
 //   --pitch P         camera pitch, negative looks down from above (default -0.1)
 //   --hours H         time of day (default 11)
 //   --drop Y          lift the player to height Y first (to stand on decks and roofs)
+//   --waypoint X,Z    set the GPS destination first (shows the beacon, route chevrons and distance marker)
+//   --vehicle KIND    put the player in a vehicle of this kind (e.g. sedan) so the route is a driving route
+//   --map ZOOM        open the pause map at this zoom (1.4 = default street view, 0.1 = whole city)
+//   --mapat X,Z       centre the pause map here instead of on the player
+//   --mapwait MS      how long to let map tiles load before the shot (default 7000)
+//   --pre EXPR        evaluate EXPR in the page just before the shot (e.g. to hide a layer)
+//   --eval EXPR       evaluate EXPR in the page after the shot and print the result
+//   --dpr N           device pixel ratio (default 1)
 //   --port N          Chrome debugging port (default 9400)
 //   --out FILE        PNG to write
 //   --chrome PATH     Chromium binary (default: newest Playwright chromium in ~/.cache/ms-playwright)
@@ -95,7 +103,7 @@ const ev = async (expr) => {
 
 let code = 0;
 try {
-  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: Number(args.dpr ?? 1), mobile: false });
   await send("Page.enable");
   await send("Runtime.enable");
   await send("Page.navigate", { url: app });
@@ -114,15 +122,30 @@ try {
     await ev(`(()=>{const g=__game; for(let i=0;i<40;i++) g.city.stream(g.playerPos.x,g.playerPos.z); return 1})()`);
     await wait(500);
   }
+  if (args.vehicle)
+    await ev(`(()=>{const g=__game; const v=g.spawnVehicle(${JSON.stringify(args.vehicle)},${ax},${az},0); g.player.enterVehicle(v); return 1})()`);
+  if (args.waypoint) {
+    const [wx, wz] = pair(args.waypoint);
+    await ev(`(()=>{const g=__game; g.waypoint={x:${wx},z:${wz}}; g.routeTimer=0; return 1})()`);
+  }
   if (drop !== null)
     await ev(`(()=>{const g=__game,p=g.player; p.body.setTranslation({x:${ax},y:${drop},z:${az}},true); p.body.setNextKinematicTranslation({x:${ax},y:${drop},z:${az}}); p.pos.y=${drop}-0.9; return 1})()`);
   const yaw = Math.atan2(-(lx - ax), -(lz - az));
   await ev(`(()=>{const g=__game; for(let i=0;i<30;i++) g.step(1/60); g.rig.yaw=${yaw}; g.rig.pitch=${pitch}; g.rig.snap(); return 1})()`);
-  await wait(4000);
+  if (args.map) {
+    const at = args.mapat ? pair(args.mapat) : null;
+    await ev(`(()=>{const g=__game; g.openPause("map"); g.pause.view.zoom=${Number(args.map)}; ${at ? `g.pause.view.cx=${at[0]}; g.pause.view.cz=${at[1]};` : ""} return 1})()`);
+    await wait(Number(args.mapwait ?? 7000));
+  } else await wait(4000);
+  if (args.pre) {
+    await ev(args.pre);
+    await wait(800);
+  }
   const shot = await send("Page.captureScreenshot", { format: "png" });
   writeFileSync(out, Buffer.from(shot.result.data, "base64"));
   const info = await ev(`JSON.stringify({tiles: __game.city.builtTiles, landmarks: __game.city.group.children.filter(o=>o.name.startsWith("landmark:")).map(o=>o.name)})`);
-  console.log(`wrote ${out} ${info}`);
+  console.log(`wrote ${out}${args.eval ? "" : ` ${info}`}`);
+  if (args.eval) console.log(await ev(args.eval));
   if (logs.length) console.log(logs.slice(0, 20).join("\n"));
 } catch (err) {
   console.error(String(err));
