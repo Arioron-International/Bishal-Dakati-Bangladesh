@@ -898,12 +898,13 @@ export class City {
       for (let i = 0; i < n; i++) pts.push(new THREE.Vector2(p[i * 2], p[i * 2 + 1]));
       const faces = THREE.ShapeUtils.triangulateShape(pts, []);
       const base = roofs.count;
-      const rs = 0.88 + r() * 0.12;
+      // whitewashed, plain cement or long-weathered dark slabs
+      const rs = 0.72 + r() * 0.3;
       const shedRoof = h <= 4.5 && r() < 0.5;
       const rr = shedRoof ? 0.68 + r() * 0.22 : rs;
       const rg = shedRoof ? 0.36 + r() * 0.22 : rs * 0.96;
       const rb = shedRoof ? 0.30 + r() * 0.15 : rs * 0.92;
-      for (const pt of pts) roofs.vert(pt.x, h, pt.y, 0, 1, 0, pt.x / 8, pt.y / 8, rr, rg, rb);
+      for (const pt of pts) roofs.vert(pt.x, h, pt.y, 0, 1, 0, pt.x / 32, pt.y / 32, rr, rg, rb);
       for (const [a, c, e] of faces) upTri(roofs, base + a, base + c, base + e);
 
       const area = polyArea(p);

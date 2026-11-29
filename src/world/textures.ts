@@ -505,18 +505,40 @@ export function glassFacadeTextures(): { map: THREE.CanvasTexture; emissive: THR
   return { map: tex(c), emissive: tex(ce), rough: tex(cr, true, false) };
 }
 
+/**
+ * Flat concrete roof slab, one repeat per 32 m (16 px/m): grey cement, black monsoon mould spreading from
+ * the low corners and drains, patched and re-screeded areas, and the odd tar-sealed crack.
+ */
 export function roofTexture(): THREE.CanvasTexture {
-  const [c, g] = canvas(256, 256);
+  const [c, g] = canvas(512, 512);
   const r = rng(31);
-  g.fillStyle = "#bcb4a8";
-  g.fillRect(0, 0, 256, 256);
-  noise(g, 256, 256, 6000, r, 0.14, 150, 220);
-  g.strokeStyle = "rgba(90,82,74,0.12)";
-  g.lineWidth = 1;
-  for (let i = 0; i < 256; i += 32) {
-    g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke();
-    g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke();
+  g.fillStyle = "#aaa8a2";
+  g.fillRect(0, 0, 512, 512);
+  // re-screeded patches, lighter and darker
+  for (let i = 0; i < 26; i++) {
+    g.fillStyle = r() < 0.5 ? `rgba(200,198,190,${0.15 + r() * 0.2})` : `rgba(130,128,120,${0.12 + r() * 0.15})`;
+    g.fillRect(r() * 512, r() * 512, 30 + r() * 120, 30 + r() * 120);
   }
+  // monsoon mould: soft dark blooms
+  for (let i = 0; i < 40; i++) {
+    const x = r() * 512, y = r() * 512, rad = 15 + r() * 70;
+    const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+    gr.addColorStop(0, `rgba(48,50,44,${0.25 + r() * 0.3})`);
+    gr.addColorStop(1, "rgba(48,50,44,0)");
+    g.fillStyle = gr;
+    g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  // tar-sealed cracks
+  g.strokeStyle = "rgba(30,30,30,0.5)";
+  for (let i = 0; i < 14; i++) {
+    g.lineWidth = 1 + r() * 2;
+    g.beginPath();
+    let x = r() * 512, y = r() * 512;
+    g.moveTo(x, y);
+    for (let k = 0; k < 6; k++) { x += (r() - 0.5) * 50; y += (r() - 0.5) * 50; g.lineTo(x, y); }
+    g.stroke();
+  }
+  noise(g, 512, 512, 30000, r, 0.16, 90, 210);
   return tex(c);
 }
 
