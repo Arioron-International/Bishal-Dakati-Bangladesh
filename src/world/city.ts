@@ -1457,11 +1457,13 @@ function makeMaterials() {
     map: facades.map, emissiveMap: facades.emissive, emissive: 0xffffff, emissiveIntensity: 0,
     roughnessMap: facades.rough, roughness: 0.8, vertexColors: true,
   });
+  weathered(wall);
   const bricks = T.facadeTextures(true);
   const brickWall = new THREE.MeshStandardMaterial({
     map: bricks.map, emissiveMap: bricks.emissive, emissive: 0xffffff, emissiveIntensity: 0,
     roughnessMap: bricks.rough, roughness: 0.9, vertexColors: true,
   });
+  weathered(brickWall);
   const glass = T.glassFacadeTextures();
   const glassWall = new THREE.MeshStandardMaterial({
     map: glass.map, emissiveMap: glass.emissive, emissive: 0xffffff, emissiveIntensity: 0,
@@ -1969,6 +1971,57 @@ function overheadMast(): THREE.BufferGeometry {
     new THREE.BoxGeometry(2.7, 0.08, 0.08).translate(-1.3, 4.9, 0).rotateZ(0),
     new THREE.BoxGeometry(0.06, 0.8, 0.06).translate(-2.5, 5.2, 0),
   ])!;
+}
+
+/**
+ * World-space weathering over the tiling facade texture: broad patches of older and newer paint, monsoon
+ * streaks running down the wall, and the splash grime of the street along the base. Being keyed to world
+ * position rather than UV, it breaks up the repeat and no two walls weather alike.
+ */
+function weathered(m: THREE.MeshStandardMaterial): void {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;")
+      .replace(
+        "#include <project_vertex>",
+        `#include <project_vertex>
+        {
+          vec4 wp = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+          wp = instanceMatrix * wp;
+          #endif
+          vWPos = (modelMatrix * wp).xyz;
+        }`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        varying vec3 vWPos;
+        float wHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float wNoise(vec3 x) {
+          vec3 i = floor(x), f = fract(x);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(wHash(i), wHash(i + vec3(1, 0, 0)), f.x), mix(wHash(i + vec3(0, 1, 0)), wHash(i + vec3(1, 1, 0)), f.x), f.y),
+                     mix(mix(wHash(i + vec3(0, 0, 1)), wHash(i + vec3(1, 0, 1)), f.x), mix(wHash(i + vec3(0, 1, 1)), wHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+        }`,
+      )
+      .replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+        {
+          vec3 wp = vWPos;
+          float patchy = wNoise(wp * 0.045) * 0.65 + wNoise(wp * 0.13) * 0.35;
+          diffuseColor.rgb *= 0.84 + 0.26 * patchy;
+          float col = wNoise(wp * vec3(1.6, 0.05, 1.6));
+          float streak = smoothstep(0.55, 0.9, col) * smoothstep(0.25, 0.6, wNoise(wp * vec3(0.25, 0.02, 0.25) + 5.0));
+          diffuseColor.rgb *= 1.0 - 0.3 * streak;
+          float edge = 0.8 + 0.9 * wNoise(wp * vec3(0.9, 0.0, 0.9) + 11.0);
+          float base = 1.0 - smoothstep(0.0, edge, wp.y);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.6, 0.56, 0.5), base * 0.75);
+        }`,
+      );
+  };
 }
 
 /**
