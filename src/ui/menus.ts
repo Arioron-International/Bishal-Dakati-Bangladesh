@@ -46,7 +46,17 @@ const CONTROLS = `
     <div>Map<span><kbd>M</kbd></span></div>
     <div>Pause<span><kbd>Esc</kbd></span></div>
     <div>Skip cutscene<span><kbd>Enter</kbd></span></div>
-    <div>Gamepad<span>Supported (Xbox layout)</span></div>
+    <h3>GAMEPAD CONTROLS</h3>
+    <div>Move / steer<span><kbd>Left stick</kbd></span></div>
+    <div>Look around<span><kbd>Right stick</kbd></span></div>
+    <div>Jump / handbrake<span><kbd>A</kbd></span></div>
+    <div>Enter / exit vehicle<span><kbd>Y</kbd></span></div>
+    <div>Punch<span><kbd>X</kbd></span></div>
+    <div>Flip / reset vehicle<span><kbd>B</kbd></span></div>
+    <div>Accelerate / reverse<span><kbd>RT</kbd><kbd>LT</kbd></span></div>
+    <div>Horn / switch character<span><kbd>LB</kbd><kbd>RB</kbd></span></div>
+    <div>Map / pause<span><kbd>Back</kbd><kbd>Start</kbd></span></div>
+    <div>Sprint<span><kbd>LS click</kbd></span></div>
   </div>`;
 
 const CREDITS = `

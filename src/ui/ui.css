@@ -189,7 +189,7 @@ kbd, .key { display: inline-block; min-width: 20px; padding: 0 6px; margin: 0 2p
 .btn:hover { border-color: var(--yellow); }
 .btn.primary:hover { background: #ffd23f; }
 .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 30px; font-size: 14px; }
-.keys div { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.keys div { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; border-bottom: 1px solid var(--line); }
 .keys h3 { grid-column: 1 / -1; margin: 12px 0 2px; font-size: 14px; font-weight: 700; color: var(--yellow); }
 .credits p { line-height: 1.6; opacity: .9; font-size: 14px; }
 .credits h3 { margin: 16px 0 2px; font-size: 14px; color: var(--yellow); font-weight: 700; }
