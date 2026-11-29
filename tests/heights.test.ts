@@ -21,3 +21,18 @@ describe("saneHeights", () => {
     expect(d.buildings[0].h).toBe(9);
   });
 });
+
+describe("saneHeights in the Old Dhaka core", () => {
+  const at = (x: number, z: number, w: number) => [x, z, x + w, z, x + w, z + w, x, z + w];
+  it("brings an unnamed tower down to twelve floors", () => {
+    const d = saneHeights(tile([{ p: at(1520, 4000, 18), h: 65.3 } as TileData["buildings"][number]]));
+    expect(d.buildings[0].h).toBe(38.4);
+  });
+  it("keeps named towers and towers outside the core", () => {
+    const d = saneHeights(tile([
+      { p: at(590, 3290, 25), h: 54.4, n: "Bismillah Tower" } as TileData["buildings"][number],
+      { p: at(2740, 3990, 25), h: 65.3 } as TileData["buildings"][number],
+    ]));
+    expect(d.buildings.map((b) => b.h)).toEqual([54.4, 65.3]);
+  });
+});

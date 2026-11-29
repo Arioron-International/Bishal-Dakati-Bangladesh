@@ -7,5 +7,5 @@ export default {
     id: "airport", en: "Hazrat Shahjalal International Airport", bn: "হযরত শাহজালাল আন্তর্জাতিক বিমানবন্দর",
     x: 1270, z: -11500, yaw: 0.635, radius: 230,
     hide: ["Hazrat Shah Jalal International Airport", "International Terminal", "Shahjalal International Airport Domestic Terminal"],
-    hideAt: [[1278.1, -11560.1], [1348.5, -11460.8]],
+    hideAt: [[1348.5, -11460.8]],
   } satisfies LandmarkDef;

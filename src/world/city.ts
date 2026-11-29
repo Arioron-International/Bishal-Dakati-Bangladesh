@@ -1418,6 +1418,7 @@ export class City {
     this.signalTime += dt;
     for (const { m, k } of this.nightMats) m.emissiveIntensity = night * k;
     this.nightNow = night;
+    (this.M.water.userData.sky as { value: THREE.Color }).value.setRGB(0.77, 0.79, 0.76).multiplyScalar(1 - night * 0.9);
     for (const m of this.tileMats) m.emissiveIntensity = night * 1.1;
     // Pools sell the reach of lamps without the frame cost of a PointLight for every streetlight.
     this.M.pool.opacity = night * 0.82;
@@ -1442,6 +1443,9 @@ export class City {
   }
 }
 
+/** Tallest unnamed building kept in the Old Dhaka core (Lalbagh to Sadarghat): twelve floors. */
+const OLD_DHAKA_MAX = 38.4;
+
 /** Buildings whose satellite height is known to be wrong, by OSM name: corrected height in metres. */
 const HEIGHT_FIX: Record<string, number> = {
   // a low DMC staff building beside the Central Shaheed Minar; the 2.5D raster gives it 51 m
@@ -1463,6 +1467,13 @@ export function saneHeights(d: TileData): TileData {
     }
     if (b.h < 16) continue;
     const p = b.p, n = p.length / 2;
+    if (!b.n && b.h > OLD_DHAKA_MAX) {
+      // the old city is narrow plots of five to twelve storeys; an unnamed 20-storey glass tower there is raster noise
+      let cx = 0, cz = 0;
+      for (let i = 0; i < n; i++) { cx += p[i * 2]; cz += p[i * 2 + 1]; }
+      cx /= n; cz /= n;
+      if (cx > -900 && cx < 2300 && cz > 2700) b.h = OLD_DHAKA_MAX;
+    }
     let a = 0;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
@@ -1520,7 +1531,7 @@ function makeMaterials() {
     paver: new THREE.MeshStandardMaterial({ map: T.paverTexture(), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }),
     kerb: new THREE.MeshStandardMaterial({ map: T.kerbTexture(), roughness: 0.85, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
     grass: new THREE.MeshStandardMaterial({ map: T.grassTexture(), roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }),
-    water: new THREE.MeshStandardMaterial({ map: T.waterTexture(), roughness: 0.08, metalness: 0.35, color: 0x9fb7ad }),
+    water: waterMaterial(),
     ballast: new THREE.MeshStandardMaterial({ color: 0x5d564e, roughness: 1 }),
     concrete: new THREE.MeshStandardMaterial({ map: T.concreteTexture(), color: 0xd6d2ca, emissive: 0x1e1c19, roughness: 0.95, side: THREE.DoubleSide }),
     rail: new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 0.35, metalness: 0.8 }),
@@ -2065,6 +2076,31 @@ function weathered(m: THREE.MeshStandardMaterial): void {
         }`,
       );
   };
+}
+
+/**
+ * Rivers, lakes and canals. With no environment map a glossy surface reflects nothing and reads as black,
+ * so the water takes the hazy sky colour by Fresnel: dark and murky looking straight down, a pale band of
+ * reflected sky toward the far bank. `uniforms.sky` is dimmed at night by City.update.
+ */
+function waterMaterial(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ map: T.waterTexture(), roughness: 0.3, metalness: 0, color: 0xa9bdb4 });
+  const sky = { value: new THREE.Color(0xc4c9c2) };
+  m.userData.sky = sky;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.waterSky = sky;
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 waterSky;")
+      .replace(
+        "#include <opaque_fragment>",
+        `{
+          float fres = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 4.0);
+          outgoingLight = mix(outgoingLight, waterSky, 0.04 + 0.42 * fres);
+        }
+        #include <opaque_fragment>`,
+      );
+  };
+  return m;
 }
 
 /**
