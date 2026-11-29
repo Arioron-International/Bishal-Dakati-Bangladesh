@@ -170,6 +170,46 @@ export function groundTexture(): THREE.CanvasTexture {
 }
 
 /**
+ * Weathered cast concrete for flyover fascias, soffits and piers. One repeat spans an 8 m panel (u) and
+ * the face's full height (v, 0 at the bottom): a joint at each panel end, monsoon rain streaks running
+ * down from the top, and grime and splash collecting low on the face.
+ */
+export function concreteTexture(): THREE.CanvasTexture {
+  const [c, g] = canvas(512, 256);
+  const r = rng(41);
+  g.fillStyle = "#b9b5ad";
+  g.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 70; i++) {
+    g.fillStyle = r() < 0.5 ? "rgba(120,116,108,0.12)" : "rgba(220,216,206,0.12)";
+    g.beginPath();
+    g.ellipse(r() * 512, r() * 256, 20 + r() * 60, 10 + r() * 30, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  // rain streaks from the top edge (canvas y=0 is the top of the face: v=1 after the flip)
+  for (let i = 0; i < 150; i++) {
+    const x = r() * 512, len = 30 + r() * 200, w = 1 + r() * 5;
+    const grad = g.createLinearGradient(0, 0, 0, len);
+    grad.addColorStop(0, `rgba(60,58,54,${0.12 + r() * 0.2})`);
+    grad.addColorStop(1, "rgba(60,58,54,0)");
+    g.fillStyle = grad;
+    g.fillRect(x, 0, w, len);
+  }
+  // grime and splash low on the face
+  const low = g.createLinearGradient(0, 256, 0, 150);
+  low.addColorStop(0, "rgba(58,54,46,0.55)");
+  low.addColorStop(1, "rgba(58,54,46,0)");
+  g.fillStyle = low;
+  g.fillRect(0, 150, 512, 106);
+  // expansion joint at the panel end, formwork tie holes in rows
+  g.fillStyle = "rgba(40,38,34,0.6)";
+  g.fillRect(0, 0, 3, 256);
+  g.fillStyle = "rgba(50,48,44,0.35)";
+  for (let y = 40; y < 256; y += 70) for (let x = 32; x < 512; x += 64) g.fillRect(x, y, 3, 3);
+  noise(g, 512, 256, 20000, r, 0.2, 70, 200);
+  return tex(c);
+}
+
+/**
  * A clump of leaves on a transparent ground, for alpha-tested foliage cards. Near-white greens so the
  * per-tree instance colour sets the species tint; leaves near the top are lighter, the way light falls.
  */

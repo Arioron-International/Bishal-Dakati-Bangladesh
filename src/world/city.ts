@@ -1389,7 +1389,7 @@ function makeMaterials() {
     grass: new THREE.MeshStandardMaterial({ map: T.grassTexture(), roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }),
     water: new THREE.MeshStandardMaterial({ map: T.waterTexture(), roughness: 0.08, metalness: 0.35, color: 0x9fb7ad }),
     ballast: new THREE.MeshStandardMaterial({ color: 0x5d564e, roughness: 1 }),
-    concrete: new THREE.MeshStandardMaterial({ color: 0xa29d94, emissive: 0x2a2824, roughness: 0.95, side: THREE.DoubleSide }),
+    concrete: new THREE.MeshStandardMaterial({ map: T.concreteTexture(), color: 0xd6d2ca, emissive: 0x1e1c19, roughness: 0.95, side: THREE.DoubleSide }),
     rail: new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 0.35, metalness: 0.8 }),
     tank: new THREE.MeshStandardMaterial({ color: 0x1b1b1d, roughness: 0.6 }),
     blueTank: new THREE.MeshStandardMaterial({ color: 0x1e6bb8, roughness: 0.45 }),
