@@ -230,7 +230,7 @@ From the 116 landmarks indexed in `index.json`. Coordinates are game metres (x e
 
 - [ ] Fakihul Millat Abdur Rahman Jame Masjid (7221.7, -7710.3) 38.4 m, 3,939 m²
 - [ ] Darus Salaam Furfura Sharif Jame Mosque (-3891.3, -3623.3) 22.4 m, 3,512 m²
-- [ ] Kakrail Mosque (1083.4, 781.4) 19.2 m, 3,501 m²
+- [x] Kakrail Mosque (1083.4, 781.4) 19.2 m, 3,501 m²
 - [ ] There is also a Yatim Khana Adjacent To This Mosque. (-483.9, -14131.1) 51.2 m, 2,916 m²
 - [ ] BAF Central Mosque (-152.3, -9841.0) 28.8 m, 2,706 m²
 - [ ] UIU Mosque (5615.4, -6146.7) 25.6 m, 2,666 m²
