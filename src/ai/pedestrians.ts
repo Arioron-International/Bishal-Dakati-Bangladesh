@@ -67,6 +67,8 @@ export class Pedestrians {
     const a = this.rnd() * Math.PI * 2, d = minD + this.rnd() ** 1.8 * (maxD - minD);
     const hit = this.city.graph.nearestEdge(player.x + Math.cos(a) * d, player.z + Math.sin(a) * d, walkable, 2);
     if (!hit || hit.dist > 30) return;
+    // the bias sends many tries to the same nearest point; keep people from being spawned inside each other
+    if (this.peds.some((q) => q.edge === hit.edge && Math.abs(q.t - hit.t) < 1.5)) return;
     const r = this.rnd();
     const role: NpcRole = r < 0.08 ? "rickshawalla" : r < 0.11 ? "mastan" : r < 0.13 ? "police" : "civilian";
     const p = this.make(role, hit.edge, hit.t, this.rnd() < 0.5 ? 1 : -1);
