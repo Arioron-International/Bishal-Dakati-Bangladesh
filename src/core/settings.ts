@@ -81,10 +81,26 @@ export function saveSettings(s: Settings): void {
 export function loadGame(): SaveData | null {
   try {
     const raw = localStorage.getItem(GKEY);
-    return raw ? (JSON.parse(raw) as SaveData) : null;
+    if (!raw) return null;
+    const saved: unknown = JSON.parse(raw);
+    return isSaveData(saved) ? saved : null;
   } catch {
     return null;
   }
+}
+
+function isSaveData(value: unknown): value is SaveData {
+  return isRecord(value)
+    && typeof value.money === "number"
+    && Number.isFinite(value.money)
+    && value.money >= 0
+    && Array.isArray(value.done)
+    && value.done.every((id: unknown) => typeof id === "string")
+    && (value.who === "mushfiq" || value.who === "meherin")
+    && typeof value.hours === "number"
+    && Number.isFinite(value.hours)
+    && value.hours >= 0
+    && value.hours < 24;
 }
 
 export function saveGame(d: SaveData): void {
