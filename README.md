@@ -105,7 +105,7 @@ All screenshots are taken in the game with `tools/shot.mjs`. More renders, inclu
 - **Traffic and crowds:** traffic drives on the left, ignores signals about 40% of the time and honks constantly; main roads carry buses and cars, the lanes carry rickshaws and CNGs. Pedestrians in lungis, sarees and panjabis jaywalk and crowd the streets near you; traffic police wave at junctions; bus helpers hang off the door; potholes bump your suspension.
 - **Day, night and weather:** a day/night cycle with a hazy sky and drifting clouds, lit windows and streetlights at night, monsoon rain and wet roads.
 - **Police and wanted level:** up to 5 stars; police pickups chase you along the road graph (A*); line of sight decides when you're spotted; officers get out, chase you on foot, open fire from 3 stars and can arrest you.
-- **Landmarks:** 48 hand-modelled Dhaka landmarks on their real OpenStreetMap footprints, including Ahsan Manzil, Lalbagh Fort, Jatiya Sangsad, Baitul Mukarram, the Central Shaheed Minar, Kamalapur Station, Sadarghat, Curzon Hall and the Bangladesh Bank Tower. There are also 76 smaller heritage sites (Shaheed Minars, gates, memorials, museums, Old Dhaka katras and the zoo's enclosures) built from type-based models at their real positions.
+- **Landmarks:** 48 hand-modelled Dhaka landmarks on their real OpenStreetMap footprints, including Ahsan Manzil, Lalbagh Fort, Jatiya Sangsad, Baitul Mukarram, the Central Shaheed Minar, Kamalapur Station, Sadarghat, Curzon Hall and the Bangladesh Bank Tower. There are also 76 smaller heritage sites (Shaheed Minars, gates, memorials, museums, Old Dhaka katras and the zoo's enclosures) built from type-based models at their real positions. Nothing is built inside a landmark and no landmark stands on a street: OSM buildings that would stand in a model's walls or halls are dropped, and the models that disagreed with the street centrelines have been moved, nudged or slightly shrunk to fit. Lalbagh Fort's walled grounds have open gates, and Kamalapur Station has its row of tent roofs on the real station outline.
 - **Story:** three missions starring Mushfiq and Meherin, with Bangla dialogue and English subtitles (Running Late, Protection Money, The Big Heist), plus free roam.
 - **UI:** main menu over a live city flyover; loading skyline; HUD with minimap, GPS route, money, wanted stars, area and vehicle names and speedometer; a full city map with click-to-set waypoints (the route shows on the minimap, a light beam marks the destination, chevrons run along the road ahead, and an on-screen marker gives distance and ETA; on foot the route ignores one-ways and flyovers, in a car it follows traffic direction); settings, controls and credits.
 - **Quality presets:** low, medium, high and ultra set resolution, shadows, post-processing, draw distance and how many vehicles and people are on the streets.
@@ -119,7 +119,7 @@ All screenshots are taken in the game with `tools/shot.mjs`. More renders, inclu
 npm install
 npm run dev      # http://localhost:5173
 npm run build    # typecheck + production build → dist/
-npm test         # vitest (80 tests)
+npm test         # vitest (87 tests)
 npm run bake     # rebuild public/world/dhaka/ from OSM PBF (see below)
 npm run models   # rebuild GLB assets with Blender 4+ (or: npm run models -- kamalapur)
 ```
@@ -168,12 +168,17 @@ npm run bake     # uses data/raw/dhaka-heights.bin when it exists
 2. Write `src/world/landmark-defs/<id>.ts`: name, position and which OSM footprints the model replaces (`hide` by
    name, `hideAt` by footprint centroid; `hideAt` uses the plain vertex average of the footprint's points, and a
    test checks every `hideAt` point against the baked tiles). `clear` sets how many metres of open ground (a
-   forecourt, a plaza) the infill leaves round the model; the default is 6.
+   forecourt, a plaza) the infill leaves round the model; the default is 6. `scale` (default 1) shrinks a model
+   built a little larger than its site.
 3. `npm run models -- <id>`, then check it in the game with `tools/shot.mjs`. This also rewrites
-   `src/world/landmark-sites.json`: each model's box and a 2 m grid of where it stands taller than 1.5 m. The city
-   drops any OSM building that would stand inside the model, the infill keeps off its box, and OSM service ways
-   inside it (garden walks, campus drives) are not paved as streets. `tests/landmark-clearance.test.ts` checks
-   all of that, and that no road runs through a building, across the whole baked city.
+   `src/world/landmark-sites.json` (`node tools/landmark-sites.mjs` rewrites it alone): each model's box and a
+   2 m grid of where it blocks the way at street level, meaning something stands 1.5 to 4.5 m up, plus the
+   enclosed floor of its halls. Gate arches, canopies and porches stay open. The city drops any OSM building
+   that would stand inside the model, the infill keeps off its box, and OSM service ways inside it (garden walks,
+   campus drives) are not paved as streets. `tests/landmark-clearance.test.ts` checks all of that across the
+   whole baked city, along with: no landmark stands on a carriageway at grade (service drives may pass under
+   gates), and no road runs through a building. If a model clips a street, move it a few metres, or set
+   `scale`, until the test passes.
 
 ---
 
