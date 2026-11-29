@@ -46,7 +46,7 @@ const CONTROLS = `
     <div>Map<span><kbd>M</kbd></span></div>
     <div>Pause<span><kbd>Esc</kbd></span></div>
     <div>Skip cutscene<span><kbd>Enter</kbd></span></div>
-    <h3>GAMEPAD · XBOX</h3>
+    <h3>GAMEPAD CONTROLS</h3>
     <div>Move / steer<span><kbd>Left stick</kbd></span></div>
     <div>Look around<span><kbd>Right stick</kbd></span></div>
     <div>Jump / handbrake<span><kbd>A</kbd></span></div>

@@ -196,7 +196,7 @@ npm run bake     # uses data/raw/dhaka-heights.bin when it exists
 | Switch character | Tab (outside missions) |
 | Map / pause | M / Esc |
 
-Xbox-layout gamepads are supported:
+Standard gamepad controls are supported:
 
 | Action | Button |
 |---|---|
