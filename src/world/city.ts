@@ -1502,8 +1502,8 @@ function makeMaterials() {
     pool: new THREE.MeshBasicMaterial({ map: radialTexture("rgba(255,185,92,1)"), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
     wire: new THREE.LineBasicMaterial({ color: 0x151515 }),
     trunk: new THREE.MeshStandardMaterial({ color: 0x4e3b2a, roughness: 1 }),
-    crown: new THREE.MeshStandardMaterial({ map: T.leafTexture(true), roughness: 1 }),
-    leaves: new THREE.MeshStandardMaterial({ map: T.leafTexture(), roughness: 0.85, alphaTest: 0.42, side: THREE.DoubleSide }),
+    crown: new THREE.MeshStandardMaterial({ map: T.leafTexture(true), roughness: 1, emissive: 0x0e1508 }),
+    leaves: foliageMaterial(),
     night: [{ m: wall, k: 1.0 }, { m: brickWall, k: 1.0 }, { m: glassWall, k: 1.1 }, { m: street, k: 1.1 }, { m: banner, k: 0.45 }, { m: hoarding, k: 0.5 }, { m: lampHead, k: 8 }],
   };
 }
@@ -1964,6 +1964,26 @@ function overheadMast(): THREE.BufferGeometry {
   ])!;
 }
 
+/**
+ * Alpha-tested leaf cards. Mipmapping averages leaf and gap together, so far trees would fade below the
+ * alpha test and go bald; the alpha is scaled up with the mip level so a crown keeps its coverage at range.
+ */
+function foliageMaterial(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ map: T.leafTexture(), roughness: 0.85, alphaTest: 0.42, side: THREE.DoubleSide, emissive: 0x0e1508 });
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      "#include <alphatest_fragment>",
+      `{
+        vec2 px = vMapUv * 256.0;
+        float lod = max(0.0, 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))));
+        diffuseColor.a *= 1.0 + lod * 0.28;
+      }
+      #include <alphatest_fragment>`,
+    );
+  };
+  return m;
+}
+
 /** Leaf clusters a crown is built from: [x, y, z, radius]. */
 const CROWN: [number, number, number, number][] = [
   [0, 5.0, 0, 2.3], [1.3, 5.5, 0.5, 1.7], [-1.1, 5.7, -0.6, 1.8], [0.2, 6.5, -0.2, 1.6], [-0.4, 5.2, 1.3, 1.5], [0.9, 6.0, -1.2, 1.4],
@@ -2001,7 +2021,8 @@ function leafCards(): THREE.BufferGeometry {
       for (const [a, b, u, v] of [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]]) {
         p.copy(c).addScaledVector(e1, a * h).addScaledVector(e2, b * h);
         pos.push(p.x, p.y * 1, p.z);
-        const o = new THREE.Vector3(p.x - cx, (p.y - cy) * 1.3, p.z - cz).normalize();
+        // bent toward the sky so the underside still catches skylight instead of going black
+        const o = new THREE.Vector3(p.x - cx, (p.y - cy) * 1.3, p.z - cz).normalize().add(new THREE.Vector3(0, 0.8, 0)).normalize();
         nor.push(o.x, o.y, o.z);
         uv.push(u, v);
       }
