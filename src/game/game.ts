@@ -1045,7 +1045,7 @@ export class Game implements MissionHost {
     if (alive && pv) {
       this.drive = input.drive();
       if (input.hit("KeyV"))
-        this.hud.help(this.rig.toggleVehicleView() ? "Hood camera" : "Chase camera", 2);
+        this.hud.help(this.rig.toggleVehicleView(pv.yaw) ? "Hood camera · mouse/right stick to look around" : "Chase camera", 2);
       const w = this.wrecks.get(pv);
       if (w?.dead) this.drive = { throttle: 0, steer: 0, brake: false, reset: false };
       this.hornCD -= dt;
