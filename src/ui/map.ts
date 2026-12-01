@@ -7,7 +7,7 @@ import { BN_FONT } from "../world/textures";
 export interface Blip {
   x: number;
   z: number;
-  kind: "mission" | "hideout" | "police" | "waypoint" | "target" | "vehicle" | "start";
+  kind: "mission" | "hideout" | "garage" | "race" | "police" | "waypoint" | "target" | "vehicle" | "start";
   label?: string;
 }
 
@@ -942,7 +942,7 @@ function playerArrow(ctx: CanvasRenderingContext2D, k: number): void {
 }
 
 const BLIP_COL: Record<Blip["kind"], string> = {
-  mission: "#ffd23f", hideout: "#ff5fa8", police: "#ff3b3b", waypoint: "#c86bff", target: "#ffd23f", vehicle: "#4fc3ff", start: "#ffd23f",
+  mission: "#ffd23f", hideout: "#ff5fa8", garage: "#53d6c5", race: "#53d6c5", police: "#ff3b3b", waypoint: "#c86bff", target: "#ffd23f", vehicle: "#4fc3ff", start: "#ffd23f",
 };
 
 function drawBlip(ctx: CanvasRenderingContext2D, x: number, y: number, kind: Blip["kind"], t: number, k = 1): void {
@@ -985,6 +985,12 @@ function drawBlip(ctx: CanvasRenderingContext2D, x: number, y: number, kind: Bli
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("M", 0, 0.5);
+  } else if (kind === "garage" || kind === "race") {
+    ctx.fillStyle = "#000";
+    ctx.font = "bold 10px system-ui";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(kind === "garage" ? "G" : "R", 0, 0.5);
   }
   ctx.restore();
 }

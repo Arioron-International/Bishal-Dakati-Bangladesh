@@ -48,6 +48,7 @@ button { font: inherit; }
 #hud .stars span { color: rgba(255,255,255,.2); }
 #hud .stars span.on { color: var(--yellow); }
 #hud .stars.flash span.on { animation: starflash .5s infinite alternate; }
+#hud .stars.search span.on { animation: starsearch 1.4s infinite alternate; }
 #hud .stars.cool span.on { animation: starcool 1s infinite alternate; }
 #hud .timer { margin-top: 4px; padding: 1px 10px; background: var(--panel); font-size: 20px; font-weight: 700; text-shadow: none; }
 #hud .timer.low { background: var(--danger); color: #fff; }
@@ -66,6 +67,8 @@ button { font: inherit; }
 #hud .speedo small { margin-left: 4px; font-size: 12px; color: var(--dim); }
 #hud .speedo .dmg { height: 4px; margin-top: 5px; background: rgba(255,255,255,.12); }
 #hud .speedo .dmg i { display: block; height: 100%; background: var(--yellow); }
+#hud .speedo .nitro { display: flex; align-items: center; gap: 5px; margin-top: 5px; color: #53d6c5; font: 700 9px system-ui, sans-serif; text-align: left; }
+#hud .speedo .nitro i { display: block; flex: 1; min-width: 24px; height: 4px; background: #53d6c5; box-shadow: 0 0 6px rgba(83,214,197,.45); transform-origin: left; }
 
 #hud .help { position: absolute; left: 24px; top: 20px; max-width: 360px; padding: 10px 14px; background: var(--panel); border-left: 4px solid var(--yellow); font-size: 15px; line-height: 1.5; text-shadow: none; transition: opacity .3s, transform .3s; }
 #hud .help.fade { transform: translateX(-10px); }
@@ -281,6 +284,7 @@ kbd, .key { display: inline-block; min-width: 20px; padding: 0 6px; margin: 0 2p
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes loading-drift { from { transform: scale(1); } to { transform: scale(1.045) translateY(-.5%); } }
 @keyframes starflash { from { color: var(--yellow); } to { color: var(--red); } }
+@keyframes starsearch { from { opacity: .65; } to { opacity: 1; } }
 @keyframes starcool { from { opacity: 1; } to { opacity: .35; } }
 @keyframes moneyflash { 0% { background: #fff; color: var(--green); } 100% { background: var(--green); color: #fff; } }
 

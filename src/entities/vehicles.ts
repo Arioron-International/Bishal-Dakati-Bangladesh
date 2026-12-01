@@ -339,6 +339,7 @@ export class VehicleEntity {
   driver: Character | null = null;
   passengers: Character[] = [];
   health = 1000;
+  nitro = 100;
   sirenOn = false;
   isPolice: boolean;
   wanted = false; // stolen and seen

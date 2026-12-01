@@ -2,6 +2,14 @@ import * as THREE from "three";
 import type { PhysicsWorld } from "../physics/world";
 import type { VehicleEntity } from "../entities/vehicles";
 
+export function cameraViewDirection(yaw: number, pitch: number): THREE.Vector3 {
+  return new THREE.Vector3(
+    -Math.sin(yaw) * Math.cos(pitch),
+    Math.sin(pitch),
+    -Math.cos(yaw) * Math.cos(pitch),
+  );
+}
+
 /** Third-person camera: orbit on foot, lazy chase in vehicles, with collision, shake and speed FOV. */
 export class CameraRig {
   yaw = 0;
@@ -12,6 +20,7 @@ export class CameraRig {
   private manualTimer = 0;
   private shake = 0;
   private fov = 62;
+  private hoodView = false;
   private readonly ray: InstanceType<PhysicsWorld["rapier"]["Ray"]>;
   private first = true;
 
@@ -25,6 +34,17 @@ export class CameraRig {
 
   snap(): void {
     this.first = true;
+  }
+
+  toggleVehicleView(vehicleYaw: number): boolean {
+    this.hoodView = !this.hoodView;
+    this.manualTimer = 0;
+    if (this.hoodView) {
+      this.yaw = vehicleYaw;
+      this.pitch = -0.02;
+    }
+    this.first = true;
+    return this.hoodView;
   }
 
   /** Mouse look; returns nothing. sens in "settings" units. */
@@ -65,6 +85,22 @@ export class CameraRig {
     this.manualTimer -= dt;
     const spec = v.spec;
     const big = spec.halfExtents[2];
+    if (this.hoodView && !lookBack) {
+      const speed = v.physics ? Math.abs(v.physics.speedKmh) : 0;
+      if (this.manualTimer <= 0) {
+        let d = ((v.yaw - this.yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
+        if (d < -Math.PI) d += Math.PI * 2;
+        this.yaw += d * Math.min(1, dt * (3.6 + speed / 32));
+        this.pitch += (-0.02 - this.pitch) * Math.min(1, dt * 2.8);
+      }
+      const forward = v.forward();
+      const position = v.position.clone()
+        .addScaledVector(forward, big * 0.7);
+      position.y += spec.halfExtents[1] * 0.55;
+      const look = position.clone().addScaledVector(cameraViewDirection(this.yaw, this.pitch), 24);
+      this.apply(dt, position, look, 70 + Math.min(speed, 120) * 0.08, 18);
+      return;
+    }
     const vYaw = v.yaw + (lookBack ? Math.PI : 0);
     const speed = v.physics ? Math.abs(v.physics.speedKmh) : 0;
     if (this.manualTimer <= 0 || lookBack) {

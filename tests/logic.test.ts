@@ -93,13 +93,40 @@ describe("barks", () => {
 });
 
 describe("Wanted", () => {
-  it("caps at five and cools down out of sight", () => {
+  it("keeps the pursuit active briefly after police lose sight", () => {
+    const w = new Wanted();
+    w.add(1);
+    expect(w.searching).toBe(true);
+    w.update(Wanted.SEARCH_TIME - 0.1, false);
+    expect(w.level).toBe(1);
+    expect(w.coolProgress).toBe(0);
+    w.update(0.1, false);
+    expect(w.level).toBe(1);
+    expect(w.coolProgress).toBe(0);
+    expect(w.searching).toBe(false);
+    w.update(1, false);
+    expect(w.coolProgress).toBeGreaterThan(0);
+  });
+
+  it("resets the search and cooling timers when seen again", () => {
+    const w = new Wanted();
+    w.add(1);
+    w.update(Wanted.SEARCH_TIME + 2, false);
+    expect(w.coolProgress).toBeGreaterThan(0);
+    w.update(0.1, true);
+    expect(w.coolProgress).toBe(0);
+    w.update(Wanted.SEARCH_TIME - 0.1, false);
+    expect(w.level).toBe(1);
+    expect(w.coolProgress).toBe(0);
+  });
+
+  it("caps at five and cools down after searching", () => {
     const w = new Wanted();
     w.add(9);
     expect(w.level).toBe(5);
     w.update(5, true);
     expect(w.level).toBe(5);
-    w.update(Wanted.loseTime(5) + 0.1, false);
+    w.update(Wanted.SEARCH_TIME + Wanted.loseTime(5) + 0.1, false);
     expect(w.level).toBe(4);
   });
 });

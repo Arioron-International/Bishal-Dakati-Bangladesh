@@ -1,4 +1,5 @@
 import type { Quality } from "../world/city";
+import type { VehicleKind } from "../physics/vehicle";
 
 export interface Settings {
   quality: Quality;
@@ -19,8 +20,26 @@ export interface SaveData {
   hours: number;
 }
 
+export interface FreeRoamSaveData {
+  money: number;
+  who: "mushfiq" | "meherin";
+  hours: number;
+  x: number;
+  z: number;
+  yaw: number;
+  streetRaceWins: number;
+  streetRaceBestSeconds: number | null;
+  vehicle: { kind: VehicleKind; health: number; nitro: number } | null;
+}
+
+type StoredFreeRoamSaveData = Omit<FreeRoamSaveData, "streetRaceWins" | "streetRaceBestSeconds" | "vehicle">
+  & Partial<Pick<FreeRoamSaveData, "streetRaceWins" | "streetRaceBestSeconds" | "vehicle">>;
+
+const VEHICLE_KINDS: readonly VehicleKind[] = ["sedan", "cng", "rickshaw", "bus", "microbus", "truck", "police"];
+
 const SKEY = "bd-settings";
 const GKEY = "bd-save";
+const FKEY = "bd-free-save";
 
 export const DEFAULT_SETTINGS: Settings = {
   quality: "high",
@@ -109,4 +128,76 @@ export function saveGame(d: SaveData): void {
 
 export function clearGame(): void {
   localStorage.removeItem(GKEY);
+}
+
+export function loadFreeRoam(): FreeRoamSaveData | null {
+  try {
+    const raw = localStorage.getItem(FKEY);
+    if (!raw) return null;
+    const saved: unknown = JSON.parse(raw);
+    if (!isStoredFreeRoamSaveData(saved)) return null;
+    return {
+      money: saved.money,
+      who: saved.who,
+      hours: saved.hours,
+      x: saved.x,
+      z: saved.z,
+      yaw: saved.yaw,
+      streetRaceWins: nonnegativeInteger(saved.streetRaceWins),
+      streetRaceBestSeconds: positiveFiniteNumber(saved.streetRaceBestSeconds),
+      vehicle: parseSavedVehicle(saved.vehicle),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function isStoredFreeRoamSaveData(value: unknown): value is StoredFreeRoamSaveData {
+  return isRecord(value)
+    && typeof value.money === "number"
+    && Number.isFinite(value.money)
+    && value.money >= 0
+    && (value.who === "mushfiq" || value.who === "meherin")
+    && typeof value.hours === "number"
+    && Number.isFinite(value.hours)
+    && value.hours >= 0
+    && value.hours < 24
+    && typeof value.x === "number"
+    && Number.isFinite(value.x)
+    && Math.abs(value.x) <= 10000
+    && typeof value.z === "number"
+    && Number.isFinite(value.z)
+    && Math.abs(value.z) <= 10000
+    && typeof value.yaw === "number"
+    && Number.isFinite(value.yaw);
+}
+
+function nonnegativeInteger(value: unknown): number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+
+function positiveFiniteNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function parseSavedVehicle(value: unknown): FreeRoamSaveData["vehicle"] {
+  if (!isRecord(value) || !isVehicleKind(value.kind) ||
+    typeof value.health !== "number" || !Number.isFinite(value.health) ||
+    value.health <= 0 || value.health > 1000) return null;
+  const nitro = typeof value.nitro === "number" && Number.isFinite(value.nitro)
+    ? Math.min(100, Math.max(0, value.nitro))
+    : 100;
+  return { kind: value.kind, health: value.health, nitro };
+}
+
+function isVehicleKind(value: unknown): value is VehicleKind {
+  return typeof value === "string" && VEHICLE_KINDS.some((kind) => kind === value);
+}
+
+export function saveFreeRoam(d: FreeRoamSaveData): void {
+  localStorage.setItem(FKEY, JSON.stringify(d));
+}
+
+export function clearFreeRoam(): void {
+  localStorage.removeItem(FKEY);
 }

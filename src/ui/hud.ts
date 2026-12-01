@@ -11,11 +11,13 @@ export interface HudFrame {
   money: number;
   wanted: number;
   wantedFlash: boolean;
+  wantedSearching: boolean;
   wantedCooling: boolean;
   hour: number;
   minute: number;
   speedKmh: number | null;
   vehicleHealth: number; // 0..1
+  nitro: number | null; // 0..1
   blips: Blip[];
   route: number[] | null;
   timer: number | null;
@@ -99,7 +101,7 @@ export class Hud {
       </div>
       <div class="area fade"><div class="en"></div><div class="bn"></div><div class="street"></div></div>
       <div class="vehname fade"><div class="en"></div><div class="bn"></div></div>
-      <div class="speedo fade"><b>0</b><small>KM/H</small><div class="dmg"><i></i></div></div>
+      <div class="speedo fade"><b>0</b><small>KM/H</small><div class="dmg"><i></i></div><div class="nitro"><span>N₂O</span><i></i></div></div>
       <div class="objective fade"></div>
       <div class="subs fade"><div class="bn"></div><div class="en"></div></div>
       <div class="prompt fade"></div>
@@ -288,6 +290,7 @@ export class Hud {
     const stars = el(this.root, ".stars");
     stars.querySelectorAll("span").forEach((s, i) => s.classList.toggle("on", i < f.wanted));
     stars.classList.toggle("flash", f.wantedFlash);
+    stars.classList.toggle("search", f.wantedSearching && !f.wantedFlash);
     stars.classList.toggle("cool", f.wantedCooling && !f.wantedFlash);
     stars.style.visibility = f.wanted > 0 ? "visible" : "hidden";
 
@@ -309,6 +312,9 @@ export class Hud {
       sp.classList.remove("fade");
       el(sp, "b").textContent = String(Math.round(Math.abs(f.speedKmh)));
       el(sp, ".dmg i").style.width = `${Math.max(0, f.vehicleHealth) * 100}%`;
+      const nitro = el(sp, ".nitro");
+      nitro.classList.remove("fade");
+      el(nitro, "i").style.transform = `scaleX(${Math.max(0, Math.min(1, f.nitro ?? 0))})`;
     } else sp.classList.add("fade");
 
     this.map.drawMini(this.mctx, f.x, f.z, f.camYaw, f.speedMap, f.blips, f.route, f.t);

@@ -21,6 +21,7 @@ export interface Ped {
   timer: number;
   vel: THREE.Vector3;
   role: NpcRole;
+  target?: THREE.Vector3;
   cross?: THREE.Vector3;
   barkCD: number;
   down: boolean; // stays down (badly hurt)
@@ -136,11 +137,12 @@ export class Pedestrians {
     return ped;
   }
 
-  /** On-foot cop that runs at the player. */
-  spawnCop(at: THREE.Vector3): Ped {
+  /** On-foot cop that investigates a last-known position. */
+  spawnCop(at: THREE.Vector3, target: THREE.Vector3 = at): Ped {
     const hit = this.city.graph.nearestEdge(at.x, at.z, walkable)!;
     const p = this.make("police", hit.edge, hit.t, 1, "chase");
     p.pos.copy(at);
+    p.target = target.clone();
     return p;
   }
 
@@ -235,7 +237,8 @@ export class Pedestrians {
           break;
         }
         case "chase": {
-          const dx = player.x - p.pos.x, dz = player.z - p.pos.z;
+          const target = p.target ?? player;
+          const dx = target.x - p.pos.x, dz = target.z - p.pos.z;
           const d = Math.hypot(dx, dz);
           if (d > 1.2) {
             p.pos.x += (dx / d) * p.speed * dt;
@@ -243,7 +246,7 @@ export class Pedestrians {
             p.char.speed = p.speed;
           } else {
             p.char.speed = 0;
-            if (!playerVehicle) this.events.push({ type: "arrestTouch", ped: p, speed: 0 });
+            if (!playerVehicle && p.pos.distanceTo(player) < 1.2) this.events.push({ type: "arrestTouch", ped: p, speed: 0 });
           }
           p.yaw = Math.atan2(-dx, -dz);
           break;

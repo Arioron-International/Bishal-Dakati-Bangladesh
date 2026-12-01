@@ -55,4 +55,23 @@ describe("gamepad input", () => {
     expect(input.down("Space")).toBe(true);
     expect(input.drive().brake).toBe(true);
   });
+
+  it("maps right-stick click to the repair interaction", () => {
+    const { input, buttons } = setupInput();
+    buttons[11].pressed = true;
+
+    input.endFrame();
+
+    expect(input.hit("KeyG")).toBe(true);
+    expect(input.down("KeyG")).toBe(true);
+  });
+
+  it("maps D-pad down to the driving camera toggle", () => {
+    const { input, buttons } = setupInput();
+    buttons[13].pressed = true;
+
+    input.endFrame();
+
+    expect(input.hit("KeyV")).toBe(true);
+  });
 });

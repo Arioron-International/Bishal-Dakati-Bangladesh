@@ -107,6 +107,7 @@ All screenshots are taken in the game with `tools/shot.mjs`. More renders, inclu
 - **Police and wanted level:** up to 5 stars; police pickups chase you along the road graph (A*); line of sight decides when you're spotted; officers get out, chase you on foot, open fire from 3 stars and can arrest you.
 - **Landmarks:** 48 hand-modelled Dhaka landmarks on their real OpenStreetMap footprints, including Ahsan Manzil, Lalbagh Fort, Jatiya Sangsad, Baitul Mukarram, the Central Shaheed Minar, Kamalapur Station, Sadarghat, Curzon Hall and the Bangladesh Bank Tower. There are also 76 smaller heritage sites (Shaheed Minars, gates, memorials, museums, Old Dhaka katras and the zoo's enclosures) built from type-based models at their real positions. Nothing is built inside a landmark and no landmark stands on a street: OSM buildings that would stand in a model's walls or halls are dropped, and the models that disagreed with the street centrelines have been moved, nudged or slightly shrunk to fit. Lalbagh Fort's walled grounds have open gates, and Kamalapur Station has its row of tent roofs on the real station outline.
 - **Story:** three missions starring Mushfiq and Meherin, with Bangla dialogue and English subtitles (Running Late, Protection Money, The Big Heist), plus free roam.
+- **Free Roam activities:** a timed Dhaka street race with GPS checkpoints, nitro boost, a taka reward, persistent wins and personal-best times, plus a separate autosave of cash, character, location and vehicle that never overwrites Story Mode.
 - **UI:** main menu over a live city flyover; loading skyline; HUD with minimap, GPS route, money, wanted stars, area and vehicle names and speedometer; a full city map with click-to-set waypoints (the route shows on the minimap, a light beam marks the destination, chevrons run along the road ahead, and an on-screen marker gives distance and ETA; on foot the route ignores one-ways and flyovers, in a car it follows traffic direction); settings, controls and credits.
 - **Quality presets:** low, medium, high and ultra set resolution, shadows, post-processing, draw distance and how many vehicles and people are on the streets.
 - **Language:** Bangla street barks (including profanity), with an optional profanity filter and subtitle modes (বাংলা / English / both).
@@ -193,6 +194,8 @@ npm run bake     # uses data/raw/dhaka-heights.bin when it exists
 | Horn / siren | H / E |
 | Look behind | C |
 | Flip vehicle | R |
+| Repair damaged vehicle (at the Dhanmondi garage) | G |
+| Save Story Mode progress (at the Hatirjheel hideout) | G |
 | Switch character | Tab (outside missions) |
 | Map / pause | M / Esc |
 
@@ -206,6 +209,8 @@ Standard gamepad controls are supported:
 | Enter / exit vehicle | Y |
 | Punch | X |
 | Flip / reset vehicle | B |
+| Repair damaged vehicle (at the Dhanmondi garage) | Click right stick |
+| Save Story Mode progress (at the Hatirjheel hideout) | Click right stick |
 | Accelerate / reverse | RT / LT |
 | Horn / switch character | LB / RB |
 | Map / pause | Back / Start |
