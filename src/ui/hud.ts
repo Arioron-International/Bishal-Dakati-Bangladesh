@@ -11,6 +11,7 @@ export interface HudFrame {
   money: number;
   wanted: number;
   wantedFlash: boolean;
+  wantedSearching: boolean;
   wantedCooling: boolean;
   hour: number;
   minute: number;
@@ -288,6 +289,7 @@ export class Hud {
     const stars = el(this.root, ".stars");
     stars.querySelectorAll("span").forEach((s, i) => s.classList.toggle("on", i < f.wanted));
     stars.classList.toggle("flash", f.wantedFlash);
+    stars.classList.toggle("search", f.wantedSearching && !f.wantedFlash);
     stars.classList.toggle("cool", f.wantedCooling && !f.wantedFlash);
     stars.style.visibility = f.wanted > 0 ? "visible" : "hidden";
 

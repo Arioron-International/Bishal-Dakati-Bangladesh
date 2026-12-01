@@ -16,6 +16,9 @@ const TIPS: [string, string][] = [
   ["TIP", "Press F, or gamepad Y, next to any vehicle to take it. The driver will have opinions."],
   ["টিপস", "বৃষ্টি হলে রাস্তা পিচ্ছিল। আর হাতিরঝিলের দিকে গেলে সাঁতার জানা ভালো।"],
   ["TIP", "Lose the police by breaking line of sight. Narrow lanes in old neighbourhoods are your friend."],
+  ["TIP", "In Story Mode, stop by the Hatirjheel hideout and press G (gamepad right-stick click) to save."],
+  ["TIP", "Stop at the Dhanmondi garage to repair a damaged vehicle for 500 taka. Press G or click the right stick."],
+  ["TIP", "In Free Roam, look for the teal R at Karwan Bazar. Start the timed street race in a stopped vehicle."],
   ["TIP", "Tab (gamepad RB) switches between Mushfiq and Meherin when you're not on a job."],
   ["TIP", "CNGs are small, nippy and fit through traffic. Buses are big, slow and win every argument."],
   ["টিপস", "ট্রাফিক সিগন্যাল সাজানোর জন্য। কেউ মানে না। তবুও সাবধান।"],
@@ -39,12 +42,14 @@ const CONTROLS = `
     <div>Horn<span><kbd>H</kbd></span></div>
     <div>Exit vehicle<span><kbd>F</kbd></span></div>
     <div>Flip / reset<span><kbd>R</kbd></span></div>
+    <div>Repair at Dhanmondi garage<span><kbd>G</kbd></span></div>
     <div>Look behind<span><kbd>C</kbd></span></div>
     <div>Siren (police)<span><kbd>E</kbd></span></div>
     <h3>GENERAL</h3>
     <div>Camera<span>Mouse</span></div>
     <div>Map<span><kbd>M</kbd></span></div>
     <div>Pause<span><kbd>Esc</kbd></span></div>
+    <div>Save / repair / start street race<span><kbd>G</kbd></span></div>
     <div>Skip cutscene<span><kbd>Enter</kbd></span></div>
     <h3>GAMEPAD CONTROLS</h3>
     <div>Move / steer<span><kbd>Left stick</kbd></span></div>
@@ -53,10 +58,12 @@ const CONTROLS = `
     <div>Enter / exit vehicle<span><kbd>Y</kbd></span></div>
     <div>Punch<span><kbd>X</kbd></span></div>
     <div>Flip / reset vehicle<span><kbd>B</kbd></span></div>
+    <div>Repair at Dhanmondi garage<span><kbd>RS click</kbd></span></div>
     <div>Accelerate / reverse<span><kbd>RT</kbd><kbd>LT</kbd></span></div>
     <div>Horn / switch character<span><kbd>LB</kbd><kbd>RB</kbd></span></div>
     <div>Map / pause<span><kbd>Back</kbd><kbd>Start</kbd></span></div>
     <div>Sprint<span><kbd>LS click</kbd></span></div>
+    <div>Save / repair / start street race<span><kbd>RS click</kbd></span></div>
   </div>`;
 
 const CREDITS = `

@@ -18,6 +18,8 @@ import { Traffic, type Obstacle } from "../ai/traffic";
 import { Pedestrians } from "../ai/pedestrians";
 import { Police } from "../ai/police";
 import { Wanted } from "./wanted";
+import { GARAGE_REPAIR_COST, garageRepairStatus } from "./garage";
+import { StreetRace, STREET_RACE_CHECKPOINTS, STREET_RACE_REWARD, STREET_RACE_TIME_LIMIT } from "./race";
 import { CameraRig } from "./camera";
 import { Marker, Particles, Pickups, Tracers } from "./fx";
 import { RouteTrail, WaypointBeacon } from "./waypoint";
@@ -38,6 +40,8 @@ const QUALITY: Record<Quality, { pr: number; shadows: boolean; post: boolean; tr
   high: { pr: 1.5, shadows: true, post: true, traffic: 62, peds: 110, far: 1000 },
   ultra: { pr: 2, shadows: true, post: true, traffic: 80, peds: 150, far: 1300 },
 };
+
+const HIDEOUT_SAVE_RADIUS = 7;
 
 const MENU_SHOTS = [
   { at: SPOTS.hideout, h: 70, r: 140 },
@@ -89,6 +93,8 @@ export class Game implements MissionHost {
   private done: string[] = [];
   private mission: { def: MissionDef; script: MissionScript } | null = null;
   private startMarker: Marker | null = null;
+  private raceStartMarker: Marker | null = null;
+  private race: StreetRace | null = null;
   private objMarker: Marker | null = null;
   private gpsTarget: { x: number; z: number } | null = null;
   private waypoint: { x: number; z: number } | null = null;
@@ -271,6 +277,12 @@ export class Game implements MissionHost {
 
   private resetWorld(): void {
     this.endMission(null);
+    this.race = null;
+    this.raceStartMarker?.dispose();
+    this.raceStartMarker = null;
+    this.marker(null);
+    this.gps(null);
+    this.objective(null);
     this.timers.length = 0;
     this.police.clear();
     this.wanted.clear();
@@ -322,10 +334,11 @@ export class Game implements MissionHost {
     const at = this.curbside(SPOTS.start);
     this.player.teleport(at.x, at.z, at.yaw);
     this.spawnStarterVehicles(at);
+    this.refreshRaceStartMarker();
     this.menu.hide();
     this.play();
     this.hud.titleCard("FREE ROAM", "Dhaka", "ঢাকা শহর, যা খুশি করো", 5);
-    this.hud.help("Free roam: no missions, no rules. <kbd>F</kbd> (gamepad <kbd>Y</kbd>) take a vehicle · <kbd>Tab</kbd> (<kbd>RB</kbd>) switch character · <kbd>M</kbd> (<kbd>Back</kbd>) map.", 8);
+    this.hud.help("Free roam: no missions, no rules. Find the teal <b>R</b> at Karwan Bazar to start a street race. <kbd>F</kbd> take a vehicle · <kbd>M</kbd> map.", 9);
   }
 
   /** The pavement beside the nearest road, facing along it. */
@@ -501,6 +514,77 @@ export class Game implements MissionHost {
   }
 
   // =========================================================================== missions
+  private refreshRaceStartMarker(): void {
+    this.raceStartMarker?.dispose();
+    this.raceStartMarker = null;
+    if (this.mode === "free" && !this.race)
+      this.raceStartMarker = new Marker(this.scene, SPOTS.karwanBazar.x, SPOTS.karwanBazar.z, 4, 0x53d6c5);
+  }
+
+  private nearRaceStart(pos: { x: number; z: number }): boolean {
+    return this.mode === "free" && !this.race && !!this.raceStartMarker &&
+      Math.hypot(pos.x - SPOTS.karwanBazar.x, pos.z - SPOTS.karwanBazar.z) <= 12;
+  }
+
+  private startStreetRace(v: VehicleEntity): boolean {
+    if (!this.nearRaceStart(v.position)) return false;
+    if ((v.physics?.speedKmh ?? 0) >= 3) {
+      this.hud.help("Stop at the start marker to begin the race.", 3);
+      return true;
+    }
+    if (v.health <= 0 || this.wrecks.get(v)?.dead) {
+      this.hud.help("You need a working vehicle to race.", 3);
+      return true;
+    }
+    this.race = new StreetRace(STREET_RACE_CHECKPOINTS, STREET_RACE_TIME_LIMIT);
+    this.raceStartMarker?.dispose();
+    this.raceStartMarker = null;
+    this.setRaceCheckpoint();
+    this.audio.ui("select");
+    this.hud.titleCard("FREE ROAM EVENT", "Dhaka Street Race", "ঢাকার রাস্তায় রেস · ৫ মিনিট", 4);
+    this.log.push("Started: Dhaka Street Race");
+    return true;
+  }
+
+  private setRaceCheckpoint(): void {
+    const race = this.race;
+    const target = race?.target;
+    if (!race || !target) return;
+    this.marker(target, target.radius, 0x53d6c5);
+    this.gps(target);
+    this.objective(`Street race · checkpoint <em>${race.checkpoint + 1}/${race.checkpoints.length}: ${target.name}</em>`);
+    this.hud.help(`Checkpoint ${race.checkpoint + 1}: ${target.name}`, 2.5);
+  }
+
+  private finishStreetRace(passed: boolean): void {
+    if (!this.race) return;
+    this.race = null;
+    this.marker(null);
+    this.gps(null);
+    this.objective(null);
+    if (passed) {
+      this.addMoney(STREET_RACE_REWARD);
+      this.audio.missionPassed();
+      this.hud.showBig("passed", "রেস জিতছস!", "Dhaka Street Race won", `<div class="reward">+${formatMoney(STREET_RACE_REWARD)}</div>`, 6);
+      this.log.push(`Won: Dhaka Street Race · +${formatMoney(STREET_RACE_REWARD)}`);
+    } else {
+      this.audio.sting("fail");
+      this.hud.showBig("failed", "সময় শেষ!", "Street race failed · Time ran out", "", 5);
+      this.log.push("Failed: Dhaka Street Race · Time ran out");
+    }
+    this.refreshRaceStartMarker();
+  }
+
+  private cancelStreetRace(): void {
+    if (!this.race) return;
+    this.race = null;
+    this.marker(null);
+    this.gps(null);
+    this.objective(null);
+    this.log.push("Abandoned: Dhaka Street Race");
+    this.refreshRaceStartMarker();
+  }
+
   private refreshStartMarker(): void {
     this.startMarker?.dispose();
     this.startMarker = null;
@@ -588,6 +672,8 @@ export class Game implements MissionHost {
 
   private blips(): Blip[] {
     const b: Blip[] = [];
+    b.push({ ...SPOTS.garage, kind: "garage", label: "Dhanmondi garage" });
+    if (this.raceStartMarker) b.push({ ...SPOTS.karwanBazar, kind: "race", label: "Street race" });
     if (this.mode === "story") b.push({ ...SPOTS.hideout, kind: "hideout" });
     if (this.startMarker) b.push({ x: this.startMarker.x, z: this.startMarker.z, kind: "mission" });
     if (this.objMarker) b.push({ x: this.objMarker.x, z: this.objMarker.z, kind: "target" });
@@ -865,6 +951,9 @@ export class Game implements MissionHost {
         this.peds.fleeFrom(pv.position.clone().add(pv.forward().multiplyScalar(6)), 7);
       }
       if (pv.isPolice && input.hit("KeyE")) pv.sirenOn = !pv.sirenOn;
+      if (input.hit("KeyG")) {
+        if (!this.startStreetRace(pv) && !this.race) this.repairAtGarage(pv);
+      }
       if (input.hit("KeyF") && (pv.physics?.speedKmh ?? 0) < 30) {
         player.exitVehicle();
         this.rig.yaw = player.yaw;
@@ -872,6 +961,10 @@ export class Game implements MissionHost {
       } else if (input.hit("KeyF")) this.hud.help("Slow down before jumping out!", 2);
     } else if (alive && !pv) {
       this.drive = { throttle: 0, steer: 0, brake: false, reset: false };
+      if (input.hit("KeyG")) {
+        if (this.mode === "free" && this.nearRaceStart(player.pos)) this.hud.help("Get in a vehicle to start the street race.", 3);
+        else this.saveAtHideout();
+      }
       if (input.hit("Tab") && !this.mission) {
         player.switchTo(player.who === "mushfiq" ? "meherin" : "mushfiq");
         this.hud.switchSplash(player.name);
@@ -983,6 +1076,13 @@ export class Game implements MissionHost {
       const r = this.mission.script.update(dt, this);
       if (r !== "running") this.endMission(r);
     }
+    if (alive && this.race) {
+      const progress = this.race.checkpoint;
+      const result = this.race.update(dt, ppos);
+      if (result === "passed") this.finishStreetRace(true);
+      else if (result === "failed") this.finishStreetRace(false);
+      else if (this.race && this.race.checkpoint !== progress) this.setRaceCheckpoint();
+    }
     if (alive && this.startMarker) {
       this.startMarker.update(dt);
       if (!this.startMarker.contains(ppos)) this.startArmed = true;
@@ -993,6 +1093,7 @@ export class Game implements MissionHost {
       }
     }
     this.objMarker?.update(dt);
+    this.raceStartMarker?.update(dt);
     if (this.missionTimer !== null && this.mission) this.missionTimer = Math.max(0, this.missionTimer);
     this.updateRoute(dt);
     this.updateWaypointVisuals(rawDt);
@@ -1041,10 +1142,10 @@ export class Game implements MissionHost {
     this.hud.update(rawDt, {
       x: ppos.x, z: ppos.z, camYaw: this.rig.yaw,
       health: player.health / 100, armor: player.armor / 100, money: player.money,
-      wanted: this.wanted.level, wantedFlash: pres.seen, wantedCooling: !pres.seen && this.wanted.level > 0,
+      wanted: this.wanted.level, wantedFlash: pres.seen, wantedSearching: this.wanted.searching, wantedCooling: this.wanted.coolProgress > 0,
       hour: Math.floor(this.sky.hours), minute: this.sky.minute,
       speedKmh, vehicleHealth: pv ? pv.health / 1000 : 1,
-      blips: this.blips(), route: this.route, timer: this.mission ? this.missionTimer : null, t: this.time,
+      blips: this.blips(), route: this.route, timer: this.race?.timeLeft ?? (this.mission ? this.missionTimer : null), t: this.time,
       fps: this.settings.showFps ? this.fpsAcc.fps : null,
       speedMap: 130 + Math.min(150, (speedKmh ?? 0) * 1.6),
     });
@@ -1113,6 +1214,17 @@ export class Game implements MissionHost {
     }
   }
 
+  private saveAtHideout(): void {
+    if (this.mode !== "story" || Math.hypot(this.player.pos.x - SPOTS.hideout.x, this.player.pos.z - SPOTS.hideout.z) > HIDEOUT_SAVE_RADIUS) return;
+    if (this.mission) {
+      this.hud.help("Finish the current job before saving.", 3);
+      return;
+    }
+    this.save();
+    this.audio.ui("select");
+    this.hud.help("Progress saved at the Hatirjheel hideout.", 4);
+  }
+
   private handlePedEvents(pv: VehicleEntity | null): void {
     for (const e of this.peds.events) {
       if (e.type === "hit") {
@@ -1139,6 +1251,7 @@ export class Game implements MissionHost {
     for (const p of this.peds.peds) {
       if (p.role !== "police" || p.state === "chase" || p.state === "knocked") continue;
       if (p.pos.distanceTo(this.playerPos) < 40) {
+        p.target = this.police.canSee(p.pos, this.playerPos) ? this.playerPos.clone() : p.pos.clone();
         p.state = "chase";
         p.speed = 5.2;
         this.police.cops.push(p);
@@ -1200,9 +1313,61 @@ export class Game implements MissionHost {
     if (this.copNear(v.position, 70)) this.wanted.add(1);
   }
 
+  private repairAtGarage(v: VehicleEntity): void {
+    const status = garageRepairStatus({
+      vehicle: v.position,
+      garage: SPOTS.garage,
+      speedKmh: v.physics?.speedKmh ?? 0,
+      health: v.health,
+      money: this.player.money,
+      destroyed: !!this.wrecks.get(v)?.dead,
+    });
+    if (status !== "ready") {
+      if (status === "outside") return;
+      if (status === "moving") this.hud.help("Stop inside the garage to repair your vehicle.", 3);
+      else if (status === "destroyed") this.hud.help("This vehicle is beyond repair.", 3);
+      else if (status === "healthy") this.hud.help("Your vehicle is already in good shape.", 3);
+      else this.hud.help(`The mechanic needs <b>${formatMoney(GARAGE_REPAIR_COST)}</b> to fix it.`, 3);
+      return;
+    }
+    this.player.money -= GARAGE_REPAIR_COST;
+    v.health = 1000;
+    this.wrecks.delete(v);
+    this.audio.ui("select");
+    this.hud.help(`Vehicle repaired. The mechanic took <b>${formatMoney(GARAGE_REPAIR_COST)}</b>.`, 4);
+    this.log.push(`Vehicle repaired · -${formatMoney(GARAGE_REPAIR_COST)}`);
+    this.save();
+  }
+
   private prompts(pv: VehicleEntity | null): void {
-    if (this.state !== "playing" || pv) return this.hud.prompt(null);
+    if (this.state !== "playing") return this.hud.prompt(null);
+    if (pv) {
+      if (this.nearRaceStart(pv.position)) {
+        const stopped = (pv.physics?.speedKmh ?? 0) < 3;
+        return this.hud.prompt(stopped
+          ? `<kbd>G</kbd> (gamepad <kbd>RS click</kbd>) Start Dhaka Street Race`
+          : `Stop at the <b>R</b> marker to start the race`);
+      }
+      const status = garageRepairStatus({
+        vehicle: pv.position,
+        garage: SPOTS.garage,
+        speedKmh: pv.physics?.speedKmh ?? 0,
+        health: pv.health,
+        money: this.player.money,
+        destroyed: !!this.wrecks.get(pv)?.dead,
+      });
+      if (status === "ready")
+        return this.hud.prompt(`<kbd>G</kbd> (gamepad <kbd>RS click</kbd>) Repair vehicle · <b>${formatMoney(GARAGE_REPAIR_COST)}</b>`);
+      if (status === "moving")
+        return this.hud.prompt(`Stop in the garage to repair · <b>${formatMoney(GARAGE_REPAIR_COST)}</b>`);
+      if (status === "insufficient-funds")
+        return this.hud.prompt(`Mechanic needs <b>${formatMoney(GARAGE_REPAIR_COST)}</b>`);
+      return this.hud.prompt(null);
+    }
     const p = this.player.pos;
+    if (this.nearRaceStart(p)) return this.hud.prompt("Get in a vehicle to start the street race");
+    if (this.mode === "story" && !this.mission && Math.hypot(p.x - SPOTS.hideout.x, p.z - SPOTS.hideout.z) <= HIDEOUT_SAVE_RADIUS)
+      return this.hud.prompt(`<kbd>G</kbd> (gamepad <kbd>RS click</kbd>) Save progress at the hideout`);
     for (const v of this.vehicles)
       if (!this.wrecks.get(v)?.dead && v.position.distanceTo(p) - v.spec.halfExtents[2] < 2.4)
         return this.hud.prompt(`<kbd>F</kbd> (gamepad <kbd>Y</kbd>) Drive ${v.spec.name.en} · <span class="bn">${v.spec.name.bn}</span>`);
@@ -1214,6 +1379,7 @@ export class Game implements MissionHost {
 
   private die(kind: "wasted" | "busted"): void {
     if (this.state !== "playing") return;
+    this.cancelStreetRace();
     this.state = "dead";
     this.deathKind = kind;
     this.deathTimer = 5.5;

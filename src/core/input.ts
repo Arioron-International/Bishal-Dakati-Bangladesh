@@ -91,7 +91,7 @@ export class Input {
       this.padPrev = [];
       return;
     }
-    const map: [number, string][] = [[0, "Space"], [3, "KeyF"], [2, "MouseL"], [9, "Escape"], [1, "KeyR"], [4, "KeyH"], [5, "Tab"], [8, "KeyM"]];
+    const map: [number, string][] = [[0, "Space"], [3, "KeyF"], [2, "MouseL"], [9, "Escape"], [1, "KeyR"], [4, "KeyH"], [5, "Tab"], [8, "KeyM"], [11, "KeyG"]];
     for (const [i, code] of map) {
       const now = !!p.buttons[i]?.pressed;
       if (now && !this.padPrev[i]) this.pressed.add(code);

@@ -12,6 +12,7 @@ interface Unit {
   ent: VehicleEntity;
   path: number[];
   wp: number;
+  lastKnown: THREE.Vector3;
   repath: number;
   stuck: number;
   reverse: number;
@@ -32,6 +33,8 @@ export interface PoliceResult {
 export class Police {
   readonly units: Unit[] = [];
   readonly cops: Ped[] = [];
+  private readonly lastKnown = new THREE.Vector3();
+  private hasLastKnown = false;
   private readonly ray: InstanceType<PhysicsWorld["rapier"]["Ray"]>;
 
   constructor(
@@ -49,6 +52,7 @@ export class Police {
     this.units.length = 0;
     for (const c of this.cops) this.peds.remove(c);
     this.cops.length = 0;
+    this.hasLastKnown = false;
   }
 
   /** Line of sight against buildings only. */
@@ -63,10 +67,10 @@ export class Police {
     return !hit || hit.timeOfImpact >= d - 1;
   }
 
-  private spawnUnit(player: THREE.Vector3): void {
+  private spawnUnit(lastKnown: THREE.Vector3): void {
     for (let tries = 0; tries < 6; tries++) {
       const a = Math.random() * Math.PI * 2, d = 110 + Math.random() * 90;
-      const hit = this.city.graph.nearestEdge(player.x + Math.cos(a) * d, player.z + Math.sin(a) * d, (e) => e.width >= 6, 2);
+      const hit = this.city.graph.nearestEdge(lastKnown.x + Math.cos(a) * d, lastKnown.z + Math.sin(a) * d, (e) => e.width >= 6, 2);
       if (!hit || hit.dist > 30) continue;
       const ent = new VehicleEntity(SPECS.police, this.scene);
       ent.setDriver("police");
@@ -74,7 +78,7 @@ export class Police {
       ent.model.root.rotation.y = Math.atan2(-hit.edge.dx, -hit.edge.dz);
       ent.enablePhysics(this.phys);
       ent.sirenOn = true;
-      this.units.push({ ent, path: [], wp: 0, repath: 0, stuck: 0, reverse: 0, shotCD: 1 + Math.random(), dismounted: false, life: 0, input: { throttle: 0, steer: 0, brake: false, reset: false } });
+      this.units.push({ ent, path: [], wp: 0, lastKnown: lastKnown.clone(), repath: 0, stuck: 0, reverse: 0, shotCD: 1 + Math.random(), dismounted: false, life: 0, input: { throttle: 0, steer: 0, brake: false, reset: false } });
       return;
     }
   }
@@ -82,12 +86,17 @@ export class Police {
   update(dt: number, player: THREE.Vector3, playerVehicle: VehicleEntity | null, wanted: Wanted, night: number): PoliceResult {
     const res: PoliceResult = { seen: false, bust: false, damage: 0, vehicleDamage: 0, shots: [] };
     const want = [0, 1, 2, 3, 4, 5][wanted.level];
+    if (wanted.level === 0) this.hasLastKnown = false;
+    else if (!this.hasLastKnown) {
+      this.lastKnown.copy(player);
+      this.hasLastKnown = true;
+    }
 
     // spawn / retire
-    if (this.units.length < want && Math.random() < dt * 0.8) this.spawnUnit(player);
+    if (this.units.length < want && Math.random() < dt * 0.8) this.spawnUnit(this.lastKnown);
     for (const u of [...this.units]) {
       u.life += dt;
-      const far = u.ent.position.distanceTo(player);
+      const far = u.ent.position.distanceTo(wanted.level > 0 ? u.lastKnown : player);
       if ((wanted.level === 0 && (far > 90 || u.life > 25)) || far > 380) {
         u.ent.dispose(this.scene);
         this.units.splice(this.units.indexOf(u), 1);
@@ -105,7 +114,14 @@ export class Police {
       const v = u.ent.physics!;
       const pos = u.ent.position;
       const dist = pos.distanceTo(player);
-      if (wanted.level > 0 && dist < 85 && this.canSee(pos, player)) res.seen = true;
+      const seen = wanted.level > 0 && dist < 85 && this.canSee(pos, player);
+      if (seen) {
+        res.seen = true;
+        u.lastKnown.copy(player);
+        this.lastKnown.copy(player);
+      }
+      const target = seen ? player : u.lastKnown;
+      const targetDist = pos.distanceTo(target);
 
       // drive
       let throttle = 0, steer = 0, brake = false;
@@ -114,13 +130,13 @@ export class Police {
         if (u.repath <= 0) {
           u.repath = 2;
           const a = this.city.graph.nearestNode(pos.x, pos.z);
-          const b = this.city.graph.nearestNode(player.x, player.z);
+          const b = this.city.graph.nearestNode(target.x, target.z);
           u.path = this.city.graph.path(a, b, 8000, true);
           u.wp = 1;
         }
-        let tx = player.x, tz = player.z;
+        let tx = target.x, tz = target.z;
         let turnAhead = 0;
-        if (dist > 35 && u.path.length > u.wp) {
+        if (targetDist > 35 && u.path.length > u.wp) {
           const g = this.city.graph;
           // skip waypoints we've already passed (closest-ahead)
           while (u.wp < u.path.length - 1 && Math.hypot(g.nodes[u.path[u.wp]].x - pos.x, g.nodes[u.path[u.wp]].z - pos.z) < 9) u.wp++;
@@ -145,12 +161,16 @@ export class Police {
         steer = THREE.MathUtils.clamp(ang * 2, -1, 1);
         // speed control: fast on straights, slow for corners and when close
         let want = 95 - Math.min(1, turnAhead / 1.2) * 60 - Math.min(1, Math.abs(ang) / 0.9) * 55;
-        if (dist < 40) want = Math.min(want, 25 + dist);
+        if (targetDist < 40) want = Math.min(want, 25 + targetDist);
         want = Math.max(18, want);
         const kmh = v.speedKmh;
         throttle = kmh < want ? 1 : 0;
         if (Math.abs(ang) > 1.6) throttle = 0.5;
         brake = kmh > want + 12;
+        if (!seen && targetDist < 8) {
+          throttle = 0;
+          brake = true;
+        }
         if (!playerVehicle && dist < 14) {
           throttle = 0;
           brake = true;
@@ -181,7 +201,7 @@ export class Police {
       if (!playerVehicle && wanted.level > 0 && dist < 26 && !u.dismounted && v.speedKmh < 10) {
         u.dismounted = true;
         const out = u.ent.model.root.localToWorld(u.ent.model.exitSide.clone());
-        this.cops.push(this.peds.spawnCop(out));
+        this.cops.push(this.peds.spawnCop(out, u.lastKnown));
         this.audio.horn("police", dist);
       }
 
@@ -208,7 +228,13 @@ export class Police {
         this.cops.splice(this.cops.indexOf(c), 1);
         continue;
       }
-      if (wanted.level > 0 && c.pos.distanceTo(player) < 40 && this.canSee(c.pos, player)) res.seen = true;
+      const seen = wanted.level > 0 && c.pos.distanceTo(player) < 40 && this.canSee(c.pos, player);
+      if (seen) {
+        res.seen = true;
+        this.lastKnown.copy(player);
+      }
+      c.target ??= c.pos.clone();
+      if (seen) c.target.copy(player);
       if (c.state === "knocked") continue;
       c.state = "chase";
     }
