@@ -10,7 +10,10 @@ import { Post } from "../core/post";
 import { Input, type DriveInput } from "../core/input";
 import { Audio } from "../core/audio";
 import { startLoop } from "../core/loop";
-import { clearGame, loadGame, loadSettings, saveGame, saveSettings, type SaveData, type Settings } from "../core/settings";
+import {
+  clearFreeRoam, clearGame, loadFreeRoam, loadGame, loadSettings, saveFreeRoam as storeFreeRoam,
+  saveGame, saveSettings, type FreeRoamSaveData, type SaveData, type Settings,
+} from "../core/settings";
 import { Player, type Who } from "../entities/player";
 import { VehicleEntity } from "../entities/vehicles";
 import { Character, meherinLook, mushfiqLook } from "../entities/character";
@@ -107,6 +110,7 @@ export class Game implements MissionHost {
   private beacon: WaypointBeacon | null = null;
   private trail: RouteTrail | null = null;
   private missionTimer: number | null = null;
+  private freeSaveElapsed = 0;
   private readonly companions: Character[] = [];
   private readonly log: string[] = [];
   private dialogueBusy = 0;
@@ -198,7 +202,8 @@ export class Game implements MissionHost {
     const actions = {
       continueStory: () => this.beginStory(false),
       newStory: () => this.beginStory(true),
-      freeRoam: () => this.beginFree(),
+      continueFreeRoam: () => this.beginFree(true),
+      freeRoam: () => this.beginFree(false),
       settingsChanged: (s: Settings, reload: boolean) => {
         saveSettings(s);
         this.audio.setVolumes(s.volume, s.music);
@@ -213,7 +218,7 @@ export class Game implements MissionHost {
         location.reload();
       }
     };
-    this.menu = new MainMenu(actions, this.panels, () => !!loadGame());
+    this.menu = new MainMenu(actions, this.panels, () => !!loadGame(), () => !!loadFreeRoam());
     this.pause = new PauseMenu(this.cityMap, {
       resume: () => this.resume(),
       quit: () => this.quitToMenu(),
@@ -253,6 +258,9 @@ export class Game implements MissionHost {
     addEventListener("blur", () => {
       if (this.state === "playing") this.openPause("game");
     });
+    addEventListener("pagehide", () => {
+      if (this.mode === "free") this.persistFreeRoam();
+    });
 
     startLoop({ step: (dt) => this.step(dt), render: () => this.frame() });
   }
@@ -279,6 +287,7 @@ export class Game implements MissionHost {
   private resetWorld(): void {
     this.endMission(null);
     this.race = null;
+    this.freeSaveElapsed = 0;
     this.raceStartMarker?.dispose();
     this.raceStartMarker = null;
     this.marker(null);
@@ -327,19 +336,27 @@ export class Game implements MissionHost {
     }
   }
 
-  private beginFree(): void {
+  private beginFree(resume: boolean): void {
     this.resetWorld();
     this.mode = "free";
+    const saved = resume ? loadFreeRoam() : null;
+    if (!resume) clearFreeRoam();
     this.done = [];
-    this.player.money = 20000;
-    const at = this.curbside(SPOTS.start);
-    this.player.teleport(at.x, at.z, at.yaw);
+    this.player.money = saved?.money ?? 20000;
+    this.player.switchTo(saved?.who ?? this.player.who);
+    this.sky.setHours(saved?.hours ?? 8.5);
+    const road = saved ? this.city.graph.nearestEdge(saved.x, saved.z) : null;
+    const at = road && road.dist <= 50
+      ? this.curbside({ x: saved!.x, z: saved!.z })
+      : this.curbside(SPOTS.start);
+    this.player.teleport(at.x, at.z, saved?.yaw ?? at.yaw);
     this.spawnStarterVehicles(at);
     this.refreshRaceStartMarker();
     this.menu.hide();
     this.play();
-    this.hud.titleCard("FREE ROAM", "Dhaka", "ঢাকা শহর, যা খুশি করো", 5);
-    this.hud.help("Free roam: no missions, no rules. Find the teal <b>R</b> at Karwan Bazar to start a street race. <kbd>F</kbd> take a vehicle · <kbd>M</kbd> map.", 9);
+    this.hud.titleCard(saved ? "CONTINUE FREE ROAM" : "FREE ROAM", "Dhaka", "ঢাকা শহর, যা খুশি করো", 5);
+    this.hud.help("Free roam: races, repairs, and saved progress. Find the teal <b>R</b> at Karwan Bazar to race. <kbd>F</kbd> take a vehicle · <kbd>M</kbd> map.", 9);
+    this.persistFreeRoam();
   }
 
   /** The pavement beside the nearest road, facing along it. */
@@ -387,6 +404,7 @@ export class Game implements MissionHost {
 
   private openPause(tab: string): void {
     if (this.state !== "playing") return;
+    if (this.mode === "free") this.persistFreeRoam();
     this.state = "paused";
     this.input.unlock();
     this.pause.open({
@@ -409,6 +427,7 @@ export class Game implements MissionHost {
 
   private quitToMenu(): void {
     if (this.mode === "story") this.save();
+    else this.persistFreeRoam();
     this.pause.close();
     this.resetWorld();
     this.enterMenu();
@@ -417,6 +436,25 @@ export class Game implements MissionHost {
   private save(): void {
     if (this.mode !== "story") return;
     saveGame({ money: this.player.money, done: this.done, who: this.player.who, hours: this.sky.hours });
+  }
+
+  private persistProgress(): void {
+    if (this.mode === "story") this.save();
+    else this.persistFreeRoam();
+  }
+
+  private persistFreeRoam(): void {
+    if (this.mode !== "free" || this.race || this.state === "menu") return;
+    const pos = this.playerPos;
+    const save: FreeRoamSaveData = {
+      money: this.player.money,
+      who: this.player.who,
+      hours: this.sky.hours,
+      x: pos.x,
+      z: pos.z,
+      yaw: this.player.vehicle?.yaw ?? this.player.yaw,
+    };
+    storeFreeRoam(save);
   }
 
   // =========================================================================== MissionHost
@@ -574,6 +612,7 @@ export class Game implements MissionHost {
       this.log.push("Failed: Dhaka Street Race · Time ran out");
     }
     this.refreshRaceStartMarker();
+    this.persistFreeRoam();
   }
 
   private cancelStreetRace(): void {
@@ -1153,6 +1192,13 @@ export class Game implements MissionHost {
     }
 
     const speedKmh = pv?.physics ? pv.physics.speedKmh : null;
+    if (this.mode === "free" && !this.race && this.state === "playing") {
+      this.freeSaveElapsed += rawDt;
+      if (this.freeSaveElapsed >= 15) {
+        this.freeSaveElapsed = 0;
+        this.persistFreeRoam();
+      }
+    }
     this.hud.update(rawDt, {
       x: ppos.x, z: ppos.z, camYaw: this.rig.yaw,
       health: player.health / 100, armor: player.armor / 100, money: player.money,
@@ -1229,7 +1275,17 @@ export class Game implements MissionHost {
   }
 
   private saveAtHideout(): void {
-    if (this.mode !== "story" || Math.hypot(this.player.pos.x - SPOTS.hideout.x, this.player.pos.z - SPOTS.hideout.z) > HIDEOUT_SAVE_RADIUS) return;
+    if (Math.hypot(this.player.pos.x - SPOTS.hideout.x, this.player.pos.z - SPOTS.hideout.z) > HIDEOUT_SAVE_RADIUS) return;
+    if (this.mode === "free") {
+      if (this.race) {
+        this.hud.help("Finish the street race before saving.", 3);
+        return;
+      }
+      this.persistFreeRoam();
+      this.audio.ui("select");
+      this.hud.help("Free Roam progress saved at the Hatirjheel hideout.", 4);
+      return;
+    }
     if (this.mission) {
       this.hud.help("Finish the current job before saving.", 3);
       return;
@@ -1350,7 +1406,7 @@ export class Game implements MissionHost {
     this.audio.ui("select");
     this.hud.help(`Vehicle repaired. The mechanic took <b>${formatMoney(GARAGE_REPAIR_COST)}</b>.`, 4);
     this.log.push(`Vehicle repaired · -${formatMoney(GARAGE_REPAIR_COST)}`);
-    this.save();
+    this.persistProgress();
   }
 
   private prompts(pv: VehicleEntity | null): void {
@@ -1380,8 +1436,9 @@ export class Game implements MissionHost {
     }
     const p = this.player.pos;
     if (this.nearRaceStart(p)) return this.hud.prompt("Get in a vehicle to start the street race");
-    if (this.mode === "story" && !this.mission && Math.hypot(p.x - SPOTS.hideout.x, p.z - SPOTS.hideout.z) <= HIDEOUT_SAVE_RADIUS)
-      return this.hud.prompt(`<kbd>G</kbd> (gamepad <kbd>RS click</kbd>) Save progress at the hideout`);
+    if (((this.mode === "free" && !this.race) || (this.mode === "story" && !this.mission)) &&
+      Math.hypot(p.x - SPOTS.hideout.x, p.z - SPOTS.hideout.z) <= HIDEOUT_SAVE_RADIUS)
+      return this.hud.prompt(`<kbd>G</kbd> (gamepad <kbd>RS click</kbd>) Save ${this.mode === "free" ? "Free Roam" : "story"} progress at the hideout`);
     for (const v of this.vehicles)
       if (!this.wrecks.get(v)?.dead && v.position.distanceTo(p) - v.spec.halfExtents[2] < 2.4)
         return this.hud.prompt(`<kbd>F</kbd> (gamepad <kbd>Y</kbd>) Drive ${v.spec.name.en} · <span class="bn">${v.spec.name.bn}</span>`);
@@ -1434,6 +1491,7 @@ export class Game implements MissionHost {
     this.hud.hideBig();
     this.hud.help(kind === "wasted" ? `The doctors at BIRDEM patched you up. Bill: <b>${formatMoney(paid)}</b>.` : `The OC let you go after a "donation" of <b>${formatMoney(paid)}</b>.`, 6);
     this.refreshStartMarker();
+    if (this.mode === "free") this.persistFreeRoam();
   }
 }
 

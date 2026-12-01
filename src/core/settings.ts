@@ -19,8 +19,18 @@ export interface SaveData {
   hours: number;
 }
 
+export interface FreeRoamSaveData {
+  money: number;
+  who: "mushfiq" | "meherin";
+  hours: number;
+  x: number;
+  z: number;
+  yaw: number;
+}
+
 const SKEY = "bd-settings";
 const GKEY = "bd-save";
+const FKEY = "bd-free-save";
 
 export const DEFAULT_SETTINGS: Settings = {
   quality: "high",
@@ -109,4 +119,43 @@ export function saveGame(d: SaveData): void {
 
 export function clearGame(): void {
   localStorage.removeItem(GKEY);
+}
+
+export function loadFreeRoam(): FreeRoamSaveData | null {
+  try {
+    const raw = localStorage.getItem(FKEY);
+    if (!raw) return null;
+    const saved: unknown = JSON.parse(raw);
+    return isFreeRoamSaveData(saved) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+function isFreeRoamSaveData(value: unknown): value is FreeRoamSaveData {
+  return isRecord(value)
+    && typeof value.money === "number"
+    && Number.isFinite(value.money)
+    && value.money >= 0
+    && (value.who === "mushfiq" || value.who === "meherin")
+    && typeof value.hours === "number"
+    && Number.isFinite(value.hours)
+    && value.hours >= 0
+    && value.hours < 24
+    && typeof value.x === "number"
+    && Number.isFinite(value.x)
+    && Math.abs(value.x) <= 10000
+    && typeof value.z === "number"
+    && Number.isFinite(value.z)
+    && Math.abs(value.z) <= 10000
+    && typeof value.yaw === "number"
+    && Number.isFinite(value.yaw);
+}
+
+export function saveFreeRoam(d: FreeRoamSaveData): void {
+  localStorage.setItem(FKEY, JSON.stringify(d));
+}
+
+export function clearFreeRoam(): void {
+  localStorage.removeItem(FKEY);
 }

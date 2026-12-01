@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_SETTINGS, loadSettings } from "../src/core/settings";
+import { DEFAULT_SETTINGS, loadFreeRoam, loadSettings, saveFreeRoam } from "../src/core/settings";
 
 describe("saved settings", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -29,6 +29,35 @@ describe("saved settings", () => {
       profanityFilter: true,
       traffic: 0.3,
       showFps: false,
+    });
+  });
+
+  describe("saved Free Roam", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("round-trips an independent Free Roam profile", () => {
+      const storage = new Map<string, string>();
+      vi.stubGlobal("localStorage", {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => storage.set(key, value),
+      });
+      const save = { money: 12500, who: "meherin" as const, hours: 16.25, x: 120, z: -45, yaw: 2.1 };
+      const storySave = JSON.stringify({ money: 500, done: [], who: "mushfiq", hours: 8.5 });
+      storage.set("bd-save", storySave);
+
+      saveFreeRoam(save);
+
+      expect(loadFreeRoam()).toEqual(save);
+      expect(storage.get("bd-save")).toBe(storySave);
+    });
+
+    it("rejects malformed or out-of-range player coordinates", () => {
+      for (const saved of ["{", "null", JSON.stringify({
+        money: 100, who: "mushfiq", hours: 8, x: 10001, z: 0, yaw: 0,
+      })]) {
+        vi.stubGlobal("localStorage", { getItem: () => saved });
+        expect(loadFreeRoam()).toBeNull();
+      }
     });
   });
 

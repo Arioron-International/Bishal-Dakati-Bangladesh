@@ -16,7 +16,7 @@ const TIPS: [string, string][] = [
   ["TIP", "Press F, or gamepad Y, next to any vehicle to take it. The driver will have opinions."],
   ["টিপস", "বৃষ্টি হলে রাস্তা পিচ্ছিল। আর হাতিরঝিলের দিকে গেলে সাঁতার জানা ভালো।"],
   ["TIP", "Lose the police by breaking line of sight. Narrow lanes in old neighbourhoods are your friend."],
-  ["TIP", "In Story Mode, stop by the Hatirjheel hideout and press G (gamepad right-stick click) to save."],
+  ["TIP", "Save at the Hatirjheel hideout with G. Free Roam also autosaves and can be resumed from the main menu."],
   ["TIP", "Stop at the Dhanmondi garage to repair a damaged vehicle for 500 taka. Press G or click the right stick."],
   ["TIP", "In Free Roam, look for the teal R at Karwan Bazar. Start the timed street race in a stopped vehicle."],
   ["TIP", "Tab (gamepad RB) switches between Mushfiq and Meherin when you're not on a job."],
@@ -208,6 +208,7 @@ export class LoadingScreen {
 export interface MenuActions {
   continueStory(): void;
   newStory(): void;
+  continueFreeRoam(): void;
   freeRoam(): void;
   settingsChanged(s: Settings, needsReload: boolean): void;
   uiSound(kind: "hover" | "select" | "back"): void;
@@ -287,7 +288,12 @@ export class Panels {
 export class MainMenu {
   private readonly el: HTMLDivElement;
 
-  constructor(private readonly actions: MenuActions, private readonly panels: Panels, hasSave: () => boolean) {
+  constructor(
+    private readonly actions: MenuActions,
+    private readonly panels: Panels,
+    hasSave: () => boolean,
+    hasFreeSave: () => boolean,
+  ) {
     this.el = document.createElement("div");
     this.el.id = "menu";
     this.el.className = "screen";
@@ -306,6 +312,10 @@ export class MainMenu {
           <button class="mi" data-a="new">New Game<small>নতুন খেলা</small></button>
         </div>
         <button class="mi" data-a="free">Free Roam<small>ঘুরে বেড়ান</small></button>
+        <div class="sub" data-sub="free">
+          <button class="mi" data-a="free-continue">Continue Free Roam<small>চালিয়ে যান</small></button>
+          <button class="mi" data-a="free-new">New Free Roam<small>নতুন সেশন</small></button>
+        </div>
         <button class="mi" data-a="settings">Settings<small>সেটিংস</small></button>
         <button class="mi" data-a="controls">Controls<small>নিয়ন্ত্রণ</small></button>
         <button class="mi" data-a="credits">Credits<small>ক্রেডিট</small></button>
@@ -325,6 +335,7 @@ export class MainMenu {
     });
     this.refresh = () => {
       (this.el.querySelector('[data-a="continue"]') as HTMLButtonElement).disabled = !hasSave();
+      (this.el.querySelector('[data-a="free-continue"]') as HTMLButtonElement).disabled = !hasFreeSave();
     };
   }
 
@@ -336,13 +347,19 @@ export class MainMenu {
       case "story":
         this.el.querySelector('[data-sub="story"]')!.classList.toggle("on");
         break;
+      case "free":
+        this.el.querySelector('[data-sub="free"]')!.classList.toggle("on");
+        break;
       case "continue":
         this.actions.continueStory();
         break;
       case "new":
         this.actions.newStory();
         break;
-      case "free":
+      case "free-continue":
+        this.actions.continueFreeRoam();
+        break;
+      case "free-new":
         this.actions.freeRoam();
         break;
       case "settings":
@@ -365,6 +382,7 @@ export class MainMenu {
   hide(): void {
     this.el.classList.remove("on");
     this.el.querySelector('[data-sub="story"]')!.classList.remove("on");
+    this.el.querySelector('[data-sub="free"]')!.classList.remove("on");
   }
 }
 
