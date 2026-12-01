@@ -87,4 +87,8 @@ export const SPOTS = {
   elephantRoad: toXZ(23.7395, 90.3865),
   hatirpool: toXZ(23.7428, 90.3905),
   start: toXZ(23.7505, 90.3925), // Karwan Bazar
+  // Snapped onto drivable OSM roads (tests/mission-spots.test.ts keeps them there after a re-bake).
+  farmgate: { x: -431.8, z: -1458.2 },
+  paltan: { x: 2087.2, z: 1482.7 }, // Purana Paltan side street
+  sadarghat: { x: 1429.7, z: 3748.3 }, // Patuatuli Road, by the river terminal
 };
