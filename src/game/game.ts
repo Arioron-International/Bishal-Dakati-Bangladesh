@@ -20,6 +20,7 @@ import { Police } from "../ai/police";
 import { Wanted } from "./wanted";
 import { GARAGE_REPAIR_COST, garageRepairStatus } from "./garage";
 import { StreetRace, STREET_RACE_CHECKPOINTS, STREET_RACE_REWARD, STREET_RACE_TIME_LIMIT } from "./race";
+import { combinedWitnessChance } from "./crime";
 import { CameraRig } from "./camera";
 import { Marker, Particles, Pickups, Tracers } from "./fx";
 import { RouteTrail, WaypointBeacon } from "./waypoint";
@@ -650,8 +651,11 @@ export class Game implements MissionHost {
 
   // =========================================================================== crime & helpers
   private copNear(pos: THREE.Vector3, r: number): boolean {
-    if (this.police.units.some((u) => u.ent.position.distanceTo(pos) < r)) return true;
-    return this.peds.peds.some((p) => (p.role === "police" || p.role === "trafficPolice") && p.pos.distanceTo(pos) < r);
+    if (this.police.units.some((u) =>
+      u.ent.position.distanceTo(pos) < r && this.police.canSee(u.ent.position, pos))) return true;
+    return this.peds.peds.some((p) =>
+      (p.role === "police" || p.role === "trafficPolice") &&
+      p.pos.distanceTo(pos) < r && this.police.canSee(p.pos, pos));
   }
 
   private crime(pos: THREE.Vector3, severity: number, witnessChance: number, what: string): void {
@@ -659,7 +663,17 @@ export class Game implements MissionHost {
     if (this.copNear(pos, 55)) {
       if (this.wanted.level === 0) this.log.push(`Wanted: ${what}`);
       this.wanted.add(severity);
-    } else if (Math.random() < witnessChance) this.wanted.atLeast(1);
+      return;
+    }
+    let witnesses = 0;
+    for (const ped of this.peds.peds) {
+      if (ped.state === "knocked" || ped.down || ped.pos.distanceTo(pos) > 60) continue;
+      if (this.police.canSee(ped.pos, pos)) witnesses++;
+    }
+    if (Math.random() < combinedWitnessChance(witnesses, witnessChance)) {
+      if (this.wanted.level === 0) this.log.push(`Wanted: ${what}`);
+      this.wanted.atLeast(1);
+    }
   }
 
   private bark(kind: BarkKind, pos: THREE.Vector3): void {
