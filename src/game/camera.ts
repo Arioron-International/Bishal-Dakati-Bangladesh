@@ -12,6 +12,7 @@ export class CameraRig {
   private manualTimer = 0;
   private shake = 0;
   private fov = 62;
+  private hoodView = false;
   private readonly ray: InstanceType<PhysicsWorld["rapier"]["Ray"]>;
   private first = true;
 
@@ -25,6 +26,12 @@ export class CameraRig {
 
   snap(): void {
     this.first = true;
+  }
+
+  toggleVehicleView(): boolean {
+    this.hoodView = !this.hoodView;
+    this.first = true;
+    return this.hoodView;
   }
 
   /** Mouse look; returns nothing. sens in "settings" units. */
@@ -65,6 +72,17 @@ export class CameraRig {
     this.manualTimer -= dt;
     const spec = v.spec;
     const big = spec.halfExtents[2];
+    if (this.hoodView && !lookBack) {
+      const forward = v.forward();
+      const position = v.position.clone()
+        .addScaledVector(forward, big * 0.7);
+      position.y += spec.halfExtents[1] * 0.55;
+      const look = position.clone().addScaledVector(forward, 24);
+      look.y += 0.4;
+      const speed = v.physics ? Math.abs(v.physics.speedKmh) : 0;
+      this.apply(dt, position, look, 70 + Math.min(speed, 120) * 0.08, 18);
+      return;
+    }
     const vYaw = v.yaw + (lookBack ? Math.PI : 0);
     const speed = v.physics ? Math.abs(v.physics.speedKmh) : 0;
     if (this.manualTimer <= 0 || lookBack) {

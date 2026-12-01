@@ -42,6 +42,7 @@ const CONTROLS = `
     <div>Horn<span><kbd>H</kbd></span></div>
     <div>Exit vehicle<span><kbd>F</kbd></span></div>
     <div>Flip / reset<span><kbd>R</kbd></span></div>
+    <div>Toggle hood / chase camera<span><kbd>V</kbd></span></div>
     <div>Repair at Dhanmondi garage<span><kbd>G</kbd></span></div>
     <div>Look behind<span><kbd>C</kbd></span></div>
     <div>Siren (police)<span><kbd>E</kbd></span></div>
@@ -58,6 +59,7 @@ const CONTROLS = `
     <div>Enter / exit vehicle<span><kbd>Y</kbd></span></div>
     <div>Punch<span><kbd>X</kbd></span></div>
     <div>Flip / reset vehicle<span><kbd>B</kbd></span></div>
+    <div>Toggle hood / chase camera<span><kbd>D-pad ↓</kbd></span></div>
     <div>Repair at Dhanmondi garage<span><kbd>RS click</kbd></span></div>
     <div>Accelerate / reverse<span><kbd>RT</kbd><kbd>LT</kbd></span></div>
     <div>Horn / switch character<span><kbd>LB</kbd><kbd>RB</kbd></span></div>
