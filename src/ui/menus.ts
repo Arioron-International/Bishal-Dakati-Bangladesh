@@ -16,7 +16,7 @@ const TIPS: [string, string][] = [
   ["TIP", "Press F, or gamepad Y, next to any vehicle to take it. The driver will have opinions."],
   ["টিপস", "বৃষ্টি হলে রাস্তা পিচ্ছিল। আর হাতিরঝিলের দিকে গেলে সাঁতার জানা ভালো।"],
   ["TIP", "Lose the police by breaking line of sight. Narrow lanes in old neighbourhoods are your friend."],
-  ["TIP", "Save at the Hatirjheel hideout with G. Free Roam also autosaves and can be resumed from the main menu."],
+  ["TIP", "Save at the Hatirjheel hideout with G. Free Roam autosaves your cash and car, and can be resumed from the main menu."],
   ["TIP", "Stop at the Dhanmondi garage to repair a damaged vehicle for 500 taka. Press G or click the right stick."],
   ["TIP", "In Free Roam, look for the teal R at Karwan Bazar. Start the timed street race in a stopped vehicle."],
   ["TIP", "Tab (gamepad RB) switches between Mushfiq and Meherin when you're not on a job."],

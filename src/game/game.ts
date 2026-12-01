@@ -103,6 +103,7 @@ export class Game implements MissionHost {
   private race: StreetRace | null = null;
   private raceWins = 0;
   private bestRaceSeconds: number | null = null;
+  private freeRoamVehicle: VehicleEntity | null = null;
   private objMarker: Marker | null = null;
   private gpsTarget: { x: number; z: number } | null = null;
   private waypoint: { x: number; z: number } | null = null;
@@ -306,6 +307,7 @@ export class Game implements MissionHost {
     for (const v of this.vehicles) v.dispose(this.scene);
     this.vehicles.length = 0;
     this.wrecks.clear();
+    this.freeRoamVehicle = null;
     this.startMarker?.dispose();
     this.startMarker = null;
     this.waypoint = null;
@@ -352,11 +354,12 @@ export class Game implements MissionHost {
     this.player.switchTo(saved?.who ?? this.player.who);
     this.sky.setHours(saved?.hours ?? 8.5);
     const road = saved ? this.city.graph.nearestEdge(saved.x, saved.z) : null;
-    const at = road && road.dist <= 50
-      ? this.curbside({ x: saved!.x, z: saved!.z })
+    const at = saved && road && road.dist <= 50
+      ? this.curbside({ x: saved.x, z: saved.z })
       : this.curbside(SPOTS.start);
     this.player.teleport(at.x, at.z, saved?.yaw ?? at.yaw);
-    this.spawnStarterVehicles(at);
+    if (saved?.vehicle) this.spawnSavedVehicle(at, saved.vehicle);
+    else this.spawnStarterVehicles(at);
     this.refreshRaceStartMarker();
     this.menu.hide();
     this.play();
@@ -386,6 +389,25 @@ export class Game implements MissionHost {
       const d = 5 + i * 7;
       this.spawnVehicle(k, hit.x + e.dx * d + lx * side, hit.z + e.dz * d + lz * side, yaw);
     });
+  }
+
+  private spawnSavedVehicle(at: { x: number; z: number; yaw: number }, saved: NonNullable<FreeRoamSaveData["vehicle"]>): void {
+    const hit = this.city.graph.nearestEdge(at.x, at.z);
+    if (!hit) {
+      const vehicle = this.spawnVehicle(saved.kind, at.x, at.z, at.yaw);
+      vehicle.health = saved.health;
+      this.freeRoamVehicle = vehicle;
+      return;
+    }
+    const edge = hit.edge;
+    const side = edge.width / 2 + 0.2;
+    const offset = 4;
+    const x = hit.x + edge.dx * offset + edge.dz * side;
+    const z = hit.z + edge.dz * offset - edge.dx * side;
+    const yaw = Math.atan2(-edge.dx, -edge.dz);
+    const vehicle = this.spawnVehicle(saved.kind, x, z, yaw);
+    vehicle.health = saved.health;
+    this.freeRoamVehicle = vehicle;
   }
 
   private startIntro(): void {
@@ -452,6 +474,11 @@ export class Game implements MissionHost {
   private persistFreeRoam(): void {
     if (this.mode !== "free" || this.race || this.state === "menu") return;
     const pos = this.playerPos;
+    let vehicle = this.player.vehicle ?? this.freeRoamVehicle;
+    if (vehicle && (vehicle.health <= 0 || this.wrecks.get(vehicle)?.dead)) {
+      if (vehicle === this.freeRoamVehicle) this.freeRoamVehicle = null;
+      vehicle = null;
+    }
     const save: FreeRoamSaveData = {
       money: this.player.money,
       who: this.player.who,
@@ -461,6 +488,7 @@ export class Game implements MissionHost {
       yaw: this.player.vehicle?.yaw ?? this.player.yaw,
       streetRaceWins: this.raceWins,
       streetRaceBestSeconds: this.bestRaceSeconds,
+      vehicle: vehicle ? { kind: vehicle.kind, health: vehicle.health } : null,
     };
     storeFreeRoam(save);
   }
@@ -1277,6 +1305,7 @@ export class Game implements MissionHost {
     }
     if (!best) return;
     this.player.enterVehicle(best);
+    if (this.mode === "free") this.freeRoamVehicle = best;
     this.hud.vehicle(best.spec.name.en, best.spec.name.bn);
     this.rig.yaw = best.yaw;
     this.cullVehicles();

@@ -1,4 +1,5 @@
 import type { Quality } from "../world/city";
+import type { VehicleKind } from "../physics/vehicle";
 
 export interface Settings {
   quality: Quality;
@@ -28,10 +29,13 @@ export interface FreeRoamSaveData {
   yaw: number;
   streetRaceWins: number;
   streetRaceBestSeconds: number | null;
+  vehicle: { kind: VehicleKind; health: number } | null;
 }
 
-type StoredFreeRoamSaveData = Omit<FreeRoamSaveData, "streetRaceWins" | "streetRaceBestSeconds">
-  & Partial<Pick<FreeRoamSaveData, "streetRaceWins" | "streetRaceBestSeconds">>;
+type StoredFreeRoamSaveData = Omit<FreeRoamSaveData, "streetRaceWins" | "streetRaceBestSeconds" | "vehicle">
+  & Partial<Pick<FreeRoamSaveData, "streetRaceWins" | "streetRaceBestSeconds" | "vehicle">>;
+
+const VEHICLE_KINDS: readonly VehicleKind[] = ["sedan", "cng", "rickshaw", "bus", "microbus", "truck", "police"];
 
 const SKEY = "bd-settings";
 const GKEY = "bd-save";
@@ -141,6 +145,7 @@ export function loadFreeRoam(): FreeRoamSaveData | null {
       yaw: saved.yaw,
       streetRaceWins: nonnegativeInteger(saved.streetRaceWins),
       streetRaceBestSeconds: positiveFiniteNumber(saved.streetRaceBestSeconds),
+      vehicle: parseSavedVehicle(saved.vehicle),
     };
   } catch {
     return null;
@@ -173,6 +178,17 @@ function nonnegativeInteger(value: unknown): number {
 
 function positiveFiniteNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function parseSavedVehicle(value: unknown): FreeRoamSaveData["vehicle"] {
+  if (!isRecord(value) || !isVehicleKind(value.kind) ||
+    typeof value.health !== "number" || !Number.isFinite(value.health) ||
+    value.health <= 0 || value.health > 1000) return null;
+  return { kind: value.kind, health: value.health };
+}
+
+function isVehicleKind(value: unknown): value is VehicleKind {
+  return typeof value === "string" && VEHICLE_KINDS.some((kind) => kind === value);
 }
 
 export function saveFreeRoam(d: FreeRoamSaveData): void {
