@@ -41,7 +41,16 @@ describe("saved settings", () => {
         getItem: (key: string) => storage.get(key) ?? null,
         setItem: (key: string, value: string) => storage.set(key, value),
       });
-      const save = { money: 12500, who: "meherin" as const, hours: 16.25, x: 120, z: -45, yaw: 2.1 };
+      const save = {
+        money: 12500,
+        who: "meherin" as const,
+        hours: 16.25,
+        x: 120,
+        z: -45,
+        yaw: 2.1,
+        streetRaceWins: 3,
+        streetRaceBestSeconds: 142.5,
+      };
       const storySave = JSON.stringify({ money: 500, done: [], who: "mushfiq", hours: 8.5 });
       storage.set("bd-save", storySave);
 
@@ -58,6 +67,17 @@ describe("saved settings", () => {
         vi.stubGlobal("localStorage", { getItem: () => saved });
         expect(loadFreeRoam()).toBeNull();
       }
+    });
+
+    it("migrates existing saves without race statistics", () => {
+      const legacy = { money: 900, who: "mushfiq", hours: 9, x: 4, z: 8, yaw: 0.5 };
+      vi.stubGlobal("localStorage", { getItem: () => JSON.stringify(legacy) });
+
+      expect(loadFreeRoam()).toEqual({
+        ...legacy,
+        streetRaceWins: 0,
+        streetRaceBestSeconds: null,
+      });
     });
   });
 

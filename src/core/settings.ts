@@ -26,7 +26,12 @@ export interface FreeRoamSaveData {
   x: number;
   z: number;
   yaw: number;
+  streetRaceWins: number;
+  streetRaceBestSeconds: number | null;
 }
+
+type StoredFreeRoamSaveData = Omit<FreeRoamSaveData, "streetRaceWins" | "streetRaceBestSeconds">
+  & Partial<Pick<FreeRoamSaveData, "streetRaceWins" | "streetRaceBestSeconds">>;
 
 const SKEY = "bd-settings";
 const GKEY = "bd-save";
@@ -126,13 +131,23 @@ export function loadFreeRoam(): FreeRoamSaveData | null {
     const raw = localStorage.getItem(FKEY);
     if (!raw) return null;
     const saved: unknown = JSON.parse(raw);
-    return isFreeRoamSaveData(saved) ? saved : null;
+    if (!isStoredFreeRoamSaveData(saved)) return null;
+    return {
+      money: saved.money,
+      who: saved.who,
+      hours: saved.hours,
+      x: saved.x,
+      z: saved.z,
+      yaw: saved.yaw,
+      streetRaceWins: nonnegativeInteger(saved.streetRaceWins),
+      streetRaceBestSeconds: positiveFiniteNumber(saved.streetRaceBestSeconds),
+    };
   } catch {
     return null;
   }
 }
 
-function isFreeRoamSaveData(value: unknown): value is FreeRoamSaveData {
+function isStoredFreeRoamSaveData(value: unknown): value is StoredFreeRoamSaveData {
   return isRecord(value)
     && typeof value.money === "number"
     && Number.isFinite(value.money)
@@ -150,6 +165,14 @@ function isFreeRoamSaveData(value: unknown): value is FreeRoamSaveData {
     && Math.abs(value.z) <= 10000
     && typeof value.yaw === "number"
     && Number.isFinite(value.yaw);
+}
+
+function nonnegativeInteger(value: unknown): number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+
+function positiveFiniteNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
 }
 
 export function saveFreeRoam(d: FreeRoamSaveData): void {

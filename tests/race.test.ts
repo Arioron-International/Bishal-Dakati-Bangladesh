@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { StreetRace } from "../src/game/race";
+import { formatRaceTime, StreetRace } from "../src/game/race";
 
 const course = [
   { name: "Shahbag", x: 10, z: 0, radius: 2 },
@@ -27,5 +27,11 @@ describe("StreetRace", () => {
     const race = new StreetRace(course, 0.1);
     race.checkpoint = 1;
     expect(race.update(0.2, { x: 20, z: 0 })).toBe("passed");
+    expect(race.elapsed).toBeCloseTo(0.1);
+  });
+
+  it("formats race times consistently", () => {
+    expect(formatRaceTime(84.236)).toBe("01:24.24");
+    expect(formatRaceTime(-1)).toBe("00:00.00");
   });
 });

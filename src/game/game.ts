@@ -22,7 +22,9 @@ import { Pedestrians } from "../ai/pedestrians";
 import { Police } from "../ai/police";
 import { Wanted } from "./wanted";
 import { GARAGE_REPAIR_COST, garageRepairStatus } from "./garage";
-import { StreetRace, STREET_RACE_CHECKPOINTS, STREET_RACE_REWARD, STREET_RACE_TIME_LIMIT } from "./race";
+import {
+  formatRaceTime, StreetRace, STREET_RACE_CHECKPOINTS, STREET_RACE_REWARD, STREET_RACE_TIME_LIMIT,
+} from "./race";
 import { combinedWitnessChance } from "./crime";
 import { CameraRig } from "./camera";
 import { Marker, Particles, Pickups, Tracers } from "./fx";
@@ -99,6 +101,8 @@ export class Game implements MissionHost {
   private startMarker: Marker | null = null;
   private raceStartMarker: Marker | null = null;
   private race: StreetRace | null = null;
+  private raceWins = 0;
+  private bestRaceSeconds: number | null = null;
   private objMarker: Marker | null = null;
   private gpsTarget: { x: number; z: number } | null = null;
   private waypoint: { x: number; z: number } | null = null;
@@ -343,6 +347,8 @@ export class Game implements MissionHost {
     if (!resume) clearFreeRoam();
     this.done = [];
     this.player.money = saved?.money ?? 20000;
+    this.raceWins = saved?.streetRaceWins ?? 0;
+    this.bestRaceSeconds = saved?.streetRaceBestSeconds ?? null;
     this.player.switchTo(saved?.who ?? this.player.who);
     this.sky.setHours(saved?.hours ?? 8.5);
     const road = saved ? this.city.graph.nearestEdge(saved.x, saved.z) : null;
@@ -453,6 +459,8 @@ export class Game implements MissionHost {
       x: pos.x,
       z: pos.z,
       yaw: this.player.vehicle?.yaw ?? this.player.yaw,
+      streetRaceWins: this.raceWins,
+      streetRaceBestSeconds: this.bestRaceSeconds,
     };
     storeFreeRoam(save);
   }
@@ -580,7 +588,10 @@ export class Game implements MissionHost {
     this.raceStartMarker = null;
     this.setRaceCheckpoint();
     this.audio.ui("select");
-    this.hud.titleCard("FREE ROAM EVENT", "Dhaka Street Race", "ঢাকার রাস্তায় রেস · ৫ মিনিট", 4);
+    const record = this.bestRaceSeconds === null
+      ? "First run"
+      : `Personal best ${formatRaceTime(this.bestRaceSeconds)} · ${this.raceWins} wins`;
+    this.hud.titleCard("FREE ROAM EVENT", "Dhaka Street Race", record, 4);
     this.log.push("Started: Dhaka Street Race");
     return true;
   }
@@ -597,14 +608,24 @@ export class Game implements MissionHost {
 
   private finishStreetRace(passed: boolean): void {
     if (!this.race) return;
+    const elapsed = this.race.elapsed;
     this.race = null;
     this.marker(null);
     this.gps(null);
     this.objective(null);
     if (passed) {
+      this.raceWins++;
+      const newRecord = this.bestRaceSeconds === null || elapsed < this.bestRaceSeconds;
+      if (newRecord) this.bestRaceSeconds = elapsed;
       this.addMoney(STREET_RACE_REWARD);
       this.audio.missionPassed();
-      this.hud.showBig("passed", "রেস জিতছস!", "Dhaka Street Race won", `<div class="reward">+${formatMoney(STREET_RACE_REWARD)}</div>`, 6);
+      this.hud.showBig(
+        "passed",
+        "রেস জিতছস!",
+        "Dhaka Street Race won",
+        `<p>Time: ${formatRaceTime(elapsed)}${newRecord ? " · New personal best!" : ""}</p><div class="reward">+${formatMoney(STREET_RACE_REWARD)}</div>`,
+        6,
+      );
       this.log.push(`Won: Dhaka Street Race · +${formatMoney(STREET_RACE_REWARD)}`);
     } else {
       this.audio.sting("fail");
@@ -1414,8 +1435,9 @@ export class Game implements MissionHost {
     if (pv) {
       if (this.nearRaceStart(pv.position)) {
         const stopped = (pv.physics?.speedKmh ?? 0) < 3;
+        const record = this.bestRaceSeconds === null ? "" : ` · PB ${formatRaceTime(this.bestRaceSeconds)}`;
         return this.hud.prompt(stopped
-          ? `<kbd>G</kbd> (gamepad <kbd>RS click</kbd>) Start Dhaka Street Race`
+          ? `<kbd>G</kbd> (gamepad <kbd>RS click</kbd>) Start Dhaka Street Race${record}`
           : `Stop at the <b>R</b> marker to start the race`);
       }
       const status = garageRepairStatus({
