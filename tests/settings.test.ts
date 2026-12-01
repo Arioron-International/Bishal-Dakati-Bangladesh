@@ -50,7 +50,7 @@ describe("saved settings", () => {
         yaw: 2.1,
         streetRaceWins: 3,
         streetRaceBestSeconds: 142.5,
-        vehicle: { kind: "sedan" as const, health: 720 },
+        vehicle: { kind: "sedan" as const, health: 720, nitro: 42 },
       };
       const storySave = JSON.stringify({ money: 500, done: [], who: "mushfiq", hours: 8.5 });
       storage.set("bd-save", storySave);
@@ -80,6 +80,16 @@ describe("saved settings", () => {
         streetRaceBestSeconds: null,
         vehicle: null,
       });
+    });
+
+    it("defaults missing nitro fuel for vehicles in older saves", () => {
+      const saved = {
+        money: 900, who: "mushfiq", hours: 9, x: 4, z: 8, yaw: 0.5,
+        vehicle: { kind: "sedan", health: 800 },
+      };
+      vi.stubGlobal("localStorage", { getItem: () => JSON.stringify(saved) });
+
+      expect(loadFreeRoam()?.vehicle).toEqual({ kind: "sedan", health: 800, nitro: 100 });
     });
 
     it("drops an invalid saved vehicle without discarding the Free Roam profile", () => {

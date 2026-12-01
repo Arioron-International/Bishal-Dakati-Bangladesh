@@ -3,6 +3,7 @@ export interface DriveInput {
   steer: number; // -1..1 (left negative)
   brake: boolean;
   reset: boolean;
+  boost?: boolean;
 }
 
 /** Keyboard + mouse (pointer lock) + gamepad. `hit()` is true only on the frame a key went down. */

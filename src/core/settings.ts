@@ -29,7 +29,7 @@ export interface FreeRoamSaveData {
   yaw: number;
   streetRaceWins: number;
   streetRaceBestSeconds: number | null;
-  vehicle: { kind: VehicleKind; health: number } | null;
+  vehicle: { kind: VehicleKind; health: number; nitro: number } | null;
 }
 
 type StoredFreeRoamSaveData = Omit<FreeRoamSaveData, "streetRaceWins" | "streetRaceBestSeconds" | "vehicle">
@@ -184,7 +184,10 @@ function parseSavedVehicle(value: unknown): FreeRoamSaveData["vehicle"] {
   if (!isRecord(value) || !isVehicleKind(value.kind) ||
     typeof value.health !== "number" || !Number.isFinite(value.health) ||
     value.health <= 0 || value.health > 1000) return null;
-  return { kind: value.kind, health: value.health };
+  const nitro = typeof value.nitro === "number" && Number.isFinite(value.nitro)
+    ? Math.min(100, Math.max(0, value.nitro))
+    : 100;
+  return { kind: value.kind, health: value.health, nitro };
 }
 
 function isVehicleKind(value: unknown): value is VehicleKind {

@@ -149,8 +149,9 @@ export class Vehicle {
     const fwdSpeed = this.forwardSpeed;
     // low-end launch torque boost for crisp off-the-line acceleration
     const launch = kmh < 40 ? 1 + 0.45 * (1 - kmh / 40) : 1;
-    let force = input.throttle * spec.maxEngineForce * launch;
-    if (kmh > spec.topSpeed && Math.sign(input.throttle) === Math.sign(-fwdSpeed)) force = 0;
+    let force = input.throttle * spec.maxEngineForce * launch * (input.boost ? 1.65 : 1);
+    const speedLimit = spec.topSpeed * (input.boost ? 1.25 : 1);
+    if (kmh > speedLimit && Math.sign(input.throttle) === Math.sign(-fwdSpeed)) force = 0;
     if (input.throttle < 0 && fwdSpeed > -1) force *= 0.55;
 
     const handbrake = input.brake;

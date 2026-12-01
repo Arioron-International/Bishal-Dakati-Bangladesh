@@ -26,6 +26,7 @@ import {
   formatRaceTime, StreetRace, STREET_RACE_CHECKPOINTS, STREET_RACE_REWARD, STREET_RACE_TIME_LIMIT,
 } from "./race";
 import { combinedWitnessChance } from "./crime";
+import { updateNitro } from "./nitro";
 import { CameraRig } from "./camera";
 import { Marker, Particles, Pickups, Tracers } from "./fx";
 import { RouteTrail, WaypointBeacon } from "./waypoint";
@@ -396,6 +397,7 @@ export class Game implements MissionHost {
     if (!hit) {
       const vehicle = this.spawnVehicle(saved.kind, at.x, at.z, at.yaw);
       vehicle.health = saved.health;
+      vehicle.nitro = saved.nitro;
       this.freeRoamVehicle = vehicle;
       return;
     }
@@ -407,6 +409,7 @@ export class Game implements MissionHost {
     const yaw = Math.atan2(-edge.dx, -edge.dz);
     const vehicle = this.spawnVehicle(saved.kind, x, z, yaw);
     vehicle.health = saved.health;
+    vehicle.nitro = saved.nitro;
     this.freeRoamVehicle = vehicle;
   }
 
@@ -488,7 +491,7 @@ export class Game implements MissionHost {
       yaw: this.player.vehicle?.yaw ?? this.player.yaw,
       streetRaceWins: this.raceWins,
       streetRaceBestSeconds: this.bestRaceSeconds,
-      vehicle: vehicle ? { kind: vehicle.kind, health: vehicle.health } : null,
+      vehicle: vehicle ? { kind: vehicle.kind, health: vehicle.health, nitro: vehicle.nitro } : null,
     };
     storeFreeRoam(save);
   }
@@ -1043,10 +1046,13 @@ export class Game implements MissionHost {
     // ---------------------------------------------------------------- vehicle / foot control
     let pv = player.vehicle;
     if (alive && pv) {
-      this.drive = input.drive();
       if (input.hit("KeyV"))
         this.hud.help(this.rig.toggleVehicleView(pv.yaw) ? "Hood camera · mouse/right stick to look around" : "Chase camera", 2);
       const w = this.wrecks.get(pv);
+      const drive = input.drive();
+      const nitro = updateNitro(pv.nitro, dt, input.sprint() && !drive.brake && !w?.dead, drive.throttle);
+      pv.nitro = nitro.fuel;
+      this.drive = { ...drive, boost: nitro.boosting };
       if (w?.dead) this.drive = { throttle: 0, steer: 0, brake: false, reset: false };
       this.hornCD -= dt;
       if (input.down("KeyH") && this.hornCD <= 0) {
@@ -1255,7 +1261,7 @@ export class Game implements MissionHost {
       health: player.health / 100, armor: player.armor / 100, money: player.money,
       wanted: this.wanted.level, wantedFlash: pres.seen, wantedSearching: this.wanted.searching, wantedCooling: this.wanted.coolProgress > 0,
       hour: Math.floor(this.sky.hours), minute: this.sky.minute,
-      speedKmh, vehicleHealth: pv ? pv.health / 1000 : 1,
+      speedKmh, vehicleHealth: pv ? pv.health / 1000 : 1, nitro: pv ? pv.nitro / 100 : null,
       blips: this.blips(), route: this.route, timer: this.race?.timeLeft ?? (this.mission ? this.missionTimer : null), t: this.time,
       fps: this.settings.showFps ? this.fpsAcc.fps : null,
       speedMap: 130 + Math.min(150, (speedKmh ?? 0) * 1.6),

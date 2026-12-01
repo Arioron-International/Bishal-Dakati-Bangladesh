@@ -19,6 +19,7 @@ const TIPS: [string, string][] = [
   ["TIP", "Save at the Hatirjheel hideout with G. Free Roam autosaves your cash and car, and can be resumed from the main menu."],
   ["TIP", "Stop at the Dhanmondi garage to repair a damaged vehicle for 500 taka. Press G or click the right stick."],
   ["TIP", "In Free Roam, look for the teal R at Karwan Bazar. Start the timed street race in a stopped vehicle."],
+  ["TIP", "Hold Shift while accelerating for a nitro burst. Boost recharges while you cruise."],
   ["TIP", "Tab (gamepad RB) switches between Mushfiq and Meherin when you're not on a job."],
   ["TIP", "CNGs are small, nippy and fit through traffic. Buses are big, slow and win every argument."],
   ["টিপস", "ট্রাফিক সিগন্যাল সাজানোর জন্য। কেউ মানে না। তবুও সাবধান।"],
@@ -39,6 +40,7 @@ const CONTROLS = `
     <div>Accelerate / reverse<span><kbd>W</kbd><kbd>S</kbd></span></div>
     <div>Steer<span><kbd>A</kbd><kbd>D</kbd></span></div>
     <div>Handbrake<span><kbd>Space</kbd></span></div>
+    <div>Nitro boost<span><kbd>Shift</kbd></span></div>
     <div>Horn<span><kbd>H</kbd></span></div>
     <div>Exit vehicle<span><kbd>F</kbd></span></div>
     <div>Flip / reset<span><kbd>R</kbd></span></div>
@@ -62,6 +64,7 @@ const CONTROLS = `
     <div>Toggle hood / chase camera<span><kbd>D-pad ↓</kbd></span></div>
     <div>Repair at Dhanmondi garage<span><kbd>RS click</kbd></span></div>
     <div>Accelerate / reverse<span><kbd>RT</kbd><kbd>LT</kbd></span></div>
+    <div>Nitro boost<span><kbd>LS click</kbd></span></div>
     <div>Horn / switch character<span><kbd>LB</kbd><kbd>RB</kbd></span></div>
     <div>Map / pause<span><kbd>Back</kbd><kbd>Start</kbd></span></div>
     <div>Sprint<span><kbd>LS click</kbd></span></div>
