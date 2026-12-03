@@ -16,7 +16,7 @@ import {
 } from "../core/settings";
 import { Player, type Who } from "../entities/player";
 import { VehicleEntity } from "../entities/vehicles";
-import { Character, meherinLook, mushfiqLook } from "../entities/character";
+import { Character, meherinLook, mushfiqLook, type Look } from "../entities/character";
 import { Traffic, type Obstacle } from "../ai/traffic";
 import { Pedestrians } from "../ai/pedestrians";
 import { Police } from "../ai/police";
@@ -555,8 +555,8 @@ export class Game implements MissionHost {
     this.vehicles.push(v);
     return v;
   }
-  spawnCompanion(): Character {
-    const c = new Character(this.player.who === "mushfiq" ? meherinLook() : mushfiqLook());
+  spawnCompanion(look?: Look): Character {
+    const c = new Character(look ?? (this.player.who === "mushfiq" ? meherinLook() : mushfiqLook()));
     this.scene.add(c.root);
     this.companions.push(c);
     return c;

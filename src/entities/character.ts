@@ -247,6 +247,15 @@ export function meherinLook(): Look {
   };
 }
 
+/** Rafiq: Bishal bhai's nervous courier. Sweaty panjabi, backpack, glasses. */
+export function rafiqLook(): Look {
+  return {
+    skin: 0x9c6a48, hair: 0x15110e,
+    top: 0x8fa3b0, bottom: "pants", bottomColor: 0x3a3f4a, height: 0.97,
+    extras: ["sunglasses", "backpack"], extraColor: 0x2e4057,
+  };
+}
+
 let lungiTex: THREE.Texture[] | null = null;
 function lungis(): THREE.Texture[] {
   return (lungiTex ??= [
