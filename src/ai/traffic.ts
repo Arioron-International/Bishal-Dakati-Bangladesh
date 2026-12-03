@@ -6,9 +6,9 @@ import type { City, Signal } from "../world/city";
 import { MAJOR_TYPES, type GEdge } from "../world/roadgraph";
 import { VehicleEntity } from "../entities/vehicles";
 import { Character, randomLook } from "../entities/character";
-import { lerpAngle } from "../entities/player";
 import type { Audio } from "../core/audio";
 import type { BarkKind } from "../content/barks";
+import { easeTo, easeYaw, gapAhead, GIVE_WAY_AFTER, mayNudgePast, NUDGE_SPEED, NUDGE_TIME, PULL_ASIDE_SPEED, squeezeFor, STANDOFF, waitsForNudge, type Blocker, type Footprint } from "./spacing";
 
 export interface TrafficCar {
   ent: VehicleEntity;
@@ -24,13 +24,20 @@ export interface TrafficCar {
   stunned: number;
   yaw: number;
   ride: number;
+  /** Seconds left to edge past whatever it has been stuck against. */
+  nudge: number;
+  /** Face to face with an oncoming vehicle in a lane too narrow for two: seconds so far, and pulling aside. */
+  headOn: number;
+  squeeze: number;
+  aside: number;
+  hold: number;
 }
 
-export interface Obstacle {
-  x: number;
-  z: number;
-  r: number;
-}
+export type Obstacle = Blocker;
+
+const footprint = (c: TrafficCar): Footprint => ({
+  x: c.ent.position.x, z: c.ent.position.z, yaw: c.yaw, hx: c.ent.spec.halfExtents[0], hz: c.ent.spec.halfExtents[2],
+});
 
 const DAY_MIX: [VehicleKind, number][] = [
   ["rickshaw", 30], ["cng", 24], ["sedan", 16], ["bus", 12], ["microbus", 10], ["police", 3], ["truck", 1],
@@ -116,7 +123,8 @@ export class Traffic {
     const car: TrafficCar = {
       ent, body, edge: hit.edge, t: hit.t, speed: 0,
       cruise: Math.min(hit.edge.speed, CRUISE[kind] ?? 99) * (0.8 + this.rnd() * 0.4),
-      offset, reckless: this.rnd() < 0.4, blocked: 0, honkCD: this.rnd() * 4, stunned: 0,
+      offset, reckless: this.rnd() < 0.4, blocked: 0, honkCD: this.rnd() * 4, stunned: 0, nudge: 0,
+      headOn: 0, squeeze: 0, aside: 0, hold: 0,
       yaw: Math.atan2(-hit.edge.dx, -hit.edge.dz), ride,
     };
     car.speed = car.cruise * 0.6;
@@ -149,16 +157,32 @@ export class Traffic {
     const { edge } = car;
     const A = this.city.graph.nodes[edge.a];
     const lx = edge.dz, lz = -edge.dx;
-    const x = A.x + edge.dx * car.t + lx * car.offset;
-    const z = A.z + edge.dz * car.t + lz * car.offset;
+    const off = car.offset + car.squeeze;
+    const spot = { x: A.x + edge.dx * car.t + lx * off, z: A.z + edge.dz * car.t + lz * off };
+    const { x, z } = dt > 0 ? easeTo(car.ent.position, spot, car.speed, dt) : spot;
     const target = Math.atan2(-edge.dx, -edge.dz);
-    car.yaw = dt > 0 ? lerpAngle(car.yaw, target, Math.min(1, dt * 5)) : target;
+    car.yaw = dt > 0 ? easeYaw(car.yaw, target, car.ent.spec.halfExtents[2], dt) : target;
     const q = yawQuat(car.yaw);
     const y = car.ride + this.city.graph.heightOn(edge, car.t);
     car.body.setNextKinematicTranslation({ x, y, z });
     car.body.setNextKinematicRotation(q);
     car.ent.model.root.position.set(x, y, z);
     car.ent.model.root.quaternion.set(q.x, q.y, q.z, q.w);
+  }
+
+  /** Metres a vehicle can move over to one side (+1 its left, -1 its right) before a wall, up to `most`. */
+  private roomBeside(car: TrafficCar, side: number, most: number): number {
+    const { rapier, world } = this.phys;
+    const lx = car.edge.dz * side, lz = -car.edge.dx * side;
+    const p = car.ent.position;
+    const hx = car.ent.spec.halfExtents[0];
+    let room = most;
+    for (const along of [-1, 0, 1]) {
+      const at = { x: p.x + car.edge.dx * along * car.ent.spec.halfExtents[2], y: 0.6, z: p.z + car.edge.dz * along * car.ent.spec.halfExtents[2] };
+      const hit = world.castRay(new rapier.Ray(at, { x: lx, y: 0, z: lz }), hx + most, true, rapier.QueryFilterFlags.EXCLUDE_DYNAMIC | rapier.QueryFilterFlags.EXCLUDE_KINEMATIC);
+      if (hit) room = Math.min(room, Math.max(0, hit.timeOfImpact - hx - 0.15));
+    }
+    return room;
   }
 
   remove(car: TrafficCar, keepModel = false): void {
@@ -212,7 +236,7 @@ export class Traffic {
       const { edge } = car;
       const pos = car.ent.position;
       const spec = car.ent.spec;
-      const hz = spec.halfExtents[2], hx = spec.halfExtents[0];
+      const hz = spec.halfExtents[2];
       let want = car.cruise;
       const look = 5 + car.speed * 1.4 + hz;
 
@@ -222,23 +246,52 @@ export class Traffic {
       }
 
       const cx = Math.floor(pos.x / 25), cz = Math.floor(pos.z / 25);
-      const fwdX = -Math.sin(car.yaw), fwdZ = -Math.cos(car.yaw);
-      const consider = (ox: number, oz: number, r: number) => {
-        const rx = ox - pos.x, rz = oz - pos.z;
-        const along = rx * fwdX + rz * fwdZ;
-        if (along <= 0 || along > look + r) return;
-        const lat = Math.abs(rx * fwdZ - rz * fwdX);
-        if (lat > hx + r + 0.6) return;
-        const gap = Math.max(0, along - hz - r - 1.5);
-        want = Math.min(want, gap < 0.5 ? 0 : car.cruise * Math.min(1, gap / look) * 1.2);
+      const me = footprint(car);
+      const consider = (o: Blocker) => {
+        const gap = gapAhead(me, o, look);
+        if (gap !== null) want = Math.min(want, gap < 0.5 ? 0 : car.cruise * Math.min(1, gap / look) * 1.2);
       };
+      // stuck facing each other or across a junction, nobody would ever move: one at a time edges through
+      let standoff = false, othersNudging = false;
+      car.nudge = Math.max(0, car.nudge - dt);
+      if (car.nudge > 0) want = Math.min(want, NUDGE_SPEED);
       for (let i = -1; i <= 1; i++)
         for (let j = -1; j <= 1; j++) {
           const l = this.grid.get(`${cx + i},${cz + j}`);
           if (!l) continue;
-          for (const o of l) if (o !== car) consider(o.ent.position.x, o.ent.position.z, o.ent.spec.halfExtents[2] * 0.8);
+          for (const o of l) {
+            if (o === car) continue;
+            if (waitsForNudge(pos, { x: o.ent.position.x, z: o.ent.position.z, nudge: o.nudge })) othersNudging = true;
+            const passable = mayNudgePast(car, o);
+            if (passable && gapAhead(me, footprint(o), look) !== null) standoff = true;
+            if (!(passable && car.nudge > 0)) consider(footprint(o));
+          }
         }
-      for (const o of obstacles) consider(o.x, o.z, o.r);
+      if (standoff && !othersNudging && car.nudge === 0 && car.blocked > STANDOFF) {
+        car.nudge = NUDGE_TIME;
+        car.blocked = 0;
+      }
+      // nose to nose with the player (or a parked car) in a lane too narrow for two: after a moment, pull
+      // aside just far enough to let them by, then drift back once they have gone
+      let facing = false;
+      for (const o of obstacles) {
+        if ("r" in o || Math.cos(o.yaw - car.yaw) > -0.7) continue;
+        const gap = gapAhead(me, o, look);
+        if (gap !== null && gap < 4) {
+          facing = true;
+          if (car.headOn > GIVE_WAY_AFTER) {
+            const shift = squeezeFor(me, o);
+            const room = shift === 0 ? 0 : this.roomBeside(car, Math.sign(shift), spec.halfExtents[0] * 2 + 1.2);
+            car.aside = car.squeeze + Math.sign(shift) * Math.min(Math.abs(shift), room);
+            car.hold = 2;
+          }
+        } else if (car.aside !== 0 && Math.hypot(o.x - me.x, o.z - me.z) < me.hz + o.hz + 3) car.hold = 2;
+      }
+      car.headOn = facing ? car.headOn + dt : 0;
+      car.hold = Math.max(0, car.hold - dt);
+      if (car.hold === 0) car.aside = 0;
+      car.squeeze += Math.sign(car.aside - car.squeeze) * Math.min(Math.abs(car.aside - car.squeeze), PULL_ASIDE_SPEED * dt);
+      for (const o of obstacles) consider(o);
 
       // traffic lights (plenty of drivers ignore them — this is Dhaka)
       const sig = this.signalAt.get(edge.b);

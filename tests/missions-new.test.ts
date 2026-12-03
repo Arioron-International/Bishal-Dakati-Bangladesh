@@ -7,8 +7,9 @@ vi.mock("../src/entities/character", async (orig) => ({
 }));
 import {
   FARE_LEGS, MISSIONS, PURSUIT, fareFor, fareTimeLimit, nextMission, tipFor,
-  type MissionHost, type MissionScript,
 } from "../src/game/missions";
+import type { MissionHost, MissionScript } from "../src/game/mission-kit";
+import { Wanted } from "../src/game/wanted";
 import { SPOTS } from "../src/world/places";
 
 type Spot = { x: number; z: number };
@@ -48,8 +49,12 @@ function makeHost(kind = "cng") {
     spawnCompanion: (look?: unknown) => {
       h.companions++;
       h.looks.push(look);
-      return { root: { position: { set: () => {} } } };
+      return { root: { position: { set: () => {} }, rotation: { y: 0 } } };
     },
+    kerb: (p: Spot) => ({ ...p, yaw: 0 }),
+    lane: (p: Spot) => ({ ...p, yaw: 0 }),
+    gauge: () => {},
+    companionAlight: () => { h.companions--; },
     companionBoard: () => { h.boarded++; },
     removeCompanion: () => { h.companions--; },
     addMoney: (n: number) => { h.money += n; },
@@ -74,7 +79,7 @@ const mission = (id: string) => MISSIONS.find((m) => m.id === id)!;
 
 describe("mission order", () => {
   it("adds Fare Trouble and Hot Pursuit after the heist", () => {
-    expect(MISSIONS.map((m) => m.id)).toEqual(["late", "chanda", "heist", "fare", "pursuit"]);
+    expect(MISSIONS.map((m) => m.id).slice(0, 5)).toEqual(["late", "chanda", "heist", "fare", "pursuit"]);
     expect(nextMission(["late", "chanda", "heist"])?.id).toBe("fare");
     expect(nextMission(["late", "chanda", "heist", "fare"])?.id).toBe("pursuit");
     expect(nextMission(MISSIONS.map((m) => m.id))).toBeNull();
@@ -100,8 +105,8 @@ describe("new mission spots sit on the baked road network", () => {
   }
 
   const spots: [string, Spot][] = [
-    ["Hatirpool", SPOTS.hatirpool], ["Elephant Road", SPOTS.elephantRoad], ["Dhanmondi Lake", SPOTS.garage],
-    ["Farmgate", SPOTS.farmgate], ["Paltan", SPOTS.paltan], ["Sadarghat", SPOTS.sadarghat],
+    ...FARE_LEGS.flatMap((l): [string, Spot][] => [[l.fromName.en, l.from], [l.toName.en, l.to]]),
+    ["Paltan", SPOTS.paltan], ["Sadarghat", SPOTS.sadarghat],
   ];
   it.each(spots)("%s is reachable by car (within 12 m of a drivable road)", (_name, spot) => {
     expect(roadDistance(spot)).toBeLessThan(12);
@@ -111,11 +116,10 @@ describe("new mission spots sit on the baked road network", () => {
 describe("fare helpers", () => {
   it("every leg is a sensible trip with a sensible time limit", () => {
     for (const leg of FARE_LEGS) {
-      const m = Math.hypot(leg.from.x - leg.to.x, leg.from.z - leg.to.z);
-      expect(m).toBeGreaterThan(400);
-      expect(m).toBeLessThan(2500);
-      // a cycle rickshaw (26 km/h flat out) must still be able to make it in time on a straight line
-      expect(fareTimeLimit(m)).toBeGreaterThan(m / (26 / 3.6));
+      expect(leg.drive).toBeGreaterThan(400);
+      expect(leg.drive).toBeLessThan(2500);
+      // a cycle rickshaw (26 km/h flat out) must make it by road, with a quarter of the time to spare
+      expect(fareTimeLimit(leg.drive) * 0.75).toBeGreaterThan(leg.drive / (26 / 3.6));
     }
   });
   it("pays more for longer trips", () => {
@@ -142,8 +146,7 @@ describe("Fare Trouble", () => {
       expect(h.boarded).toBeGreaterThan(0);
       place(leg.to);
       run(script, host, 0.5);
-      const m = Math.hypot(leg.from.x - leg.to.x, leg.from.z - leg.to.z);
-      expected += fareFor(m) + 500; // arrived straight away: quick and smooth
+      expected += fareFor(leg.drive) + 500; // arrived straight away: quick and smooth
     }
     expect(run(script, host, 6)).toBe("passed");
     expect(h.money).toBe(expected);
@@ -161,7 +164,7 @@ describe("Fare Trouble", () => {
     run(script, host, 4);
     place(FARE_LEGS[0].to);
     run(script, host, 0.5);
-    const m = Math.hypot(FARE_LEGS[0].from.x - FARE_LEGS[0].to.x, FARE_LEGS[0].from.z - FARE_LEGS[0].to.z);
+    const m = FARE_LEGS[0].drive;
     expect(h.money).toBe(fareFor(m));
     expect(h.said.some((s) => /easy/i.test(s))).toBe(true);
   });
@@ -175,7 +178,7 @@ describe("Fare Trouble", () => {
     h.vehicle.health = 800;
     place(FARE_LEGS[0].to);
     run(script, host, 0.5);
-    const m = Math.hypot(FARE_LEGS[0].from.x - FARE_LEGS[0].to.x, FARE_LEGS[0].from.z - FARE_LEGS[0].to.z);
+    const m = FARE_LEGS[0].drive;
     expect(h.money).toBe(fareFor(m));
   });
 
@@ -185,7 +188,7 @@ describe("Fare Trouble", () => {
     h.inVehicle = true;
     place(FARE_LEGS[0].from);
     run(script, host, 1);
-    const m = Math.hypot(FARE_LEGS[0].from.x - FARE_LEGS[0].to.x, FARE_LEGS[0].from.z - FARE_LEGS[0].to.z);
+    const m = FARE_LEGS[0].drive;
     const r = run(script, host, fareTimeLimit(m) + 5);
     expect(r).toEqual({ fail: "The passenger got out and walked." });
   });
@@ -276,7 +279,7 @@ describe("Hot Pursuit", () => {
 
   it("pays the clean-getaway bonus when you lose them fast, then needs Sadarghat", () => {
     const { h, host, script, place } = toChase();
-    run(script, host, 20);
+    run(script, host, 70);
     h.wanted = 0;
     place(SPOTS.hideout, 50);
     expect(run(script, host, 2)).toBe("running");
@@ -288,9 +291,40 @@ describe("Hot Pursuit", () => {
     expect(h.companions).toBe(0);
   });
 
+  it("can be lost cleanly in normal play, at the game's real cooling speed", () => {
+    // drive the real Wanted level: the bonus has to be possible, with time to spare for being spotted
+    const wanted = new Wanted();
+    wanted.atLeast(PURSUIT.startStars);
+    let t = 0;
+    while (wanted.level > 0 && t < 600) {
+      wanted.update(0.1, false);
+      t += 0.1;
+    }
+    expect(t).toBeLessThan(PURSUIT.reinforceAfter * 0.75);
+    // and even after reinforcements there is time left to drive to Sadarghat at the pace careful driving really manages
+    wanted.atLeast(4);
+    let worst = PURSUIT.reinforceAfter;
+    while (wanted.level > 0 && worst < 900) {
+      wanted.update(0.1, false);
+      worst += 0.1;
+    }
+    expect(PURSUIT.timeLimit - worst).toBeGreaterThan((PURSUIT.drive + 500) / 6); // the pace measured in the game, plus a detour
+  });
+
+  it("does not send reinforcements after a clean escape", () => {
+    const { h, host, script, place } = toChase();
+    run(script, host, 70);
+    h.wanted = 0;
+    place(SPOTS.hideout, 50);
+    run(script, host, PURSUIT.reinforceAfter);
+    h.wanted = 1; // a new, minor offence on the way
+    run(script, host, 5);
+    expect(h.wanted).toBe(1);
+  });
+
   it("gives no bonus when it takes too long", () => {
     const { h, host, script, place } = toChase();
-    run(script, host, PURSUIT.cleanWithin + 20);
+    run(script, host, PURSUIT.reinforceAfter + 20);
     h.wanted = 0;
     place(SPOTS.hideout, 50);
     run(script, host, 1);

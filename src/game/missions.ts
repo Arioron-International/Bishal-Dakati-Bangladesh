@@ -1,82 +1,8 @@
-import * as THREE from "three";
-import type { VehicleKind } from "../physics/vehicle";
 import type { VehicleEntity } from "../entities/vehicles";
-import { rafiqLook, randomLook, type Character, type Look } from "../entities/character";
+import { rafiqLook, randomLook, type Character } from "../entities/character";
 import { SPOTS } from "../world/places";
-
-/** What a mission may do to the world. Implemented by Game. */
-export interface MissionHost {
-  readonly playerPos: THREE.Vector3;
-  readonly playerVehicle: VehicleEntity | null;
-  readonly wantedLevel: number;
-  readonly who: "mushfiq" | "meherin";
-  setWanted(level: number): void;
-  say(who: string, bn: string, en: string, secs?: number): void;
-  help(html: string, secs?: number): void;
-  objective(html: string | null): void;
-  marker(p: { x: number; z: number } | null, radius?: number, color?: number): void;
-  gps(p: { x: number; z: number } | null): void;
-  timer(secs: number | null): void;
-  spawnVehicle(kind: VehicleKind, x: number, z: number, yaw: number, tint?: number): VehicleEntity;
-  /** A passenger on foot. Without a look it is the other protagonist. */
-  spawnCompanion(look?: Look): Character;
-  companionBoard(c: Character, v: VehicleEntity): void;
-  removeCompanion(c: Character): void;
-  addMoney(n: number): void;
-  sound(kind: "phone" | "pickup" | "sting"): void;
-  titleCard(t1: string, t2: string, t3: string): void;
-}
-
-export interface MissionDef {
-  id: string;
-  title: { en: string; bn: string };
-  brief: string;
-  start: { x: number; z: number };
-  reward: number;
-  create(): MissionScript;
-}
-
-export interface MissionScript {
-  /** returns "running" | "passed" | a failure reason */
-  update(dt: number, h: MissionHost): "running" | "passed" | { fail: string };
-  dispose(h: MissionHost): void;
-}
-
-const near = (p: THREE.Vector3, q: { x: number; z: number }, r: number) => Math.hypot(p.x - q.x, p.z - q.z) < r;
-
-/** Small helper for scripting steps in order. */
-class Steps implements MissionScript {
-  private i = 0;
-  private entered = false;
-  t = 0;
-  constructor(private readonly steps: { enter?: (h: MissionHost) => void; tick: (dt: number, h: MissionHost, s: Steps) => boolean | { fail: string } }[], private readonly cleanup: (h: MissionHost) => void) {}
-
-  update(dt: number, h: MissionHost): "running" | "passed" | { fail: string } {
-    if (this.i >= this.steps.length) return "passed";
-    const s = this.steps[this.i];
-    if (!this.entered) {
-      this.entered = true;
-      this.t = 0;
-      s.enter?.(h);
-    }
-    this.t += dt;
-    const r = s.tick(dt, h, this);
-    if (typeof r === "object") return r;
-    if (r) {
-      this.i++;
-      this.entered = false;
-    }
-    return this.i >= this.steps.length ? "passed" : "running";
-  }
-
-  dispose(h: MissionHost): void {
-    h.marker(null);
-    h.gps(null);
-    h.timer(null);
-    h.objective(null);
-    this.cleanup(h);
-  }
-}
+import { near, Steps, Tipoff, TIPOFF_WARNING, type Berth, type MissionActor, type MissionDef, type MissionScript, type Spot, type Step } from "./mission-kit";
+import { LATE_MISSIONS } from "./missions-late";
 
 // ---------------------------------------------------------------------------------- 1. Running late
 function runningLate(): MissionScript {
@@ -184,15 +110,25 @@ function runningLate(): MissionScript {
 }
 
 // ---------------------------------------------------------------------------------- 2. Protection money
+/**
+ * The three shops that pay Bishal bhai, collected at the shopfront: `along` metres down the pavement from the
+ * map point, which for Elephant Road is inside the market and for Hatirpool behind a wall.
+ */
+export const CHANDA_SHOPS = [
+  { ...SPOTS.newMarket, en: "New Market", bn: "নিউ মার্কেট", along: 0 },
+  { ...SPOTS.elephantRoad, en: "Elephant Road", bn: "এলিফ্যান্ট রোড", along: -8 },
+  { ...SPOTS.hatirpool, en: "Hatirpool", bn: "হাতিরপুল", along: 6 },
+] as const;
+
 function protectionMoney(): MissionScript {
-  const stops = [
-    { ...SPOTS.newMarket, en: "New Market", bn: "নিউ মার্কেট" },
-    { ...SPOTS.elephantRoad, en: "Elephant Road", bn: "এলিফ্যান্ট রোড" },
-    { ...SPOTS.hatirpool, en: "Hatirpool", bn: "হাতিরপুল" },
-  ];
+  const stops = CHANDA_SHOPS;
+  let shops: { x: number; z: number; en: string; bn: string }[] = [];
+  // somebody to pay up: a shopkeeper waiting outside each shop
+  let keepers: MissionActor[] = [];
   let k = 0;
   let left = 300;
   let hold = 0;
+  let tipoff = new Tipoff(TIPOFF_WARNING, 2);
   return new Steps(
     [
       {
@@ -202,16 +138,20 @@ function protectionMoney(): MissionScript {
           h.say("Bishal Bhai", "তিন দোকান থেকে টাকা তুলবি। পাঁচ মিনিট। দেরি করলে তোরাই টাকা দিবি।", "Collect from three shops. Five minutes. Late, and you'll be paying me.", 6);
           k = 0;
           left = 300;
+          const berths = stops.map((s) => h.kerb(s, s.along));
+          shops = stops.map((s, i) => ({ ...s, ...berths[i] }));
+          keepers = berths.map((at) => h.actor({ as: "civilian", at }));
         },
         tick: (dt, h) => {
           left -= dt;
           h.timer(left);
           if (left <= 0) return { fail: "Too slow. Bishal bhai is not amused." };
-          const s = stops[k];
+          if (keepers.some((p) => p.down)) return { fail: "You knocked out a shopkeeper. Now nobody pays." };
+          const s = shops[k];
           h.marker(s, 3.5, 0xffd23f);
           h.gps(s);
           h.objective(`Collect the money at <em>${s.en}</em> <span class="bn">(${s.bn})</span> — ${k}/3 · on foot`);
-          if (near(h.playerPos, s, 3.5) && !h.playerVehicle) {
+          if (near(h.playerPos, keepers[k].pos, 3.5) && !h.playerVehicle) {
             hold += dt;
             if (hold > 1.6) {
               hold = 0;
@@ -233,12 +173,16 @@ function protectionMoney(): MissionScript {
       {
         enter: (h) => {
           h.timer(null);
-          h.setWanted(2);
+          tipoff = new Tipoff(TIPOFF_WARNING, 2);
           h.say("Meherin", "ধুর! কেউ পুলিশরে ফোন দিছে। পালা!", "Damn! Someone called the cops. Run!", 4);
           h.marker(null);
           h.gps(null);
         },
-        tick: (_dt, h) => {
+        tick: (_dt, h, s) => {
+          if (!tipoff.update(h, s.t)) {
+            h.objective(h.playerVehicle ? "Drive! The <span class='b'>police</span> are on their way." : "Get back to your <span class='y'>ride</span> before the <span class='b'>police</span> get here.");
+            return false;
+          }
           h.objective("Lose the <span class='b'>police</span>.");
           return h.wantedLevel === 0;
         },
@@ -273,6 +217,12 @@ function protectionMoney(): MissionScript {
 }
 
 // ---------------------------------------------------------------------------------- 3. The big heist
+/**
+ * Where the cash van waits: at the kerb of Kazi Nazrul Islam Avenue at Bangla Motor, on the bank side, clear of the metro piers. The bank's
+ * own map point is in the middle of the block behind, among buildings a van could never drive out of.
+ */
+export const HEIST = { van: { x: 176, z: -294 } };
+
 function bigHeist(): MissionScript {
   let van: VehicleEntity | null = null;
   return new Steps(
@@ -281,12 +231,12 @@ function bigHeist(): MissionScript {
         enter: (h) => {
           h.titleCard("MISSION 3", "The Big Heist", "বিশাল ডাকাতি");
           h.say("Meherin", "ক্যাশ ভ্যান ব্যাংকের সামনে দাঁড়ায়। গার্ড চা খাইতে গেলে আমরা নিমু।", "The cash van parks outside the bank. When the guard goes for tea, we take it.", 6);
-          const yaw = Math.random() * Math.PI * 2;
-          van = h.spawnVehicle("microbus", SPOTS.bank.x + 4, SPOTS.bank.z + 3, yaw, 0x2b4a7a);
+          const berth = h.lane(HEIST.van, 0.92);
+          van = h.parkVehicle("microbus", berth, 0x2b4a7a);
           van.health = 1600;
           h.objective("Go to <em>Bishal Bank</em> at <em>Bangla Motor</em> and steal the <span class='y'>cash van</span>.");
           h.marker({ x: van.position.x, z: van.position.z }, 4, 0xffd23f);
-          h.gps(SPOTS.bank);
+          h.gps(berth);
         },
         tick: (_dt, h) => {
           if (!van || van.health <= 0) return { fail: "The cash van was destroyed." };
@@ -343,11 +293,11 @@ function bigHeist(): MissionScript {
 }
 
 // ---------------------------------------------------------------------------------- 4. Fare trouble
-type Spot = { x: number; z: number };
-
 export interface FareLeg {
   from: Spot;
   to: Spot;
+  /** Metres by road, obeying one-ways (checked against the road graph in the tests). */
+  drive: number;
   fromName: { en: string; bn: string };
   toName: { en: string; bn: string };
   ask: [string, string];
@@ -355,35 +305,38 @@ export interface FareLeg {
   rough: [string, string];
 }
 
+// Clear pavement on wide streets, so no fare starts or ends down a lane where one rickshaw blocks the way.
+const HATIRPOOL_KERB: Spot = { x: -198.8, z: 270.6 };
+const ELEPHANT_KERB: Spot = { x: -657.5, z: 539.4 };
+const ASAD_GATE: Spot = { x: -2033.3, z: -1753.3 }; // a real bus stop
+
 export const FARE_LEGS: readonly FareLeg[] = [
   {
-    from: SPOTS.hatirpool, to: SPOTS.elephantRoad,
+    from: HATIRPOOL_KERB, to: ELEPHANT_KERB, drive: 740,
     fromName: { en: "Hatirpool", bn: "হাতিরপুল" }, toName: { en: "Elephant Road", bn: "এলিফ্যান্ট রোড" },
     ask: ["ভাই, এলিফ্যান্ট রোড যাবেন? জলদি, ক্লাসের দেরি হইয়া গেছে।", "Brother, Elephant Road? Quick, I'm late for class."],
     thanks: ["ঠিক আছে ভাই, এই নেন ভাড়া।", "Good, here's your fare."],
     rough: ["আরে ভাই, আস্তে! আমার বইপত্র পইড়া যাইব!", "Hey, easy! My books will fly out!"],
   },
   {
-    from: SPOTS.elephantRoad, to: SPOTS.garage,
+    from: ELEPHANT_KERB, to: SPOTS.garage, drive: 1640,
     fromName: { en: "Elephant Road", bn: "এলিফ্যান্ট রোড" }, toName: { en: "Dhanmondi Lake", bn: "ধানমন্ডি লেক" },
     ask: ["ধানমন্ডি লেক চলেন। মিটারে যাইবেন কিন্তু।", "Dhanmondi Lake, please. And by the meter."],
     thanks: ["লেকের হাওয়া খাইয়া আসি। আপনারে ধইন্যবাদ।", "Time for some lake breeze. Thanks."],
     rough: ["এইভাবে চালায় নাকি? আমি অসুস্থ মানুষ!", "Is that how you drive? I'm not a well man!"],
   },
   {
-    from: SPOTS.garage, to: SPOTS.farmgate,
-    fromName: { en: "Dhanmondi Lake", bn: "ধানমন্ডি লেক" }, toName: { en: "Farmgate", bn: "ফার্মগেট" },
-    ask: ["ফার্মগেট! ছয়টার বাস ধরতে হইব। পারবেন?", "Farmgate! I have a six o'clock bus to catch. Can you do it?"],
+    from: SPOTS.garage, to: ASAD_GATE, drive: 1890,
+    fromName: { en: "Dhanmondi Lake", bn: "ধানমন্ডি লেক" }, toName: { en: "Asad Gate", bn: "আসাদ গেট" },
+    ask: ["আসাদ গেট! ছয়টার বাস ধরতে হইব। পারবেন?", "Asad Gate! I have a six o'clock bus to catch. Can you do it?"],
     thanks: ["বাস পাইয়া গেলাম! এই নেন, বাকিটা রাখেন।", "Made the bus! Here, keep the change."],
     rough: ["ভাই, বাসে উঠার আগে মরতে চাই না!", "Brother, I'd like to live to see the bus!"],
   },
 ];
 
-const dist2 = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
-
-/** Seconds a passenger will wait for a leg: generous for a rickshaw, tight for a bad driver. */
+/** Seconds a passenger will wait: 18 km/h by road, so even a cycle rickshaw (26 km/h flat out) can make it. */
 export function fareTimeLimit(metres: number): number {
-  return Math.round(45 + metres * 0.18);
+  return Math.round(45 + metres / 5);
 }
 
 /** Taka for a leg: flag-fall plus distance. */
@@ -411,7 +364,7 @@ function fareTrouble(): MissionScript {
   let complained = false;
   let hint = 0;
 
-  const steps: ConstructorParameters<typeof Steps>[0] = [
+  const steps: Step[] = [
     {
       enter: (h) => {
         h.titleCard("MISSION 4", "Fare Trouble", "ভাড়া নিয়ে ঝামেলা");
@@ -435,17 +388,24 @@ function fareTrouble(): MissionScript {
   ];
 
   FARE_LEGS.forEach((leg, i) => {
-    const metres = dist2(leg.from, leg.to);
+    const metres = leg.drive;
+    let from: Berth = { ...leg.from, yaw: 0 };
+    let to: Berth = { ...leg.to, yaw: 0 };
     const limit = fareTimeLimit(metres);
     const pickupText = `Fare ${i + 1}/${FARE_LEGS.length}: pick up the passenger at <em>${leg.fromName.en}</em> <span class="bn">(${leg.fromName.bn})</span>.`;
     steps.push(
       {
         enter: (h) => {
           h.objective(pickupText);
-          h.marker(leg.from, 7, 0xffd23f);
-          h.gps(leg.from);
+          // pull in at the kerb; the passenger is on the pavement beside it, flagging you down
+          from = h.lane(leg.from);
+          h.marker(from, 7, 0xffd23f);
+          h.gps(from);
+          const kerb = h.kerb(leg.from);
           pax = h.spawnCompanion(randomLook("civilian"));
-          pax.root.position.set(leg.from.x, 0, leg.from.z);
+          pax.root.position.set(kerb.x, 0, kerb.z);
+          pax.root.rotation.y = kerb.yaw;
+          pax.pose = "wave";
         },
         tick: (_dt, h) => {
           const v = h.playerVehicle;
@@ -459,7 +419,7 @@ function fareTrouble(): MissionScript {
             return false;
           }
           h.objective(pickupText);
-          if (near(h.playerPos, leg.from, 9) && (v.physics?.speedKmh ?? 0) < 8) {
+          if (near(h.playerPos, from, 8) && (v.physics?.speedKmh ?? 0) < 8) {
             h.companionBoard(pax!, v);
             ride = v;
             return true;
@@ -475,8 +435,9 @@ function fareTrouble(): MissionScript {
           fastFor = 0;
           complained = false;
           h.say("Passenger", leg.ask[0], leg.ask[1], 5);
-          h.marker(leg.to, 7, 0x4ff0ff);
-          h.gps(leg.to);
+          to = h.lane(leg.to);
+          h.marker(to, 7, 0x4ff0ff);
+          h.gps(to);
         },
         tick: (dt, h) => {
           left -= dt;
@@ -502,7 +463,7 @@ function fareTrouble(): MissionScript {
             return false;
           }
           h.objective(`Drop the passenger at <em>${leg.toName.en}</em> <span class="bn">(${leg.toName.bn})</span>.`);
-          if (near(h.playerPos, leg.to, 9) && kmh < 8) {
+          if (near(h.playerPos, to, 8) && kmh < 8) {
             const fare = fareFor(metres);
             const tip = tipFor(!rough, left, limit);
             h.addMoney(fare + tip);
@@ -510,7 +471,7 @@ function fareTrouble(): MissionScript {
             h.say("Passenger", leg.thanks[0], leg.thanks[1], 4);
             h.help(`Fare paid: <b>৳${fare.toLocaleString("en-IN")}</b>${tip ? ` + <b>৳${tip}</b> tip` : ""}`, 5);
             h.timer(null);
-            if (pax) h.removeCompanion(pax);
+            if (pax) h.companionAlight(pax);
             pax = null;
             ride = null;
             return true;
@@ -543,10 +504,15 @@ export const PURSUIT = {
   pickup: SPOTS.paltan,
   dropoff: SPOTS.sadarghat,
   startStars: 3,
-  reinforceAfter: 40, // seconds, then the response goes to four stars if you are still being hunted
-  cleanWithin: 100, // lose the police this fast for the bonus
+  /**
+   * Seconds before the response goes to four stars, if you haven't lost them. Losing them before that is
+   * the clean getaway. Three stars take 66 s to lose without being seen once, so this leaves room for mistakes.
+   */
+  reinforceAfter: 120,
   cleanBonus: 10000,
-  timeLimit: 300,
+  /** Metres by road from Paltan to Sadarghat. */
+  drive: 3340,
+  timeLimit: 900, // careful city driving averages about 6 m/s, and losing the police takes you off the direct road
 };
 
 const GETAWAY_KINDS: readonly string[] = ["sedan", "cng", "microbus"];
@@ -557,7 +523,7 @@ function hotPursuit(): MissionScript {
   let chase = 0;
   let left = PURSUIT.timeLimit;
   let reinforced = false;
-  let bonusPaid = false;
+  let lost = false; // shaken them off at least once
   let spooked = false;
   let hint = 0;
 
@@ -588,8 +554,11 @@ function hotPursuit(): MissionScript {
           h.objective("Pick up <span class='p'>Rafiq</span> in <em>Paltan</em>.");
           h.marker(PURSUIT.pickup, 7, 0xffd23f);
           h.gps(PURSUIT.pickup);
+          const kerb = h.kerb(PURSUIT.pickup);
           rafiq = h.spawnCompanion(rafiqLook());
-          rafiq.root.position.set(PURSUIT.pickup.x, 0, PURSUIT.pickup.z);
+          rafiq.root.position.set(kerb.x, 0, kerb.z);
+          rafiq.root.rotation.y = kerb.yaw;
+          rafiq.pose = "wave";
         },
         tick: (_dt, h) => {
           const v = h.playerVehicle;
@@ -616,12 +585,12 @@ function hotPursuit(): MissionScript {
           chase = 0;
           left = PURSUIT.timeLimit;
           reinforced = false;
-          bonusPaid = false;
+          lost = false;
           spooked = false;
           h.setWanted(PURSUIT.startStars);
           h.sound("sting");
           h.say("Rafiq", "ভাই, ভাই! পিছনে দেখেন, পুলিশ! চালান, চালান!", "Brother, brother! Look behind you, police! Drive, drive!", 5);
-          h.help("Three stars. Break line of sight and stay hidden until the stars cool. The longer you take, the heavier the response.", 8);
+          h.help("Three stars. Break line of sight and stay hidden until they cool. Lose them within <b>two minutes</b>, before more cars arrive.", 8);
           h.gps(PURSUIT.dropoff);
         },
         tick: (dt, h) => {
@@ -639,7 +608,7 @@ function hotPursuit(): MissionScript {
           if (h.wantedLevel > 0) {
             h.objective("Lose the <span class='b'>police</span>.");
             h.marker(null);
-            if (!reinforced && chase > PURSUIT.reinforceAfter) {
+            if (!reinforced && !lost && chase > PURSUIT.reinforceAfter) {
               reinforced = true;
               h.setWanted(4);
               h.say("Rafiq", "আরও গাড়ি আসতেছে! আল্লাহ!", "More cars are coming! God help us!", 4);
@@ -649,9 +618,9 @@ function hotPursuit(): MissionScript {
             }
             return false;
           }
-          if (!bonusPaid) {
-            bonusPaid = true;
-            if (chase <= PURSUIT.cleanWithin) {
+          if (!lost) {
+            lost = true;
+            if (!reinforced) {
               h.addMoney(PURSUIT.cleanBonus);
               h.sound("pickup");
               h.help(`Clean getaway! <b>+৳${PURSUIT.cleanBonus.toLocaleString("en-IN")}</b> from Bishal bhai.`, 6);
@@ -686,8 +655,12 @@ export const MISSIONS: MissionDef[] = [
   { id: "late", title: { en: "Running Late", bn: "দেরি কেন?" }, brief: "Meherin has been waiting at Shahbag for an hour. Grab any vehicle, pick her up, and get to the Hatirjheel hideout without bringing the police with you.", start: SPOTS.start, reward: 5000, create: runningLate },
   { id: "chanda", title: { en: "Protection Money", bn: "চাঁদার টাকা" }, brief: "Bishal bhai wants his monthly cut from three shops around New Market, Elephant Road and Hatirpool. Five minutes. Then lose whoever comes looking.", start: SPOTS.hideout, reward: 15000, create: protectionMoney },
   { id: "heist", title: { en: "The Big Heist", bn: "বিশাল ডাকাতি" }, brief: "The cash van outside Bishal Bank at Bangla Motor. Take it, shake off a four-star response, and stash it at the Dhanmondi garage.", start: SPOTS.hideout, reward: 250000, create: bigHeist },
-  { id: "fare", title: { en: "Fare Trouble", bn: "ভাড়া নিয়ে ঝামেলা" }, brief: "The heat is on, so Bishal bhai wants you two to look ordinary. Take a rickshaw or CNG and run three fares across Hatirpool, Dhanmondi and Farmgate. Smooth rides earn tips, rough ones don't.", start: SPOTS.hideout, reward: 6000, create: fareTrouble },
+  { id: "fare", title: { en: "Fare Trouble", bn: "ভাড়া নিয়ে ঝামেলা" }, brief: "The heat is on, so Bishal bhai wants you two to look ordinary. Take a rickshaw or CNG and run three fares across Hatirpool, Dhanmondi and Asad Gate. Smooth rides earn tips, rough ones don't.", start: SPOTS.hideout, reward: 6000, create: fareTrouble },
   { id: "pursuit", title: { en: "Hot Pursuit", bn: "পুলিশের তাড়া" }, brief: "Rafiq, Bishal bhai's courier, is cornered in Paltan with a bag the police want. Pick him up, shake a three-star chase that only gets heavier, and deliver him to the launch terminal at Sadarghat.", start: SPOTS.hideout, reward: 40000, create: hotPursuit },
+  { id: "parcels", title: { en: "Handle With Care", bn: "সাবধানে ধরিস" }, brief: "Meherin has started a courier service. Carry glass bangles, wedding sweets and a suspicious radio from Moghbazar to Old Dhaka. The better they arrive, the more you're paid.", start: SPOTS.hideout, reward: 12000, create: LATE_MISSIONS.handleWithCare },
+  { id: "gatelock", title: { en: "Gate Lock Service", bn: "গেটলক সার্ভিস" }, brief: "Bishal bhai's bus driver has run off. Drive the Science Lab to Gulistan service with your partner hanging off the door, stop at every shelter, stay on time and keep the passengers comfortable.", start: SPOTS.hideout, reward: 15000, create: LATE_MISSIONS.gateLock },
+  { id: "turf", title: { en: "Whose Turf?", bn: "এলাকা কার?" }, brief: "Someone else has been collecting in Old Dhaka. Follow the trail from Bakshibazar to Kana Babu's gang at Naya Bazar, beat them in a street fight, and get the cash to Rafiq at Sadarghat.", start: SPOTS.hideout, reward: 35000, create: LATE_MISSIONS.whoseTurf },
+  { id: "night", title: { en: "Night Shift", bn: "রাতের কাম" }, brief: "A black microbus is parked under guard in Dilkusha, and the next big job needs it. Slip past the guards at night, take it without raising the alarm, and bring it to the Dhanmondi garage in good condition.", start: SPOTS.hideout, reward: 60000, create: LATE_MISSIONS.nightShift },
 ];
 
 /** The next story mission, or null if the story is finished. */

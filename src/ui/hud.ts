@@ -68,6 +68,9 @@ export class Hud {
   private readonly big: HTMLDivElement;
   private readonly letterbox: HTMLDivElement;
   private readonly title: HTMLDivElement;
+  private readonly fade: HTMLDivElement;
+  private fadeT = 0;
+  private fadeMid: (() => void) | null = null;
   private shownMoney = 0;
   private lastMoney = -1;
   private deltaTimer = 0;
@@ -94,6 +97,7 @@ export class Hud {
         <div class="money-delta fade"></div>
         <div class="stars">${"<span>★</span>".repeat(5)}</div>
         <div class="timer fade"></div>
+        <div class="gauge fade"><span></span><div><i></i></div></div>
       </div>
       <div class="mini-wrap">
         <div class="mini"><canvas width="440" height="300"></canvas></div>
@@ -121,6 +125,11 @@ export class Hud {
     this.title = document.createElement("div");
     this.title.id = "titlecard";
     document.body.appendChild(this.title);
+    this.fade = document.createElement("div");
+    this.fade.id = "fade";
+    document.body.appendChild(this.fade);
+    // the subtitles rewrap at a new width: the objective may need to move again
+    addEventListener("resize", () => this.clearSubs());
   }
 
   set visible(v: boolean) {
@@ -159,6 +168,18 @@ export class Hud {
     el(s, ".en").innerHTML = mode === "bn" ? "" : (mode === "en" ? name : "") + esc(en);
     s.classList.remove("fade");
     this.subTimer = secs;
+    this.clearSubs();
+  }
+
+  /** Long subtitles grow upwards: keep the objective sitting above them, never under them. */
+  private clearSubs(): void {
+    const o = el(this.root, ".objective");
+    const s = el(this.root, ".subs");
+    o.style.bottom = "";
+    if (s.classList.contains("fade") || !s.textContent) return;
+    const base = parseFloat(getComputedStyle(o).bottom) || 0;
+    const need = innerHeight - s.getBoundingClientRect().top + 10;
+    if (need > base) o.style.bottom = need + "px";
   }
 
   help(html: string, secs = 6): void {
@@ -173,6 +194,33 @@ export class Hud {
     if (!html) return o.classList.add("fade");
     o.innerHTML = html;
     o.classList.remove("fade");
+  }
+
+  /** A labelled bar under the timer. "good" drains towards red; "bad" fills towards red. null hides it. */
+  gauge(label: string | null, value = 0, tone: "good" | "bad" = "good"): void {
+    const g = el(this.root, ".gauge");
+    g.classList.toggle("fade", label === null);
+    if (label === null) return;
+    const v = Math.max(0, Math.min(1, value));
+    el(g, "span").textContent = label;
+    el(g, "i").style.transform = `scaleX(${v.toFixed(3)})`;
+    const trouble = tone === "good" ? 1 - v : v;
+    g.classList.toggle("warn", trouble > 0.4 && trouble <= 0.7);
+    g.classList.toggle("low", trouble > 0.7);
+  }
+
+  /** Fade to black with a caption, run `mid` while the screen is dark, then fade back in. */
+  fadeThrough(caption: string, mid: () => void): void {
+    this.fade.innerHTML = `<span>${esc(caption)}</span>`;
+    this.fade.classList.add("on");
+    this.fadeT = 2.2;
+    this.fadeMid = mid;
+  }
+
+  clearFade(): void {
+    this.fade.classList.remove("on");
+    this.fadeT = 0;
+    this.fadeMid = null;
   }
 
   prompt(html: string | null): void {
@@ -244,8 +292,10 @@ export class Hud {
     const fadeAfter = (t: number, sel: string) => {
       if (t <= 0) el(this.root, sel).classList.add("fade");
     };
+    const subsOn = this.subTimer > 0;
     this.subTimer -= dt;
     fadeAfter(this.subTimer, ".subs");
+    if (subsOn && this.subTimer <= 0) this.clearSubs();
     this.helpTimer -= dt;
     fadeAfter(this.helpTimer, ".help");
     this.areaTimer -= dt;
@@ -261,6 +311,14 @@ export class Hud {
     if (this.titleTimer > 0) {
       this.titleTimer -= dt;
       if (this.titleTimer <= 0) this.title.classList.remove("on");
+    }
+    if (this.fadeT > 0) {
+      this.fadeT -= dt;
+      if (this.fadeT < 1.5 && this.fadeMid) {
+        this.fadeMid();
+        this.fadeMid = null;
+      }
+      if (this.fadeT <= 0) this.fade.classList.remove("on");
     }
     this.hurt = Math.max(0, this.hurt - dt * 0.8);
     el(this.root, ".hurt").style.opacity = String(Math.max(this.hurt, f.health < 0.25 ? 0.35 + Math.sin(f.t * 5) * 0.15 : 0));
