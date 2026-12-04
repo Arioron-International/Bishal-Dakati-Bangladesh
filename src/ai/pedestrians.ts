@@ -5,6 +5,7 @@ import { MAJOR_TYPES, walkable } from "../world/roadgraph";
 import { Character, randomLook, type NpcRole } from "../entities/character";
 import type { VehicleEntity } from "../entities/vehicles";
 import type { BarkKind } from "../content/barks";
+import type { Blocker } from "./spacing";
 import { CIVILIAN_MODEL_KINDS, instantiateNpc, instantiateRickshawala, loadNpcModel, loadRickshawalaModel, type CivilianModelKind, type NpcModelKind } from "../world/models";
 
 export type PedState = "walk" | "cross" | "flee" | "knocked" | "chase" | "traffic" | "idle";
@@ -42,6 +43,7 @@ export class Pedestrians {
   onBark: ((kind: BarkKind, pos: THREE.Vector3) => void) | null = null;
   private readonly rnd = Math.random;
   private readonly trafficPosts = new Set<number>();
+  private readonly postOf = new Map<Ped, number>(); // which junction each traffic policeman is minding
 
   constructor(private readonly scene: THREE.Scene, private readonly city: City) {
     void loadRickshawalaModel();
@@ -141,7 +143,7 @@ export class Pedestrians {
   spawnCop(at: THREE.Vector3, target: THREE.Vector3 = at): Ped {
     const hit = this.city.graph.nearestEdge(at.x, at.z, walkable)!;
     const p = this.make("police", hit.edge, hit.t, 1, "chase");
-    p.pos.copy(at);
+    p.pos.set(at.x, 0, at.z); // the car door is a metre up; cops stand on the street
     p.target = target.clone();
     return p;
   }
@@ -155,6 +157,7 @@ export class Pedestrians {
   clear(): void {
     for (const p of [...this.peds]) this.remove(p);
     this.trafficPosts.clear();
+    this.postOf.clear();
   }
 
   knock(p: Ped, vel: THREE.Vector3): void {
@@ -190,7 +193,7 @@ export class Pedestrians {
   }
 
   /** Obstacles traffic should avoid (people on or crossing the road). */
-  roadObstacles(out: { x: number; z: number; r: number }[]): void {
+  roadObstacles(out: Blocker[]): void {
     for (const p of this.peds) if (p.state === "cross" || p.state === "knocked" || p.state === "traffic") out.push({ x: p.pos.x, z: p.pos.z, r: 0.6 });
   }
 
@@ -246,7 +249,7 @@ export class Pedestrians {
             p.char.speed = p.speed;
           } else {
             p.char.speed = 0;
-            if (!playerVehicle && p.pos.distanceTo(player) < 1.2) this.events.push({ type: "arrestTouch", ped: p, speed: 0 });
+            if (!playerVehicle && Math.hypot(player.x - p.pos.x, player.z - p.pos.z) < 1.2) this.events.push({ type: "arrestTouch", ped: p, speed: 0 });
           }
           p.yaw = Math.atan2(-dx, -dz);
           break;
@@ -377,17 +380,21 @@ export class Pedestrians {
       if (this.trafficPosts.has(s.node)) continue;
       if (Math.hypot(s.x - player.x, s.z - player.z) > 140) continue;
       if (s.node % 3 !== 0) continue; // only some junctions are manned
-      const hit = this.city.graph.nearestEdge(s.x, s.z, walkable)!;
-      const p = this.make("trafficPolice", hit.edge, hit.t, 1, "traffic");
-      p.pos.set(s.x + 2, 0, s.z + 2);
-      p.yaw = Math.random() * Math.PI * 2;
       this.trafficPosts.add(s.node);
+      // on the corner, waving traffic through: standing in a lane, he would hold up the whole junction
+      const at = this.city.graph.junctionCorner(s.x, s.z);
+      if (!at) continue;
+      const hit = this.city.graph.nearestEdge(at.x, at.z, walkable)!;
+      const p = this.make("trafficPolice", hit.edge, hit.t, 1, "traffic");
+      p.pos.set(at.x, 0, at.z);
+      p.yaw = at.yaw;
+      this.postOf.set(p, s.node);
     }
     // forget posts far away so they can respawn later
-    for (const p of [...this.peds]) {
-      if (p.state === "traffic" && p.pos.distanceTo(player) > 165) {
-        for (const s of this.city.signals) if (Math.hypot(s.x - p.pos.x, s.z - p.pos.z) < 5) this.trafficPosts.delete(s.node);
-      }
+    for (const [p, node] of this.postOf) {
+      if (this.peds.includes(p) && p.pos.distanceTo(player) <= 165) continue;
+      this.trafficPosts.delete(node);
+      this.postOf.delete(p);
     }
   }
 }

@@ -20,6 +20,9 @@ import { Character, meherinLook, mushfiqLook, type Look } from "../entities/char
 import { Traffic, type Obstacle } from "../ai/traffic";
 import { Pedestrians } from "../ai/pedestrians";
 import { Police } from "../ai/police";
+import { Actors } from "../ai/actors";
+import { buildProp, disposeProp, loadProp, type PropKind } from "../entities/props";
+import { kerbLane, kerbside } from "../world/roadside";
 import { Wanted } from "./wanted";
 import { GARAGE_REPAIR_COST, garageRepairStatus } from "./garage";
 import {
@@ -32,7 +35,8 @@ import { Marker, Particles, Pickups, Tracers } from "./fx";
 import { RouteTrail, WaypointBeacon } from "./waypoint";
 import { formatDistance, formatEta, remainingLength } from "./navigation";
 import { walkable } from "../world/roadgraph";
-import { MISSIONS, nextMission, type MissionDef, type MissionHost, type MissionScript } from "./missions";
+import { MISSIONS, nextMission } from "./missions";
+import type { ActorOptions, Berth, MissionActor, MissionDef, MissionHost, MissionProp, MissionScript, Spot } from "./mission-kit";
 import { pickBark, type BarkKind } from "../content/barks";
 import { Hud } from "../ui/hud";
 import { CityMap, type Blip } from "../ui/map";
@@ -49,6 +53,8 @@ const QUALITY: Record<Quality, { pr: number; shadows: boolean; post: boolean; tr
 };
 
 const HIDEOUT_SAVE_RADIUS = 7;
+/** Game hours per second: the sky's default, restored when a mission that slows the night ends. */
+const CLOCK_SPEED = 1 / 30;
 
 const MENU_SHOTS = [
   { at: SPOTS.hideout, h: 70, r: 140 },
@@ -84,6 +90,7 @@ export class Game implements MissionHost {
   private traffic!: Traffic;
   private peds!: Pedestrians;
   private police!: Police;
+  private actors!: Actors;
   private particles!: Particles;
   private pickups!: Pickups;
   private tracers!: Tracers;
@@ -118,6 +125,10 @@ export class Game implements MissionHost {
   private missionTimer: number | null = null;
   private freeSaveElapsed = 0;
   private readonly companions: Character[] = [];
+  private readonly props = new Set<THREE.Object3D>();
+  private readonly missionVehicles = new Set<VehicleEntity>();
+  /** Seconds left of a fade-to-black, while the player can't move. */
+  private cutT = 0;
   private readonly log: string[] = [];
   private dialogueBusy = 0;
   private deathTimer = 0;
@@ -198,6 +209,7 @@ export class Game implements MissionHost {
     this.peds = new Pedestrians(this.scene, this.city);
     this.peds.target = q.peds;
     this.police = new Police(this.scene, this.phys, this.city, this.peds, this.audio);
+    this.actors = new Actors(this.scene, (a, b) => this.openGround(a, b));
     this.particles = new Particles(this.scene, this.settings.quality === "low" ? 120 : 280);
     this.pickups = new Pickups(this.scene);
     this.tracers = new Tracers(this.scene);
@@ -292,6 +304,9 @@ export class Game implements MissionHost {
 
   private resetWorld(): void {
     this.endMission(null);
+    this.actors.clear();
+    this.hud.clearFade();
+    this.cutT = 0;
     this.race = null;
     this.freeSaveElapsed = 0;
     this.raceStartMarker?.dispose();
@@ -528,7 +543,7 @@ export class Game implements MissionHost {
       this.objMarker = null;
       return;
     }
-    if (this.objMarker && this.objMarker.radius === radius) this.objMarker.moveTo(p.x, p.z);
+    if (this.objMarker && this.objMarker.radius === radius && this.objMarker.color === color) this.objMarker.moveTo(p.x, p.z);
     else {
       this.objMarker?.dispose();
       this.objMarker = new Marker(this.scene, p.x, p.z, radius, color);
@@ -549,11 +564,94 @@ export class Game implements MissionHost {
     v.enablePhysics(this.phys);
     if (tint !== undefined)
       v.model.root.traverse((o) => {
-        const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-        if (m && "color" in m && o.name === "paint") m.color.setHex(tint);
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        // procedural bodies name the mesh "paint"; the Blender models name the material (paint, paint_white).
+        // Those materials are shared by every vehicle of the kind, so give this one its own copy.
+        const respray = (m: THREE.Material): THREE.Material => {
+          if (o.name !== "paint" && !m.name.startsWith("paint")) return m;
+          const c = m.clone() as THREE.MeshStandardMaterial;
+          c.color.setHex(tint);
+          return c;
+        };
+        mesh.material = Array.isArray(mesh.material) ? mesh.material.map(respray) : respray(mesh.material);
       });
     this.vehicles.push(v);
     return v;
+  }
+  gauge(label: string | null, value = 0, tone: "good" | "bad" = "good"): void {
+    this.hud.gauge(label, value, tone);
+  }
+  setClock(hour: number, caption: string, pace = 1): void {
+    this.cutT = 2.4;
+    this.hud.fadeThrough(caption, () => {
+      this.sky.setHours(hour);
+      this.sky.setWeather(0);
+      this.sky.timeScale = CLOCK_SPEED * pace;
+    });
+  }
+  parkVehicle(kind: VehicleKind, at: Berth, tint?: number): VehicleEntity {
+    // clear whatever is already parked there, or physics would throw the two apart
+    const room = SPECS[kind].halfExtents[2] + 1;
+    for (const v of [...this.vehicles])
+      if (v !== this.player.vehicle && Math.hypot(v.position.x - at.x, v.position.z - at.z) < room + v.spec.halfExtents[2]) this.dropVehicle(v);
+    const v = this.spawnVehicle(kind, at.x, at.z, at.yaw, tint);
+    this.missionVehicles.add(v);
+    return v;
+  }
+  doorway(v: VehicleEntity): Spot {
+    const [hx, , hz] = v.spec.halfExtents;
+    const p = v.model.root.localToWorld(new THREE.Vector3(-(hx + 0.55), 0, -hz * 0.72));
+    return { x: p.x, z: p.z };
+  }
+  kerb(p: Spot, along = 0): Berth {
+    return kerbside(this.city.graph, p, along);
+  }
+  lane(p: Spot, halfWidth = 1): Berth {
+    return kerbLane(this.city.graph, p, halfWidth);
+  }
+  canSee(a: Spot, b: Spot): boolean {
+    return this.police.canSee(new THREE.Vector3(a.x, 0, a.z), new THREE.Vector3(b.x, 0, b.z));
+  }
+  /** Nothing solid at waist height on the straight line from a to b (walls; not vehicles or people). */
+  private openGround(a: Spot, b: Spot): boolean {
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 1e-4) return true;
+    const { rapier, world } = this.phys;
+    const f = rapier.QueryFilterFlags;
+    const ray = new rapier.Ray({ x: a.x, y: 1, z: a.z }, { x: dx / d, y: 0, z: dz / d });
+    return !world.castRay(ray, d, true, f.EXCLUDE_DYNAMIC | f.EXCLUDE_KINEMATIC);
+  }
+  actor(o: ActorOptions): MissionActor {
+    return this.actors.spawn(o);
+  }
+  prop(kind: PropKind): MissionProp {
+    const g = buildProp(kind);
+    this.props.add(g);
+    return {
+      place: (p) => {
+        this.scene.add(g);
+        g.position.set(p.x, 0, p.z);
+        g.rotation.set(0, 0.4, 0);
+      },
+      carry: () => {
+        const v = this.player.vehicle;
+        const holder = this.player.char;
+        holder.carrying = !v;
+        if (v) return loadProp(g, v);
+        if (g.parent === holder.root) return;
+        // held in front, resting on the forearms
+        holder.root.add(g);
+        g.position.set(0, 1.02, -0.48);
+        g.rotation.set(0, 0, 0);
+      },
+      remove: () => {
+        if (g.parent === this.player.char.root) this.player.char.carrying = false;
+        this.props.delete(g);
+        disposeProp(g);
+      },
+    };
   }
   spawnCompanion(look?: Look): Character {
     const c = new Character(look ?? (this.player.who === "mushfiq" ? meherinLook() : mushfiqLook()));
@@ -572,6 +670,22 @@ export class Game implements MissionHost {
     c.root.rotation.set(0, 0, 0);
     v.model.root.add(c.root);
     v.passengers.push(c);
+  }
+  companionHangOn(c: Character, v: VehicleEntity): void {
+    c.root.removeFromParent();
+    // the same spot the helpers on traffic buses hold
+    c.root.position.set(-1.45, -v.spec.halfExtents[1] + 0.25, -3.7);
+    c.root.rotation.set(0, Math.PI / 2, 0);
+    c.pose = "wave";
+    v.model.root.add(c.root);
+    v.passengers.push(c);
+  }
+  companionAlight(c: Character): void {
+    const v = this.vehicles.find((q) => q.passengers.includes(c));
+    const from = v ? this.doorway(v) : { x: c.root.position.x, z: c.root.position.z };
+    this.removeCompanion(c);
+    const kerb = this.kerb(from);
+    this.actors.adopt(c, { ...from, yaw: kerb.yaw }).leave(kerb);
   }
   removeCompanion(c: Character): void {
     c.root.removeFromParent();
@@ -700,6 +814,17 @@ export class Game implements MissionHost {
     script.dispose(this);
     this.mission = null;
     this.missionTimer = null;
+    for (const g of this.props) disposeProp(g);
+    this.props.clear();
+    this.player.char.carrying = false;
+    if (result === "passed") this.actors.dismiss();
+    else {
+      this.actors.clear();
+      // a retry spawns its own, so don't leave the old one in its place
+      for (const v of this.missionVehicles) if (v !== this.player.vehicle) this.dropVehicle(v);
+    }
+    this.missionVehicles.clear();
+    this.sky.timeScale = CLOCK_SPEED;
     if (result === "passed") {
       this.done.push(def.id);
       this.addMoney(def.reward);
@@ -815,14 +940,20 @@ export class Game implements MissionHost {
     this.routeTimer = 1.2;
     const g = this.city.graph;
     // on foot: stay off flyovers and ignore one-way streets; driving follows traffic direction
-    const a = g.nearestNode(p.x, p.z, onFoot ? walkable : undefined);
-    const b = g.nearestNode(target.x, target.z, onFoot ? walkable : undefined);
-    const ids = g.path(a, b, 30000, onFoot, onFoot);
+    const all = onFoot
+      ? g.path(g.nearestNode(p.x, p.z, walkable), g.nearestNode(target.x, target.z, walkable), 30000, true, true)
+      : g.drive({ x: p.x, y: Math.max(0, p.y - 1), z: p.z }, this.player.vehicle!.forward(), target)?.ids ?? [];
+    // a destination off the road: follow the street to the nearest point, then cross, not cut the corner
+    const { ids, off } = g.approach(all, p, target.x, target.z);
     const pts: number[] = [p.x, p.z];
-    const ys: number[] = [ids.length ? g.nodes[ids[0]].y : 0];
+    const ys: number[] = [onFoot ? 0 : Math.max(0, p.y - 1)];
     for (const id of ids) {
       pts.push(g.nodes[id].x, g.nodes[id].z);
       ys.push(g.nodes[id].y);
+    }
+    if (off) {
+      pts.push(off.x, off.z);
+      ys.push(ids.length ? g.nodes[ids[ids.length - 1]].y : ys[ys.length - 1]);
     }
     pts.push(target.x, target.z);
     ys.push(0);
@@ -1035,6 +1166,8 @@ export class Game implements MissionHost {
     this.dialogueBusy -= rawDt;
     this.hurtCD -= dt;
     this.tickTimers(rawDt);
+    this.cutT = Math.max(0, this.cutT - rawDt);
+    const free = alive && this.cutT <= 0;
 
     if (alive) {
       if (input.hit("Escape") || input.hit("KeyP")) return this.openPause("map");
@@ -1054,6 +1187,7 @@ export class Game implements MissionHost {
       pv.nitro = nitro.fuel;
       this.drive = { ...drive, boost: nitro.boosting };
       if (w?.dead) this.drive = { throttle: 0, steer: 0, brake: false, reset: false };
+      else if (!free) this.drive = { throttle: 0, steer: 0, brake: true, reset: false };
       this.hornCD -= dt;
       if (input.down("KeyH") && this.hornCD <= 0) {
         this.hornCD = 0.35;
@@ -1085,10 +1219,16 @@ export class Game implements MissionHost {
       pv = player.vehicle;
     }
 
-    player.update(dt, input, this.rig.yaw, alive && !pv);
+    player.update(dt, input, this.rig.yaw, free && !pv);
     if (player.punchedThisFrame) {
       const dir = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-      const hit = this.peds.punch(player.front(0.8), dir);
+      const foe = this.actors.punch(player.front(0.8), dir);
+      if (foe) {
+        this.audio.punch();
+        this.rig.addShake(0.12);
+        this.particles.dust(foe.pos.clone().setY(1.3));
+      }
+      const hit = foe ? null : this.peds.punch(player.front(0.8), dir);
       if (hit) {
         this.audio.punch();
         if (hit.role === "police" || hit.role === "trafficPolice") this.wanted.add(1);
@@ -1099,10 +1239,11 @@ export class Game implements MissionHost {
     // ---------------------------------------------------------------- the city around us
     const ppos = this.playerPos;
     const obstacles: Obstacle[] = [];
-    if (pv) obstacles.push({ x: pv.position.x, z: pv.position.z, r: pv.spec.halfExtents[2] });
+    const shape = (v: VehicleEntity) => ({ x: v.position.x, z: v.position.z, yaw: v.yaw, hx: v.spec.halfExtents[0], hz: v.spec.halfExtents[2] });
+    if (pv) obstacles.push(shape(pv));
     else obstacles.push({ x: player.pos.x, z: player.pos.z, r: 0.8 });
-    for (const v of this.vehicles) if (v !== pv && v.position.distanceTo(ppos) < 150) obstacles.push({ x: v.position.x, z: v.position.z, r: v.spec.halfExtents[2] });
-    for (const u of this.police.units) obstacles.push({ x: u.ent.position.x, z: u.ent.position.z, r: u.ent.spec.halfExtents[2] });
+    for (const v of this.vehicles) if (v !== pv && v.position.distanceTo(ppos) < 150) obstacles.push(shape(v));
+    for (const u of this.police.units) obstacles.push(shape(u.ent));
     this.peds.roadObstacles(obstacles);
     const density = this.settings.traffic;
     this.traffic.update(dt, ppos, obstacles, this.sky.night, density);
@@ -1173,6 +1314,20 @@ export class Game implements MissionHost {
     }
 
     this.updateVehicles(dt, pv);
+    for (const c of this.companions) if (c.root.parent === this.scene) c.update(dt);
+    const brawl = this.actors.update(dt, ppos, pv, vvel);
+    this.actors.sweep(ppos);
+    if (brawl.damage > 0 && alive) {
+      player.damage(brawl.damage);
+      this.audio.punch();
+      this.hud.damageFlash(0.35);
+      this.rig.addShake(0.25);
+    }
+    for (const a of brawl.struck) {
+      this.audio.thump();
+      this.rig.addShake(0.3);
+      this.crime(a.pos, 1, 0.5, "hit-and-run");
+    }
 
     // pickups (taka bundles)
     const got = this.pickups.update(dt, ppos, pv ? pv.spec.halfExtents[2] + 0.5 : 1.1);
@@ -1325,11 +1480,17 @@ export class Game implements MissionHost {
     const sorted = [...this.vehicles].sort((a, b) => b.position.distanceTo(p) - a.position.distanceTo(p));
     for (const v of sorted) {
       if (this.vehicles.length <= keep) break;
-      if (v === this.player.vehicle || v.position.distanceTo(p) < 120 || v.passengers.length) continue;
-      v.dispose(this.scene);
-      this.vehicles.splice(this.vehicles.indexOf(v), 1);
-      this.wrecks.delete(v);
+      if (v === this.player.vehicle || this.missionVehicles.has(v) || v.position.distanceTo(p) < 120 || v.passengers.length) continue;
+      this.dropVehicle(v);
     }
+  }
+
+  private dropVehicle(v: VehicleEntity): void {
+    const i = this.vehicles.indexOf(v);
+    if (i < 0) return;
+    v.dispose(this.scene);
+    this.vehicles.splice(i, 1);
+    this.wrecks.delete(v);
   }
 
   private saveAtHideout(): void {
@@ -1390,7 +1551,8 @@ export class Game implements MissionHost {
 
   private updateVehicles(dt: number, pv: VehicleEntity | null): void {
     for (const v of this.vehicles) {
-      v.sync(dt, v === pv ? this.drive.brake || (this.drive.throttle < 0 && (v.physics?.forwardSpeed ?? 0) < -1) : false, this.sky.night);
+      // only the one being driven has its lights on: a parked or abandoned vehicle stands dark at night
+      v.sync(dt, v === pv ? this.drive.brake || (this.drive.throttle < 0 && (v.physics?.forwardSpeed ?? 0) < -1) : false, v === pv ? this.sky.night : 0);
       for (const c of v.passengers) c.update(dt);
       let w = this.wrecks.get(v);
       if (v.health < 380 && !w) {
