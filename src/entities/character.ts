@@ -59,6 +59,10 @@ export class Character {
   private punchT = 0;
   pose: Pose = "walk";
   speed = 0;
+  /** Both arms out in front, holding something, while on foot. */
+  carrying = false;
+  /** Right arm forward, pointing a torch. */
+  torch = false;
 
   constructor(readonly look: Look) {
     const h = look.height ?? 1.0;
@@ -210,6 +214,11 @@ export class Character {
         hips.position.y = s < 0.1 ? 0.95 + Math.sin(this.phase * 0.6) * 0.005 : 0.95 + Math.abs(Math.cos(this.phase)) * 0.03 * Math.min(1, s);
       }
     }
+    if (this.carrying) {
+      armL.rotation.set(1.15, 0, 0.22);
+      armR.rotation.set(1.15, 0, -0.22);
+    }
+    if (this.torch) armR.rotation.x = 1;
     if (this.punchT > 0) {
       this.punchT -= dt;
       armR.rotation.x = -1.6;

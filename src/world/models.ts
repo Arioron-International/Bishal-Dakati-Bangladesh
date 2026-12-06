@@ -117,6 +117,15 @@ export function instantiateWheel(t: VehicleTemplate): THREE.Object3D {
   return g;
 }
 
+/**
+ * The people models leave out metallicFactor, which glTF reads as fully metallic. Metal only shows
+ * reflections and there is no environment map to reflect, so skin and cloth came out black.
+ */
+function unmetal(mat: THREE.Material): void {
+  const m = mat as THREE.MeshStandardMaterial;
+  if (m.isMeshStandardMaterial && !m.metalnessMap) m.metalness = 0;
+}
+
 let rickshawalaTemplate: THREE.Object3D | null = null;
 let rickshawalaPromise: Promise<THREE.Object3D | null> | null = null;
 
@@ -143,6 +152,7 @@ export function loadRickshawalaModel(base = "/"): Promise<THREE.Object3D | null>
         if ((c as THREE.Mesh).isMesh) {
           c.castShadow = true;
           c.receiveShadow = true;
+          for (const m of [(c as THREE.Mesh).material].flat()) unmetal(m);
         }
       });
 
@@ -205,6 +215,7 @@ export function loadNpcModel(kind: NpcModelKind, base = "/"): Promise<THREE.Obje
           const tuneMat = (mat: THREE.Material): THREE.Material => {
             const m = mat.clone();
             const std = m as THREE.MeshStandardMaterial;
+            unmetal(m);
 
             if ("envMapIntensity" in std && typeof std.envMapIntensity === "number") {
               std.envMapIntensity = Math.max(std.envMapIntensity, 2.0);

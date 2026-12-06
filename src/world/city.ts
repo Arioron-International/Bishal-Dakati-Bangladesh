@@ -4,7 +4,7 @@ import type RAPIER from "@dimforge/rapier3d-compat";
 import type { PhysicsWorld } from "../physics/world";
 import { GeoBuilder, ribbon, flatPoly, upTri, rng, pointInPoly, polyArea, centroid } from "./geo";
 import * as T from "./textures";
-import { RoadGraph, MAJOR_TYPES, type GEdge, type GNode, type RoadIn } from "./roadgraph";
+import { RoadGraph, MAJOR_TYPES, type GEdge, type GNode, type RoadIn, PIER_MIN_HEIGHT, RAIL_DECK, ROAD_DECK } from "./roadgraph";
 import { registerPlaces } from "./places";
 import { clearLandmarkGrounds, landmarkOfFootprint, PLACED } from "./landmarks";
 import { fillerFor, type Filler } from "./filler";
@@ -168,7 +168,7 @@ export class City {
     this.filler = fillerFor(data);
     this.size = data.tile;
     this.rings = RINGS[quality];
-    this.graph = new RoadGraph(data.roads);
+    this.graph = new RoadGraph(data.roads, data.rails);
     this.fixed = phys.world.createRigidBody(phys.rapier.RigidBodyDesc.fixed());
     this.M = makeMaterials();
     this.G = makeSharedGeometry();
@@ -483,7 +483,7 @@ export class City {
       const rd = this.data.roads[run.road];
       const unmarked = !run.e && (rd.w < 6.5 || rd.t === "service" || rd.t === "living_street" || rd.t === "track");
       ribbon(unmarked ? lane : road, run.p, rd.w, (ROAD_Y[rd.t] ?? 0.05) + (run.road % 7) * 0.0008, 16, undefined, run.e);
-      if (run.e) elevatedDeck(ev, run.p, run.e, rd.w, 1.1, r);
+      if (run.e) elevatedDeck(ev, run.p, run.e, rd.w, ROAD_DECK, r);
       else if (MAJOR_TYPES.has(rd.t) && !rd.t.endsWith("_link")) {
         ribbon(walk, run.p, rd.w + 8, 0.03, 4);
         ribbon(kerb, run.p, rd.w + 0.9, 0.04, 2); // the road covers all but a painted edge each side
@@ -529,7 +529,7 @@ export class City {
         }
         ribbon(steel, offsetLine(p, 0.72), 0.12, 0.2, 4, undefined, e);
         ribbon(steel, offsetLine(p, -0.72), 0.12, 0.2, 4, undefined, e);
-        if (e) elevatedDeck(ev, p, e, kind === "subway" || kind === "light_rail" ? 5.6 : 5, 1.6, r);
+        if (e) elevatedDeck(ev, p, e, kind === "subway" || kind === "light_rail" ? 5.6 : 5, RAIL_DECK, r);
       }
       if (bed.count) mesh(bed.build(false), this.M.ballast);
       if (slab.count) mesh(slab.build(false), this.M.concrete);
@@ -1654,7 +1654,7 @@ function elevatedDeck(ev: Elevated, p: number[], lift: number[], width: number, 
     while (acc < len) {
       const f = acc / len;
       const h = lift[i / 2] + (lift[i / 2 + 1] - lift[i / 2]) * f - thick;
-      if (h > 2.6) {
+      if (h > PIER_MIN_HEIGHT) {
         const x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f;
         const pw = Math.min(2.2, 1 + width * 0.06);
         ev.piers.push(new THREE.Matrix4().compose(new THREE.Vector3(x, h / 2, z), q, new THREE.Vector3(pw, h, pw)));

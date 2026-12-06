@@ -29,7 +29,7 @@ export class Player {
   private punchCD = 0;
   punchedThisFrame = false;
 
-  constructor(private readonly scene: THREE.Scene, phys: PhysicsWorld, spawn: { x: number; z: number }) {
+  constructor(private readonly scene: THREE.Scene, private readonly phys: PhysicsWorld, spawn: { x: number; z: number }) {
     this.chars = { mushfiq: new Character(mushfiqLook()), meherin: new Character(meherinLook()) };
     const { rapier, world } = phys;
     this.body = world.createRigidBody(rapier.RigidBodyDesc.kinematicPositionBased().setTranslation(spawn.x, CENTER, spawn.z));
@@ -136,9 +136,32 @@ export class Player {
     v.setDriver(null, this.char);
   }
 
+  /**
+   * Where to step out: the usual side, or the other side, the back or the front if a wall is in the way
+   * (parked tight against a building, the usual spot can be inside it). Boxed in all round, climb on top.
+   */
+  private wayOut(v: VehicleEntity): THREE.Vector3 {
+    const { root, exitSide: e } = v.model;
+    const [, hy, hz] = v.spec.halfExtents;
+    root.updateMatrixWorld(true);
+    const { rapier, world } = this.phys;
+    const f = rapier.QueryFilterFlags;
+    const from = root.localToWorld(new THREE.Vector3(0, hy, 0));
+    const end = hz + RADIUS + 0.5;
+    for (const [x, y, z] of [[e.x, e.y, e.z], [-e.x, e.y, e.z], [0, e.y, end], [0, e.y, -end]]) {
+      const out = root.localToWorld(new THREE.Vector3(x, y, z));
+      const dx = out.x - from.x, dz = out.z - from.z;
+      const d = Math.hypot(dx, dz);
+      const ray = new rapier.Ray(from, { x: dx / d, y: 0, z: dz / d });
+      // walls only: other vehicles and people move, and can be pushed past
+      if (!world.castRay(ray, d + RADIUS + 0.05, true, f.EXCLUDE_DYNAMIC | f.EXCLUDE_KINEMATIC)) return out;
+    }
+    return root.localToWorld(new THREE.Vector3(0, hy + 1, 0));
+  }
+
   exitVehicle(): THREE.Vector3 {
     const v = this.vehicle!;
-    const out = v.model.root.localToWorld(v.model.exitSide.clone());
+    const out = this.wayOut(v);
     v.setDriver(null);
     this.vehicle = null;
     this.char.pose = "walk";
