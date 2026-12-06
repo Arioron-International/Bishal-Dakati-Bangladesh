@@ -33,14 +33,14 @@ export interface Obstacle {
 }
 
 const DAY_MIX: [VehicleKind, number][] = [
-  ["rickshaw", 30], ["cng", 24], ["sedan", 16], ["motorbike", 14], ["bus", 12], ["microbus", 10], ["police", 3], ["truck", 1],
+  ["rickshaw", 30], ["cng", 24], ["sedan", 16], ["motorbike", 14], ["bus", 12], ["microbus", 10], ["easy_bike", 8], ["police", 3], ["truck", 1],
 ];
 const NIGHT_MIX: [VehicleKind, number][] = [
-  ["rickshaw", 18], ["cng", 20], ["sedan", 14], ["motorbike", 8], ["bus", 8], ["microbus", 8], ["police", 4], ["truck", 22],
+  ["rickshaw", 18], ["cng", 20], ["sedan", 14], ["motorbike", 8], ["bus", 8], ["microbus", 8], ["easy_bike", 5], ["police", 4], ["truck", 22],
 ];
-/** Lanes and gullies are rickshaw country, with a few CNGs, bikes and cars squeezing through. */
-const LANE_MIX: [VehicleKind, number][] = [["rickshaw", 56], ["cng", 20], ["motorbike", 12], ["sedan", 6], ["microbus", 4], ["police", 2]];
-const CRUISE: Partial<Record<VehicleKind, number>> = { rickshaw: 4.2, cng: 10, bus: 11, truck: 12 };
+/** Lanes and gullies are rickshaw and easy-bike country, with a few CNGs, bikes and cars squeezing through. */
+const LANE_MIX: [VehicleKind, number][] = [["rickshaw", 50], ["cng", 18], ["easy_bike", 14], ["motorbike", 10], ["sedan", 4], ["microbus", 3], ["police", 1]];
+const CRUISE: Partial<Record<VehicleKind, number>> = { rickshaw: 4.2, easy_bike: 6.5, cng: 10, bus: 11, truck: 12 };
 const NO_RICKSHAW = new Set(["trunk", "motorway", "trunk_link", "motorway_link", "primary"]);
 
 export class Traffic {
@@ -64,7 +64,7 @@ export class Traffic {
     const roads = this.city.data.roads;
     return (e: GEdge) => {
       const t = roads[e.road].t;
-      if (kind === "rickshaw") return !NO_RICKSHAW.has(t);
+      if (kind === "rickshaw" || kind === "easy_bike") return !NO_RICKSHAW.has(t);
       if (kind === "bus" || kind === "truck") return t !== "service" && t !== "living_street" && t !== "residential";
       return t !== "service" || kind === "cng" || kind === "motorbike";
     };
@@ -112,7 +112,7 @@ export class Traffic {
     // Bangladesh drives on the LEFT; one-ways use the whole carriageway
     const offset = road.o
       ? (this.rnd() - 0.5) * Math.max(0, hit.edge.width - hx * 2 - 0.6)
-      : Math.max(0.3, kind === "rickshaw" ? half - hx - 0.2 : Math.min(half - hx - 0.4, half / 2 + 0.3));
+      : Math.max(0.3, kind === "rickshaw" || kind === "easy_bike" ? half - hx - 0.2 : Math.min(half - hx - 0.4, half / 2 + 0.3));
     const car: TrafficCar = {
       ent, body, edge: hit.edge, t: hit.t, speed: 0,
       cruise: Math.min(hit.edge.speed, CRUISE[kind] ?? 99) * (0.8 + this.rnd() * 0.4),
@@ -140,6 +140,15 @@ export class Traffic {
       for (let i = 0; i < n; i++) add("civilian", n === 1 ? 0 : i ? 0.25 : -0.25, bottom + 0.42, 0.5, "sit");
     } else if (kind === "cng" && this.rnd() < 0.6) {
       add("civilian", this.rnd() < 0.5 ? -0.3 : 0.3, bottom + 0.48, 0.75, "sit");
+    } else if (kind === "easy_bike") {
+      // up to four on the two benches: the back bench faces forward, the front one faces back
+      const n = this.rnd() < 0.75 ? 1 + Math.floor(this.rnd() * 4) : 0;
+      const seats: [number, number, boolean][] = [[-0.25, 1.12, false], [0.25, 1.12, false], [-0.25, 0.03, true], [0.25, 0.03, true]];
+      for (let i = 0; i < n; i++) {
+        const [x, z, back] = seats[i];
+        add("civilian", x, bottom - 0.01, z, "sit");
+        if (back) ent.passengers[ent.passengers.length - 1].root.rotation.y = Math.PI;
+      }
     } else if (kind === "bus" && this.rnd() < 0.8) {
       add("busHelper", -1.45, bottom + 0.25, -3.7, "wave"); // helper hanging off the door
     }

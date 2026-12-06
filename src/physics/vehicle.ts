@@ -2,7 +2,7 @@ import type RAPIER from "@dimforge/rapier3d-compat";
 import type { PhysicsWorld } from "./world";
 import type { DriveInput } from "../core/input";
 
-export type VehicleKind = "sedan" | "cng" | "rickshaw" | "bus" | "microbus" | "truck" | "police" | "motorbike";
+export type VehicleKind = "sedan" | "cng" | "rickshaw" | "bus" | "microbus" | "truck" | "police" | "motorbike" | "easy_bike";
 
 export interface WheelDef {
   x: number;
@@ -106,6 +106,17 @@ export const SPECS: Record<VehicleKind, VehicleSpec> = {
       { x: BIKE_TRACK, z: -0.68, front: true, drive: false },
       { x: -BIKE_TRACK, z: 0.66, front: false, drive: true },
       { x: BIKE_TRACK, z: 0.66, front: false, drive: true },
+    ],
+  },
+  easy_bike: {
+    // battery three-wheeler: one wheel in front, a hub motor on the back axle, slow and quiet
+    kind: "easy_bike", name: { en: "Battery Easy-Bike", bn: "ইজিবাইক" },
+    halfExtents: [0.56, 0.45, 1.4], wheelRadius: 0.25, suspensionRest: 0.25,
+    maxEngineForce: 760, maxBrake: 60, maxSteer: 0.65, mass: 380, topSpeed: 32,
+    wheels: [
+      { x: 0, z: -1.12, front: true, drive: false },
+      { x: -0.5, z: 0.95, front: false, drive: true },
+      { x: 0.5, z: 0.95, front: false, drive: true },
     ],
   },
 };

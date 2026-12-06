@@ -30,7 +30,7 @@ export interface MaterialSlots {
 }
 
 /** Kinds tried for a GLB; any without one keeps its procedural model. */
-export const MODEL_KINDS: VehicleKind[] = ["sedan", "cng", "rickshaw", "bus", "microbus", "truck", "police", "motorbike"];
+export const MODEL_KINDS: VehicleKind[] = ["sedan", "cng", "rickshaw", "bus", "microbus", "truck", "police", "motorbike", "easy_bike"];
 const templates = new Map<VehicleKind, VehicleTemplate>();
 
 const vec = (v: unknown): THREE.Vector3 | null =>

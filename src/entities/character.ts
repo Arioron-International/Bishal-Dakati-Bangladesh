@@ -179,9 +179,12 @@ export class Character {
 
     switch (this.pose) {
       case "sit":
-        legL.rotation.x = legR.rotation.x = -1.45;
+        // thighs forward along the seat, shins down from the knee, hands forward on the wheel or the knees
+        // (a limb swings forward with positive x; this used to fold them backwards, hidden inside a car)
+        legL.rotation.x = legR.rotation.x = 1.45;
+        kneeL.rotation.x = kneeR.rotation.x = -1.45;
         hips.position.y = 0.55;
-        armL.rotation.x = armR.rotation.x = -1.0;
+        armL.rotation.x = armR.rotation.x = 0.9;
         return;
       case "ride":
         // astride a motorbike: knees forward to the footpegs, leaning a little to reach the handlebar

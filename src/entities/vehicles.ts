@@ -116,6 +116,8 @@ function sirenMaterials(): [THREE.MeshStandardMaterial, THREE.MeshStandardMateri
 }
 
 const BODY_COLORS = [0xf5f5f5, 0xd0d3d6, 0x1c1c1c, 0x7a0f14, 0x1c3f75, 0x6e6e6e, 0xe8e2d0];
+/** Easy-bikes come painted green, blue, red, yellow or sky blue, rarely the same twice on one street. */
+const EASY_BIKE_COLORS = [0x1e7d4a, 0x1565c0, 0xc62828, 0xf9a825, 0x0288d1, 0x6a1b9a];
 /** Commuter bikes: red, black, blue and silver, mostly. */
 const BIKE_COLORS = [0xb71c1c, 0x1a1a1a, 0x0d47a1, 0x9ea3a8, 0xc62828, 0x263238];
 
@@ -156,6 +158,8 @@ export function buildModel(kind: VehicleKind, seed = Math.random() * 1e6): Vehic
         ? { paint: pick(BODY_COLORS) }
         : kind === "motorbike"
         ? { paint: pick(BIKE_COLORS) }
+        : kind === "easy_bike"
+        ? { paint: pick(EASY_BIKE_COLORS) }
         : { hood_vinyl: pick(VINYL_COLOURS), seat_vinyl: pick(VINYL_COLOURS) },
     });
     // light-bar lenses (siren_red / siren_blue) get this vehicle's own flashing materials
@@ -357,6 +361,31 @@ export function buildModel(kind: VehicleKind, seed = Math.random() * 1e6): Vehic
       m.wheelOf = [0, 2];
       break;
     }
+    case "easy_bike": {
+      // fallback for a missing GLB: nose, open tub with two benches, flat canopy on four posts
+      const paint = M(EASY_BIKE_COLORS[(r() * EASY_BIKE_COLORS.length) | 0], 0.35, 0.25);
+      const vinyl = M(0x5a1a1a, 0.55);
+      const g = bottom - spec.suspensionRest - spec.wheelRadius + 0.1; // ground
+      root.add(rbox(0.66, 0.56, 0.5, 0.12, paint, 0, g + 0.79, -1.14)); // nose
+      root.add(box(0.15, 0.1, 0.03, m.headlights!, 0, g + 0.88, -1.4));
+      root.add(plane(0.74, 0.45, GLASS(), 0, g + 1.33, -1.12, Math.PI));
+      root.add(box(0.7, 0.03, 0.03, CHROME(), 0, g + 1.21, -0.9)); // handlebar
+      root.add(rbox(0.34, 0.09, 0.4, 0.04, M(0x1a1a1a, 0.5), 0, g + 0.95, -0.45)); // saddle
+      root.add(rbox(1.1, 0.36, 1.62, 0.05, paint, 0, g + 0.62, 0.55)); // tub
+      root.add(rbox(1.0, 0.12, 0.36, 0.04, vinyl, 0, g + 0.84, 0.03)); // benches face each other
+      root.add(rbox(1.0, 0.42, 0.08, 0.03, vinyl, 0, g + 1.1, -0.18));
+      root.add(rbox(1.0, 0.12, 0.38, 0.04, vinyl, 0, g + 0.84, 1.12));
+      root.add(rbox(1.0, 0.46, 0.08, 0.03, vinyl, 0, g + 1.12, 1.34));
+      for (const [x, z] of [[-0.5, -1.1], [0.5, -1.1], [-0.52, 1.36], [0.52, 1.36]]) root.add(box(0.04, 1.07, 0.04, DARK(), x, g + 1.53, z));
+      root.add(rbox(1.16, 0.06, 2.62, 0.02, M(0xeceae4, 0.55), 0, g + 2.08, 0.14)); // canopy
+      root.add(box(0.12, 0.08, 0.03, m.brakelights!, -0.42, g + 0.72, 1.4));
+      root.add(box(0.12, 0.08, 0.03, m.brakelights!, 0.42, g + 0.72, 1.4));
+      root.add(box(0.32, 0.13, 0.02, plate, 0, g + 0.6, 1.41).rotateY(Math.PI));
+      m.driverSeat = new THREE.Vector3(0, g + 0.37, -0.45);
+      m.driverPose = "ride";
+      m.exitSide = new THREE.Vector3(-1.05, 0, -0.45);
+      break;
+    }
     case "sedan":
     default: {
       const paint = M(BODY_COLORS[(r() * BODY_COLORS.length) | 0], 0.25, 0.6);
@@ -384,7 +413,7 @@ export function buildModel(kind: VehicleKind, seed = Math.random() * 1e6): Vehic
   ];
   const wy = -hy + 0.1 - spec.suspensionRest;
   for (const w of wheelsDef) {
-    const wh = tpl ? instantiateWheel(tpl) : wheel(spec.wheelRadius, kind === "rickshaw" ? 0.05 : kind === "cng" ? 0.16 : kind === "motorbike" ? 0.11 : 0.24, kind === "rickshaw");
+    const wh = tpl ? instantiateWheel(tpl) : wheel(spec.wheelRadius, kind === "rickshaw" ? 0.05 : kind === "cng" || kind === "easy_bike" ? 0.16 : kind === "motorbike" ? 0.11 : 0.24, kind === "rickshaw");
     wh.position.set(w.x, wy, w.z);
     root.add(wh);
     m.wheels!.push(wh);

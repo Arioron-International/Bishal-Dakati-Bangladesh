@@ -385,7 +385,7 @@ export class Game implements MissionHost {
     const lx = e.dz, lz = -e.dx;
     const yaw = Math.atan2(-e.dx, -e.dz);
     const side = e.width / 2 + 0.2;
-    const kinds: VehicleKind[] = ["cng", "sedan", "rickshaw", "motorbike"];
+    const kinds: VehicleKind[] = ["cng", "sedan", "rickshaw", "motorbike", "easy_bike"];
     kinds.forEach((k, i) => {
       const d = 5 + i * 7;
       this.spawnVehicle(k, hit.x + e.dx * d + lx * side, hit.z + e.dz * d + lz * side, yaw);
@@ -566,6 +566,7 @@ export class Game implements MissionHost {
     c.root.removeFromParent();
     const seat = v.model.driverSeat.clone();
     if (v.spec.bike) seat.set(0, seat.y + 0.04, seat.z + 0.42); // pillion
+    else if (v.spec.kind === "easy_bike") seat.set(0, -v.spec.halfExtents[1] - 0.01, 1.12); // the back bench
     else if (v.spec.kind === "rickshaw" || v.spec.kind === "cng") seat.set(0, seat.y + (v.spec.kind === "rickshaw" ? 0.25 : 0), seat.z + (v.spec.kind === "rickshaw" ? 1.1 : 0.85));
     else seat.x = -seat.x;
     c.pose = v.spec.bike ? "ride" : "sit";
@@ -908,7 +909,7 @@ export class Game implements MissionHost {
     this.audio.crash(Math.min(1, dv / 14));
     this.rig.addShake(Math.min(1, dv / 10));
     this.particles.sparks(v.position.clone().add(v.forward().multiplyScalar(v.spec.halfExtents[2])), Math.min(24, Math.round(dv * 2)));
-    if (v.spec.kind === "rickshaw" || v.spec.kind === "cng" || v.spec.bike) {
+    if (v.spec.kind === "rickshaw" || v.spec.kind === "cng" || v.spec.kind === "easy_bike" || v.spec.bike) {
       // nothing between you and what you hit: a bike hurts most
       this.player.damage((dv - 3.2) * (v.spec.bike ? 3.5 : 2.5));
       this.hud.damageFlash(0.3);

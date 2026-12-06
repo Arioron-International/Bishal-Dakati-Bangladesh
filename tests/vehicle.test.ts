@@ -120,6 +120,25 @@ describe("Vehicle handling", () => {
     expect(bike.body.translation().y, "still on its wheels").toBeGreaterThan(0.2);
   });
 
+  it("an easy-bike is a slow three-wheeler that tips onto two wheels in a hard turn but never over", async () => {
+    const spec = SPECS.easy_bike;
+    expect(spec.wheels!.filter((w) => w.front)).toHaveLength(1);
+    expect(spec.wheels!.filter((w) => w.drive && !w.front)).toHaveLength(2);
+    expect(spec.topSpeed).toBeLessThan(SPECS.cng.topSpeed);
+    const phys = await createPhysics();
+    addGround(phys, 1000);
+    const v = new Vehicle(phys, spec, { x: 0, y: 2, z: 0 });
+    const upright = () => { const r = v.body.rotation(); return 1 - 2 * (r.x * r.x + r.z * r.z); };
+    run(phys, v, IDLE, 1.5);
+    run(phys, v, { ...IDLE, throttle: 1 }, 4);
+    expect(v.speedKmh).toBeGreaterThan(spec.topSpeed - 5);
+    let worst = 1;
+    for (let i = 0; i < 180; i++) { run(phys, v, { ...IDLE, throttle: 1, steer: 1 }, DT); worst = Math.min(worst, upright()); }
+    expect(worst, "rolls no more than the CNG does (about 32 degrees)").toBeGreaterThan(Math.cos(0.65));
+    run(phys, v, { ...IDLE, brake: true }, 3);
+    expect(upright(), "back on all three wheels").toBeGreaterThan(0.98);
+  });
+
   it("buses and trucks ride on their suspension, not their belly", async () => {
     const phys = await createPhysics();
     addGround(phys, 1000);
