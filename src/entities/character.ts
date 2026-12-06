@@ -15,7 +15,7 @@ export interface Look {
   extraColor?: number;
 }
 
-export type Pose = "walk" | "sit" | "pedal" | "wave" | "knocked" | "hands-up";
+export type Pose = "walk" | "sit" | "pedal" | "ride" | "wave" | "knocked" | "hands-up";
 
 const matCache = new Map<string, THREE.MeshStandardMaterial>();
 function mat(c: number | THREE.Texture, rough = 0.85): THREE.MeshStandardMaterial {
@@ -52,6 +52,9 @@ export class Character {
   private readonly hips = new THREE.Group();
   private readonly legL = new THREE.Group();
   private readonly legR = new THREE.Group();
+  /** Shins hang from the knees; straight (0) except where a pose bends them. */
+  private readonly kneeL = new THREE.Group();
+  private readonly kneeR = new THREE.Group();
   private readonly armL = new THREE.Group();
   private readonly armR = new THREE.Group();
   private readonly head = new THREE.Group();
@@ -72,11 +75,14 @@ export class Character {
     this.hips.position.y = 0.95;
     this.body.add(this.hips);
 
-    for (const [leg, side] of [[this.legL, -1], [this.legR, 1]] as const) {
+    for (const [leg, knee, side] of [[this.legL, this.kneeL, -1], [this.legR, this.kneeR, 1]] as const) {
       leg.position.set(side * 0.1, 0, 0);
       const legMat = look.bottom === "pants" || look.bottom === "salwar" ? bottom : skin;
-      leg.add(part(G.limb, legMat, 0.075, 0.38, 0.075, 0, -0.45, 0));
-      leg.add(part(G.box, mat(0x2a2420), 0.1, 0.06, 0.24, 0, -0.92, -0.05));
+      leg.add(part(G.limb, legMat, 0.075, 0.17, 0.075, 0, -0.24, 0)); // thigh
+      knee.position.y = -0.47;
+      knee.add(part(G.limb, legMat, 0.07, 0.17, 0.07, 0, -0.24, 0)); // shin
+      knee.add(part(G.box, mat(0x2a2420), 0.1, 0.06, 0.24, 0, -0.45, -0.05));
+      leg.add(knee);
       this.hips.add(leg);
     }
 
@@ -161,7 +167,7 @@ export class Character {
   }
 
   update(dt: number): void {
-    const { legL, legR, armL, armR, hips } = this;
+    const { legL, legR, kneeL, kneeR, armL, armR, hips } = this;
     this.body.rotation.set(0, 0, 0);
     this.body.position.set(0, 0, 0);
     hips.position.y = 0.95;
@@ -169,12 +175,24 @@ export class Character {
     armR.rotation.set(0, 0, 0);
     legL.rotation.set(0, 0, 0);
     legR.rotation.set(0, 0, 0);
+    kneeL.rotation.x = kneeR.rotation.x = 0;
 
     switch (this.pose) {
       case "sit":
         legL.rotation.x = legR.rotation.x = -1.45;
         hips.position.y = 0.55;
         armL.rotation.x = armR.rotation.x = -1.0;
+        return;
+      case "ride":
+        // astride a motorbike: knees forward to the footpegs, leaning a little to reach the handlebar
+        this.body.rotation.x = -0.18;
+        hips.position.y = 0.62;
+        // (a limb swings forward with positive x): thighs forward along the tank, shins back down to the pegs
+        legL.rotation.set(1.4, 0, -0.18);
+        legR.rotation.set(1.4, 0, 0.18);
+        kneeL.rotation.x = kneeR.rotation.x = -1.55;
+        armL.rotation.set(1.05, 0, -0.12);
+        armR.rotation.set(1.05, 0, 0.12);
         return;
       case "pedal":
         this.phase += dt * (2 + this.speed * 1.2);

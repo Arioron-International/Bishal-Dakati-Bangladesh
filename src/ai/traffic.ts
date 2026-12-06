@@ -33,13 +33,13 @@ export interface Obstacle {
 }
 
 const DAY_MIX: [VehicleKind, number][] = [
-  ["rickshaw", 30], ["cng", 24], ["sedan", 16], ["bus", 12], ["microbus", 10], ["police", 3], ["truck", 1],
+  ["rickshaw", 30], ["cng", 24], ["sedan", 16], ["motorbike", 14], ["bus", 12], ["microbus", 10], ["police", 3], ["truck", 1],
 ];
 const NIGHT_MIX: [VehicleKind, number][] = [
-  ["rickshaw", 18], ["cng", 20], ["sedan", 14], ["bus", 8], ["microbus", 8], ["police", 4], ["truck", 22],
+  ["rickshaw", 18], ["cng", 20], ["sedan", 14], ["motorbike", 8], ["bus", 8], ["microbus", 8], ["police", 4], ["truck", 22],
 ];
-/** Lanes and gullies are rickshaw country, with a few CNGs and cars squeezing through. */
-const LANE_MIX: [VehicleKind, number][] = [["rickshaw", 62], ["cng", 22], ["sedan", 8], ["microbus", 6], ["police", 2]];
+/** Lanes and gullies are rickshaw country, with a few CNGs, bikes and cars squeezing through. */
+const LANE_MIX: [VehicleKind, number][] = [["rickshaw", 56], ["cng", 20], ["motorbike", 12], ["sedan", 6], ["microbus", 4], ["police", 2]];
 const CRUISE: Partial<Record<VehicleKind, number>> = { rickshaw: 4.2, cng: 10, bus: 11, truck: 12 };
 const NO_RICKSHAW = new Set(["trunk", "motorway", "trunk_link", "motorway_link", "primary"]);
 
@@ -66,7 +66,7 @@ export class Traffic {
       const t = roads[e.road].t;
       if (kind === "rickshaw") return !NO_RICKSHAW.has(t);
       if (kind === "bus" || kind === "truck") return t !== "service" && t !== "living_street" && t !== "residential";
-      return t !== "service" || kind === "cng";
+      return t !== "service" || kind === "cng" || kind === "motorbike";
     };
   }
 
@@ -283,7 +283,8 @@ export class Traffic {
       car.ent.spinWheels(car.speed * dt);
       this.place(car, dt);
       const close = dPlayer < 75;
-      if (car.ent.driver) car.ent.driver.root.visible = close;
+      // a far-off car hides its driver behind glass; a bike without its rider would be riding itself
+      if (car.ent.driver) car.ent.driver.root.visible = close || !!car.ent.spec.bike;
       for (const c of car.ent.passengers) {
         c.root.visible = close;
         if (close) c.update(dt);
