@@ -179,9 +179,12 @@ export class Character {
       case "pedal":
         this.phase += dt * (2 + this.speed * 1.2);
         hips.position.y = 0.75;
-        legL.rotation.x = -1.0 + Math.sin(this.phase) * 0.45;
-        legR.rotation.x = -1.0 - Math.sin(this.phase) * 0.45;
-        armL.rotation.x = armR.rotation.x = -1.2;
+        // a limb swings forward with positive x: feet push the pedals below and just ahead of the saddle,
+        // hands reach forward and down to the handlebar (these used to swing backwards, into the seat behind)
+        this.body.rotation.x = -0.12;
+        legL.rotation.x = 0.3 + Math.sin(this.phase) * 0.3;
+        legR.rotation.x = 0.3 - Math.sin(this.phase) * 0.3;
+        armL.rotation.x = armR.rotation.x = 0.85;
         return;
       case "wave":
         this.phase += dt * 5;

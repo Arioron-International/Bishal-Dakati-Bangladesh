@@ -1,4 +1,4 @@
-import type { VehicleKind } from "../physics/vehicle";
+import { isPedal, type VehicleKind } from "../physics/vehicle";
 
 /** All sound is synthesized with WebAudio: no audio files to ship. */
 export class Audio {
@@ -156,6 +156,7 @@ export class Audio {
     const dur = long ? 0.7 : 0.22;
     switch (kind) {
       case "rickshaw":
+      case "rickshaw_van":
         for (let i = 0; i < 3; i++) {
           this.tone(2350, 0.18, "sine", vol * 0.7, i * 0.09);
           this.tone(3120, 0.12, "sine", vol * 0.4, i * 0.09);
@@ -257,7 +258,7 @@ export class Audio {
     this.hornCooldown -= dt;
 
     // engine
-    const on = p.engine && p.engine !== "rickshaw";
+    const on = p.engine && !isPedal(p.engine);
     const base = p.engine === "cng" ? 55 : p.engine === "bus" || p.engine === "truck" ? 32 : 45;
     const f = base + p.rpm * (p.engine === "cng" ? 70 : 110);
     for (const o of this.engineOsc) o.frequency.setTargetAtTime(f, now, 0.08);

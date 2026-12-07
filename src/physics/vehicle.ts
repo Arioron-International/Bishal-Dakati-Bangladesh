@@ -2,7 +2,12 @@ import type RAPIER from "@dimforge/rapier3d-compat";
 import type { PhysicsWorld } from "./world";
 import type { DriveInput } from "../core/input";
 
-export type VehicleKind = "sedan" | "cng" | "rickshaw" | "bus" | "microbus" | "truck" | "police";
+export type VehicleKind = "sedan" | "cng" | "rickshaw" | "rickshaw_van" | "bus" | "microbus" | "truck" | "police";
+
+/** Pedal-powered: no engine, lighter grip, ridden by a rickshawalla. */
+export function isPedal(kind: VehicleKind): boolean {
+  return kind === "rickshaw" || kind === "rickshaw_van";
+}
 
 export interface WheelDef {
   x: number;
@@ -61,6 +66,16 @@ export const SPECS: Record<VehicleKind, VehicleSpec> = {
       { x: 0, z: -1.1, front: true, drive: true },
       { x: -0.58, z: 0.75, front: false, drive: false },
       { x: 0.58, z: 0.75, front: false, drive: false },
+    ],
+  },
+  rickshaw_van: {
+    kind: "rickshaw_van", name: { en: "Rickshaw Van", bn: "রিকশা ভ্যান" },
+    halfExtents: [0.64, 0.35, 1.35], wheelRadius: 0.34, suspensionRest: 0.3,
+    maxEngineForce: 700, maxBrake: 40, maxSteer: 0.66, mass: 230, topSpeed: 22,
+    wheels: [
+      { x: 0, z: -1.15, front: true, drive: true },
+      { x: -0.62, z: 0.85, front: false, drive: false },
+      { x: 0.62, z: 0.85, front: false, drive: false },
     ],
   },
   bus: {
@@ -125,7 +140,7 @@ export class Vehicle {
     this.wheels.forEach((w, i) => {
       this.controller.addWheel({ x: w.x, y: wy, z: w.z }, dir, axle, spec.suspensionRest, spec.wheelRadius);
       this.controller.setWheelSuspensionStiffness(i, 30);
-      this.controller.setWheelFrictionSlip(i, spec.kind === "rickshaw" ? 2.2 : 3.5);
+      this.controller.setWheelFrictionSlip(i, isPedal(spec.kind) ? 2.2 : 3.5);
       this.controller.setWheelMaxSuspensionTravel(i, 0.3);
       this.controller.setWheelSuspensionCompression(i, 2.5);
       this.controller.setWheelSuspensionRelaxation(i, 3.5);
@@ -158,8 +173,8 @@ export class Vehicle {
     const footBrake = input.throttle !== 0 && Math.abs(fwdSpeed) > 1 && Math.sign(input.throttle) === Math.sign(fwdSpeed);
     if (footBrake) force = 0;
 
-    const baseSlip = spec.kind === "rickshaw" ? 2.2 : 2.9;
-    const rearSlip = handbrake && kmh > 12 ? (spec.kind === "rickshaw" ? 1.0 : 1.25) : baseSlip;
+    const baseSlip = isPedal(spec.kind) ? 2.2 : 2.9;
+    const rearSlip = handbrake && kmh > 12 ? (isPedal(spec.kind) ? 1.0 : 1.25) : baseSlip;
 
     this.wheels.forEach((w, i) => {
       controller.setWheelSteering(i, w.front ? this.steer : 0);
