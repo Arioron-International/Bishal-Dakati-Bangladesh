@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { addGround, createPhysics, type PhysicsWorld } from "../src/physics/world";
-import { SEDAN, SPECS, Vehicle } from "../src/physics/vehicle";
+import { BIKE_TRACK, bikeLean, SEDAN, SPECS, Vehicle } from "../src/physics/vehicle";
 import type { DriveInput } from "../src/core/input";
 
 const IDLE: DriveInput = { throttle: 0, steer: 0, brake: false, reset: false };
@@ -65,6 +65,30 @@ describe("Vehicle", () => {
   });
 });
 
+describe("motorbike", () => {
+  const ws = SPECS.motorbike.wheels!;
+
+  it("rides on a narrow pair of rays per axle, inside its own width", () => {
+    expect(SPECS.motorbike.bike).toBe(true);
+    expect(ws).toHaveLength(4);
+    for (const w of ws) expect(Math.abs(w.x)).toBe(BIKE_TRACK);
+    expect(BIKE_TRACK).toBeLessThan(SPECS.motorbike.halfExtents[0]);
+    expect(ws.filter((w) => w.front && !w.drive)).toHaveLength(2);
+    expect(ws.filter((w) => !w.front && w.drive)).toHaveLength(2);
+  });
+
+  it("leans into a turn as a real bike would, never past its limit", () => {
+    expect(bikeLean(0, 1)).toBe(0);
+    expect(bikeLean(10, 0)).toBe(0);
+    // turning left (yaw rate up) leans it over to its left: positive about its back-pointing axis
+    expect(bikeLean(8, 0.5)).toBeGreaterThan(0);
+    expect(bikeLean(8, -0.5)).toBeLessThan(0);
+    // 10 m/s round a 20 m radius: atan(v²/(r·g)) = 27°
+    expect(bikeLean(10, 0.5)).toBeCloseTo(Math.atan(100 / (20 * 9.81)), 5);
+    expect(Math.abs(bikeLean(30, 2))).toBe(0.6);
+  });
+});
+
 describe("Vehicle handling", () => {
   it("steers right with positive steer and stays upright", async () => {
     const phys = await createPhysics();
@@ -78,6 +102,41 @@ describe("Vehicle handling", () => {
     expect(yaw).toBeLessThan(-0.2); // turning right from facing -z means yaw goes negative
     const up = 1 - 2 * (r.x * r.x + r.z * r.z);
     expect(up).toBeGreaterThan(0.9);
+  });
+
+  it("a motorbike stays upright through a hard turn at speed and on its own at rest", async () => {
+    const phys = await createPhysics();
+    addGround(phys, 1000);
+    const bike = new Vehicle(phys, SPECS.motorbike, { x: 0, y: 2, z: 0 });
+    const upright = () => { const r = bike.body.rotation(); return 1 - 2 * (r.x * r.x + r.z * r.z); };
+    run(phys, bike, IDLE, 2);
+    expect(upright(), "parked").toBeGreaterThan(0.99);
+    run(phys, bike, { ...IDLE, throttle: 1 }, 4);
+    expect(bike.speedKmh).toBeGreaterThan(50);
+    for (const steer of [1, -1, 1]) {
+      run(phys, bike, { ...IDLE, throttle: 1, steer }, 1.5);
+      expect(upright(), "mid-turn").toBeGreaterThan(0.9);
+    }
+    expect(bike.body.translation().y, "still on its wheels").toBeGreaterThan(0.2);
+  });
+
+  it("an easy-bike is a slow three-wheeler that tips onto two wheels in a hard turn but never over", async () => {
+    const spec = SPECS.easy_bike;
+    expect(spec.wheels!.filter((w) => w.front)).toHaveLength(1);
+    expect(spec.wheels!.filter((w) => w.drive && !w.front)).toHaveLength(2);
+    expect(spec.topSpeed).toBeLessThan(SPECS.cng.topSpeed);
+    const phys = await createPhysics();
+    addGround(phys, 1000);
+    const v = new Vehicle(phys, spec, { x: 0, y: 2, z: 0 });
+    const upright = () => { const r = v.body.rotation(); return 1 - 2 * (r.x * r.x + r.z * r.z); };
+    run(phys, v, IDLE, 1.5);
+    run(phys, v, { ...IDLE, throttle: 1 }, 4);
+    expect(v.speedKmh).toBeGreaterThan(spec.topSpeed - 5);
+    let worst = 1;
+    for (let i = 0; i < 180; i++) { run(phys, v, { ...IDLE, throttle: 1, steer: 1 }, DT); worst = Math.min(worst, upright()); }
+    expect(worst, "rolls no more than the CNG does (about 32 degrees)").toBeGreaterThan(Math.cos(0.65));
+    run(phys, v, { ...IDLE, brake: true }, 3);
+    expect(upright(), "back on all three wheels").toBeGreaterThan(0.98);
   });
 
   it("buses and trucks ride on their suspension, not their belly", async () => {

@@ -166,6 +166,17 @@ export class Audio {
         this.tone(1180, dur * 0.6, "square", vol * 0.4);
         this.tone(880, dur * 0.6, "square", vol * 0.5, dur * 0.8);
         break;
+      case "motorbike":
+        // a thin, insistent beep-beep
+        this.tone(1560, 0.1, "square", vol * 0.35);
+        this.tone(1560, 0.1, "square", vol * 0.35, 0.14);
+        break;
+      case "easy_bike":
+        // a cheap electric pip
+        this.tone(2050, 0.08, "square", vol * 0.3);
+        this.tone(2050, 0.08, "square", vol * 0.3, 0.12);
+        this.tone(2050, 0.08, "square", vol * 0.3, 0.24);
+        break;
       case "bus":
       case "truck":
         // musical "pressure horn" so beloved on Dhaka highways
@@ -182,7 +193,7 @@ export class Audio {
     this.ambientT -= dt;
     if (this.ambientT > 0) return;
     this.ambientT = 0.4 + Math.random() * (2.5 / Math.max(0.2, density));
-    const kinds: VehicleKind[] = ["sedan", "cng", "cng", "rickshaw", "bus", "microbus"];
+    const kinds: VehicleKind[] = ["sedan", "cng", "cng", "rickshaw", "motorbike", "easy_bike", "bus", "microbus"];
     this.horn(kinds[(Math.random() * kinds.length) | 0], 40 + Math.random() * 70, Math.random() < 0.2);
   }
 
@@ -258,13 +269,17 @@ export class Audio {
 
     // engine
     const on = p.engine && p.engine !== "rickshaw";
-    const base = p.engine === "cng" ? 55 : p.engine === "bus" || p.engine === "truck" ? 32 : 45;
-    const f = base + p.rpm * (p.engine === "cng" ? 70 : 110);
+    // a single-cylinder bike putters like a CNG, only higher and revvier; a battery hub motor doesn't rumble
+    // at all, it whines: higher, rising with speed, and quieter
+    const putter = p.engine === "cng" || p.engine === "motorbike";
+    const electric = p.engine === "easy_bike";
+    const base = p.engine === "cng" ? 55 : p.engine === "motorbike" ? 70 : electric ? 140 : p.engine === "bus" || p.engine === "truck" ? 32 : 45;
+    const f = base + p.rpm * (p.engine === "cng" ? 70 : p.engine === "motorbike" ? 150 : electric ? 320 : 110);
     for (const o of this.engineOsc) o.frequency.setTargetAtTime(f, now, 0.08);
     this.engineFilter.frequency.setTargetAtTime(300 + p.rpm * 1200 + p.throttle * 600, now, 0.1);
-    this.engineGain.gain.setTargetAtTime(on ? 0.06 + p.throttle * 0.06 + p.rpm * 0.04 : 0, now, 0.1);
-    this.engineLfo.frequency.setTargetAtTime(p.engine === "cng" ? 14 + p.rpm * 30 : 0.1, now, 0.1);
-    this.engineLfoGain.gain.setTargetAtTime(p.engine === "cng" ? 0.5 : 0, now, 0.1);
+    this.engineGain.gain.setTargetAtTime(on ? (0.06 + p.throttle * 0.06 + p.rpm * 0.04) * (electric ? 0.35 : 1) : 0, now, 0.1);
+    this.engineLfo.frequency.setTargetAtTime(putter ? (p.engine === "motorbike" ? 18 + p.rpm * 45 : 14 + p.rpm * 30) : 0.1, now, 0.1);
+    this.engineLfoGain.gain.setTargetAtTime(putter ? (p.engine === "motorbike" ? 0.35 : 0.5) : 0, now, 0.1);
 
     // ambience
     this.ambGain.gain.setTargetAtTime(p.inMenu ? 0.05 : 0.12 * p.traffic, now, 0.5);

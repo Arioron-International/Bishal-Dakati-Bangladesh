@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { SPECS, Vehicle, type VehicleKind, type VehicleSpec } from "../physics/vehicle";
+import { bikeLean, SPECS, Vehicle, type VehicleKind, type VehicleSpec } from "../physics/vehicle";
 import type { PhysicsWorld } from "../physics/world";
 import { busLivery, plateTexture, rickshawArt, truckBack, BN_FONT } from "../world/textures";
 import { Character, randomLook, type NpcRole } from "./character";
@@ -22,8 +22,10 @@ export interface VehicleModel {
   brakelights: THREE.MeshStandardMaterial;
   siren?: [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial];
   driverSeat: THREE.Vector3; // local position for a seated driver
-  driverPose: "sit" | "pedal";
+  driverPose: "sit" | "pedal" | "ride";
   exitSide: THREE.Vector3; // local offset where the driver steps out
+  /** For each drawn wheel, the physics wheel it follows (a bike draws one wheel per pair of rays). */
+  wheelOf?: number[];
 }
 
 const mats = new Map<string, THREE.MeshStandardMaterial>();
@@ -114,6 +116,21 @@ function sirenMaterials(): [THREE.MeshStandardMaterial, THREE.MeshStandardMateri
 }
 
 const BODY_COLORS = [0xf5f5f5, 0xd0d3d6, 0x1c1c1c, 0x7a0f14, 0x1c3f75, 0x6e6e6e, 0xe8e2d0];
+/** Easy-bikes come painted green, blue, red, yellow or sky blue, rarely the same twice on one street. */
+const EASY_BIKE_COLORS = [0x1e7d4a, 0x1565c0, 0xc62828, 0xf9a825, 0x0288d1, 0x6a1b9a];
+/** Commuter bikes: red, black, blue and silver, mostly. */
+const BIKE_COLORS = [0xb71c1c, 0x1a1a1a, 0x0d47a1, 0x9ea3a8, 0xc62828, 0x263238];
+
+/** A rod from a to b (local space), for forks, rails and pipes. */
+function rod(a: THREE.Vector3, b: THREE.Vector3, r: number, m: THREE.Material): THREE.Mesh {
+  const len = a.distanceTo(b);
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8), m);
+  mesh.position.copy(a).add(b).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+  mesh.castShadow = true;
+  return mesh;
+}
+const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 export function buildModel(kind: VehicleKind, seed = Math.random() * 1e6): VehicleModel {
   const spec = SPECS[kind];
@@ -139,6 +156,10 @@ export function buildModel(kind: VehicleKind, seed = Math.random() * 1e6): Vehic
       rickshaw_art: new THREE.MeshStandardMaterial({ map: forGltf(rickshawArt(seed | 0)), roughness: 0.6, side: THREE.DoubleSide }),
       recolour: kind === "sedan"
         ? { paint: pick(BODY_COLORS) }
+        : kind === "motorbike"
+        ? { paint: pick(BIKE_COLORS) }
+        : kind === "easy_bike"
+        ? { paint: pick(EASY_BIKE_COLORS) }
         : { hood_vinyl: pick(VINYL_COLOURS), seat_vinyl: pick(VINYL_COLOURS) },
     });
     // light-bar lenses (siren_red / siren_blue) get this vehicle's own flashing materials
@@ -297,6 +318,74 @@ export function buildModel(kind: VehicleKind, seed = Math.random() * 1e6): Vehic
       m.exitSide = new THREE.Vector3(1.6, 0, -0.7);
       break;
     }
+    case "motorbike": {
+      // a generic 100-150cc commuter: teardrop tank, long flat seat, upright bars, spoke-less alloy wheels
+      const paint = M(BIKE_COLORS[(r() * BIKE_COLORS.length) | 0], 0.3, 0.45);
+      paint.name = "paint";
+      const black = M(0x161616, 0.7, 0.2);
+      const seat = M(0x101010, 0.85);
+      const g = bottom - spec.suspensionRest - spec.wheelRadius + 0.1; // ground
+      const [fz, rz] = [spec.wheels![0].z, spec.wheels![2].z];
+      root.add(rbox(0.28, 0.2, 0.46, 0.09, paint, 0, g + 0.86, -0.2)); // tank
+      root.add(rbox(0.25, 0.08, 0.6, 0.04, seat, 0, g + 0.88, 0.3)); // seat
+      root.add(rbox(0.3, 0.2, 0.36, 0.05, paint, 0, g + 0.7, 0.3)); // side covers
+      root.add(rbox(0.2, 0.08, 0.42, 0.03, paint, 0, g + 0.8, 0.72)); // tail
+      root.add(rbox(0.24, 0.28, 0.34, 0.04, DARK(), 0, g + 0.48, -0.08)); // engine
+      root.add(box(0.3, 0.1, 0.14, M(0x8a8d90, 0.5, 0.6), 0, g + 0.4, -0.08)); // crankcase
+      root.add(rod(v3(0, g + 0.82, -0.42), v3(0, g + 0.45, 0.1), 0.035, black)); // down tube
+      root.add(rod(v3(0, g + 0.5, 0.1), v3(0, g + 0.3, rz), 0.03, black)); // swingarm
+      for (const x of [-0.13, 0.13]) root.add(rod(v3(x, g + 0.82, 0.55), v3(x, g + 0.32, rz), 0.025, CHROME())); // shocks
+      root.add(rod(v3(0.15, g + 0.36, -0.05), v3(0.17, g + 0.36, 0.45), 0.035, CHROME())); // exhaust
+      root.add(rod(v3(0.17, g + 0.38, 0.45), v3(0.17, g + 0.42, 0.85), 0.05, CHROME())); // silencer
+      // front: forks raked back to the head, bars, headlamp, mudguard
+      const head = v3(0, g + 0.98, fz + 0.2);
+      for (const x of [-0.09, 0.09]) root.add(rod(v3(x, g + spec.wheelRadius, fz), v3(x, head.y, head.z), 0.025, CHROME()));
+      root.add(box(0.7, 0.03, 0.03, CHROME(), 0, g + 1.06, fz + 0.24)); // handlebar
+      for (const x of [-0.33, 0.33]) {
+        root.add(box(0.03, 0.035, 0.12, seat, x, g + 1.06, fz + 0.24).rotateY(Math.PI / 2));
+        root.add(rod(v3(x * 0.75, g + 1.06, fz + 0.24), v3(x * 0.85, g + 1.3, fz + 0.26), 0.008, CHROME())); // mirror stalks
+        root.add(rbox(0.1, 0.06, 0.02, 0.01, black, x * 0.88, g + 1.32, fz + 0.26));
+      }
+      root.add(rbox(0.24, 0.22, 0.14, 0.06, black, 0, g + 0.92, fz + 0.06)); // headlamp nacelle
+      root.add(box(0.15, 0.12, 0.02, m.headlights!, 0, g + 0.92, fz - 0.015));
+      for (const x of [-0.13, 0.13]) root.add(box(0.05, 0.04, 0.04, M(0xff9800, 0.3, 0, { emissive: 0x552200 }), x, g + 0.9, fz + 0.02)); // indicators
+      root.add(rbox(0.13, 0.04, 0.5, 0.02, paint, 0, g + spec.wheelRadius * 2 + 0.06, fz)); // front mudguard
+      root.add(rbox(0.13, 0.04, 0.32, 0.02, black, 0, g + spec.wheelRadius * 2 + 0.08, rz + 0.12)); // rear hugger
+      root.add(rod(v3(-0.12, g + 0.9, 0.55), v3(-0.12, g + 0.9, 0.85), 0.015, CHROME())); // grab rail
+      root.add(rod(v3(0.12, g + 0.9, 0.55), v3(0.12, g + 0.9, 0.85), 0.015, CHROME()));
+      root.add(box(0.12, 0.06, 0.03, m.brakelights!, 0, g + 0.8, 0.94));
+      root.add(box(0.26, 0.14, 0.02, plate, 0, g + 0.62, 0.98).rotateY(Math.PI));
+      m.driverSeat = new THREE.Vector3(0, g + 0.3, 0.22);
+      m.driverPose = "ride";
+      m.exitSide = new THREE.Vector3(-0.95, 0, 0.1);
+      m.wheelOf = [0, 2];
+      break;
+    }
+    case "easy_bike": {
+      // fallback for a missing GLB: nose, open tub with two benches, flat canopy on four posts
+      const paint = M(EASY_BIKE_COLORS[(r() * EASY_BIKE_COLORS.length) | 0], 0.35, 0.25);
+      const vinyl = M(0x5a1a1a, 0.55);
+      const g = bottom - spec.suspensionRest - spec.wheelRadius + 0.1; // ground
+      root.add(rbox(0.66, 0.56, 0.5, 0.12, paint, 0, g + 0.79, -1.14)); // nose
+      root.add(box(0.15, 0.1, 0.03, m.headlights!, 0, g + 0.88, -1.4));
+      root.add(plane(0.74, 0.45, GLASS(), 0, g + 1.33, -1.12, Math.PI));
+      root.add(box(0.7, 0.03, 0.03, CHROME(), 0, g + 1.21, -0.9)); // handlebar
+      root.add(rbox(0.34, 0.09, 0.4, 0.04, M(0x1a1a1a, 0.5), 0, g + 0.95, -0.45)); // saddle
+      root.add(rbox(1.1, 0.36, 1.62, 0.05, paint, 0, g + 0.62, 0.55)); // tub
+      root.add(rbox(1.0, 0.12, 0.36, 0.04, vinyl, 0, g + 0.84, 0.03)); // benches face each other
+      root.add(rbox(1.0, 0.42, 0.08, 0.03, vinyl, 0, g + 1.1, -0.18));
+      root.add(rbox(1.0, 0.12, 0.38, 0.04, vinyl, 0, g + 0.84, 1.12));
+      root.add(rbox(1.0, 0.46, 0.08, 0.03, vinyl, 0, g + 1.12, 1.34));
+      for (const [x, z] of [[-0.5, -1.1], [0.5, -1.1], [-0.52, 1.36], [0.52, 1.36]]) root.add(box(0.04, 1.07, 0.04, DARK(), x, g + 1.53, z));
+      root.add(rbox(1.16, 0.06, 2.62, 0.02, M(0xeceae4, 0.55), 0, g + 2.08, 0.14)); // canopy
+      root.add(box(0.12, 0.08, 0.03, m.brakelights!, -0.42, g + 0.72, 1.4));
+      root.add(box(0.12, 0.08, 0.03, m.brakelights!, 0.42, g + 0.72, 1.4));
+      root.add(box(0.32, 0.13, 0.02, plate, 0, g + 0.6, 1.41).rotateY(Math.PI));
+      m.driverSeat = new THREE.Vector3(0, g + 0.37, -0.45);
+      m.driverPose = "ride";
+      m.exitSide = new THREE.Vector3(-1.05, 0, -0.45);
+      break;
+    }
     case "sedan":
     default: {
       const paint = M(BODY_COLORS[(r() * BODY_COLORS.length) | 0], 0.25, 0.6);
@@ -318,13 +407,13 @@ export function buildModel(kind: VehicleKind, seed = Math.random() * 1e6): Vehic
   }
 
   // wheels positioned at rest suspension
-  const wheelsDef = spec.wheels ?? [
+  const wheelsDef = spec.bike && spec.wheels ? [spec.wheels[0], spec.wheels[2]].map((w) => ({ ...w, x: 0 })) : spec.wheels ?? [
     { x: -(hx - 0.1), z: -(hz - 0.5) }, { x: hx - 0.1, z: -(hz - 0.5) },
     { x: -(hx - 0.1), z: hz - 0.5 }, { x: hx - 0.1, z: hz - 0.5 },
   ];
   const wy = -hy + 0.1 - spec.suspensionRest;
   for (const w of wheelsDef) {
-    const wh = tpl ? instantiateWheel(tpl) : wheel(spec.wheelRadius, kind === "rickshaw" ? 0.05 : kind === "cng" ? 0.16 : 0.24, kind === "rickshaw");
+    const wh = tpl ? instantiateWheel(tpl) : wheel(spec.wheelRadius, kind === "rickshaw" ? 0.05 : kind === "cng" || kind === "easy_bike" ? 0.16 : kind === "motorbike" ? 0.11 : 0.24, kind === "rickshaw");
     wh.position.set(w.x, wy, w.z);
     root.add(wh);
     m.wheels!.push(wh);
@@ -344,6 +433,12 @@ export class VehicleEntity {
   isPolice: boolean;
   wanted = false; // stolen and seen
   private sirenT = 0;
+  /** A bike's lean into the turn, radians, eased. */
+  lean = 0;
+  private static readonly leanQ = new THREE.Quaternion();
+  private static readonly zAxis = new THREE.Vector3(0, 0, 1);
+  private static readonly tmp = new THREE.Vector3();
+  private static readonly tmp2 = new THREE.Vector3();
 
   constructor(readonly spec: VehicleSpec, scene: THREE.Scene, seed?: number) {
     this.model = buildModel(spec.kind, seed);
@@ -396,9 +491,20 @@ export class VehicleEntity {
       const r = this.physics.body.rotation();
       model.root.position.set(t.x, t.y, t.z);
       model.root.quaternion.set(r.x, r.y, r.z, r.w);
+      if (this.spec.bike) {
+        const want = bikeLean(this.physics.speedKmh / 3.6, this.physics.body.angvel().y);
+        this.lean += (want - this.lean) * Math.min(1, dt * 6);
+        // physics keeps the chassis upright; only the drawn bike (and its rider) leans, pivoting where the tyres
+        // touch the road so the wheels stay put
+        const q = VehicleEntity.leanQ.setFromAxisAngle(VehicleEntity.zAxis, this.lean);
+        const ground = -this.spec.halfExtents[1] + 0.1 - this.spec.suspensionRest - this.spec.wheelRadius;
+        const shift = VehicleEntity.tmp.set(0, ground, 0).sub(VehicleEntity.tmp2.set(0, ground, 0).applyQuaternion(q));
+        model.root.position.add(shift.applyQuaternion(model.root.quaternion));
+        model.root.quaternion.multiply(q);
+      }
       const wy = -this.spec.halfExtents[1] + 0.1;
       model.wheels.forEach((w, i) => {
-        const s = this.physics!.wheelState(i);
+        const s = this.physics!.wheelState(model.wheelOf?.[i] ?? i);
         w.position.y = wy - s.suspensionLength;
         w.rotation.y = s.steering;
         const spin = w.getObjectByName("spin");

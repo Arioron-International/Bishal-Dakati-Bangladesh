@@ -8,7 +8,7 @@ import { resolve } from "node:path";
 // Every tools/blender/<name>.py except the helpers is a model. Vehicle kinds go to public/models/<kind>.glb,
 // everything else is a landmark in public/models/landmarks/<name>.glb.
 const root = resolve(import.meta.dirname, "..");
-const VEHICLES = new Set(["sedan", "cng", "rickshaw", "bus", "microbus", "truck", "police"]);
+const VEHICLES = new Set(["sedan", "cng", "rickshaw", "bus", "microbus", "truck", "police", "motorbike", "easy_bike"]);
 const HELPERS = new Set(["lib", "preview", "heritage_lib"]);
 const MODELS = readdirSync(resolve(root, "tools/blender"))
   .filter((f) => f.endsWith(".py"))

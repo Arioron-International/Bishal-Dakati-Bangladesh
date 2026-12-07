@@ -2,7 +2,7 @@ import type RAPIER from "@dimforge/rapier3d-compat";
 import type { PhysicsWorld } from "./world";
 import type { DriveInput } from "../core/input";
 
-export type VehicleKind = "sedan" | "cng" | "rickshaw" | "bus" | "microbus" | "truck" | "police";
+export type VehicleKind = "sedan" | "cng" | "rickshaw" | "bus" | "microbus" | "truck" | "police" | "motorbike" | "easy_bike";
 
 export interface WheelDef {
   x: number;
@@ -23,7 +23,17 @@ export interface VehicleSpec {
   mass: number;
   topSpeed: number; // km/h
   wheels?: WheelDef[];
+  /** Two wheels: the physics rides on a narrow pair of rays at each axle, drawn as one wheel, and leans into turns. */
+  bike?: boolean;
 }
+
+/** A motorbike's physics wheels sit this far either side of the centre line: narrow, but never tips over. */
+export const BIKE_TRACK = 0.16;
+/** Height of a ridden bike's centre of mass above the road, metres. */
+export const BIKE_COM_HEIGHT = 0.6;
+/** How hard (N·m per rad, per kg) a bike is turned back upright, and how much (N·m·s per kg) its tumbling is damped. */
+export const BIKE_UPRIGHT = 15;
+export const BIKE_UPRIGHT_DAMPING = 2.5;
 
 function quad(hx: number, hz: number, inset = 0.1, zInset = 0.5): WheelDef[] {
   const x = hx - inset, z = hz - zInset;
@@ -87,7 +97,39 @@ export const SPECS: Record<VehicleKind, VehicleSpec> = {
     maxEngineForce: 5200, maxBrake: 230, maxSteer: 0.52, mass: 1700, topSpeed: 165,
     wheels: quad(0.95, 2.6, 0.1, 0.65),
   },
+  motorbike: {
+    kind: "motorbike", name: { en: "Commuter Motorbike", bn: "মোটরসাইকেল" },
+    halfExtents: [0.36, 0.42, 1.0], wheelRadius: 0.3, suspensionRest: 0.28,
+    maxEngineForce: 620, maxBrake: 48, maxSteer: 0.55, mass: 210, topSpeed: 100, bike: true,
+    wheels: [
+      { x: -BIKE_TRACK, z: -0.68, front: true, drive: false },
+      { x: BIKE_TRACK, z: -0.68, front: true, drive: false },
+      { x: -BIKE_TRACK, z: 0.66, front: false, drive: true },
+      { x: BIKE_TRACK, z: 0.66, front: false, drive: true },
+    ],
+  },
+  easy_bike: {
+    // battery three-wheeler: one wheel in front, a hub motor on the back axle, slow and quiet
+    kind: "easy_bike", name: { en: "Battery Easy-Bike", bn: "ইজিবাইক" },
+    halfExtents: [0.56, 0.45, 1.4], wheelRadius: 0.25, suspensionRest: 0.25,
+    maxEngineForce: 760, maxBrake: 60, maxSteer: 0.65, mass: 380, topSpeed: 32,
+    wheels: [
+      { x: 0, z: -1.12, front: true, drive: false },
+      { x: -0.5, z: 0.95, front: false, drive: true },
+      { x: 0.5, z: 0.95, front: false, drive: true },
+    ],
+  },
 };
+
+/**
+ * How far a bike leans into a turn, radians about its own back-pointing axis (negative = over to its right).
+ * A real bike leans by atan(v²/(r·g)) = atan(v·ω/g) for speed v and turning rate ω (radians per second,
+ * positive turning left), capped so the rider's knee never scrapes the road.
+ */
+export function bikeLean(speedMs: number, yawRate: number): number {
+  const lean = Math.atan((speedMs * yawRate) / 9.81);
+  return Math.max(-0.6, Math.min(0.6, lean));
+}
 
 export class Vehicle {
   readonly body: RAPIER.RigidBody;
@@ -112,7 +154,15 @@ export class Vehicle {
         .setCanSleep(false)
         .setAngularDamping(0.65),
     );
-    world.createCollider(rapier.ColliderDesc.cuboid(hx, hy, hz).setMass(spec.mass).setFriction(0.6), this.body);
+    const shape = rapier.ColliderDesc.cuboid(hx, hy, hz).setFriction(0.6);
+    if (spec.bike) {
+      // bike and rider: the weight sits low between the wheels (engine, rider's hips), not mid-box, or the
+      // first twist of the throttle lifts the front and a narrow track rolls it over
+      const cy = -hy + BIKE_COM_HEIGHT - (spec.suspensionRest + spec.wheelRadius - 0.1);
+      const m = spec.mass, box = (a: number, b: number) => (m / 3) * (a * a + b * b);
+      shape.setMassProperties(m, { x: 0, y: cy, z: 0 }, { x: box(hy, hz), y: box(hx, hz), z: box(hx, hy) }, { x: 0, y: 0, z: 0, w: 1 });
+    } else shape.setMass(spec.mass);
+    world.createCollider(shape, this.body);
 
     this.controller = world.createVehicleController(this.body);
     // Our chassis faces -z; Rapier's default forward axis is x, which made engine
@@ -195,6 +245,14 @@ export class Vehicle {
       }
       // restore upright roll & pitch (with angular velocity damping so it never oscillates)
       const av = this.body.angvel();
+      if (spec.bike) {
+        // a bike is too light and narrow for the car's rule: a spring turning its up axis back to vertical,
+        // damped on every spin but yaw, so it shrugs off kerbs and landings and still turns freely
+        const ux = 2 * (r.x * r.y - r.w * r.z), uz = 2 * (r.y * r.z + r.w * r.x);
+        const k = BIKE_UPRIGHT * spec.mass * dt, c = BIKE_UPRIGHT_DAMPING * spec.mass * dt;
+        this.body.applyTorqueImpulse({ x: -uz * k - av.x * c, y: 0, z: ux * k - av.z * c }, true);
+        return;
+      }
       const rollVel = av.x * -fx + av.z * -fz;
       const pitchVel = av.x * rx + av.z * rz;
       const rollCorr = (ry * 4.5 - rollVel * 0.8) * spec.mass * dt;
