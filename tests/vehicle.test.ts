@@ -90,4 +90,28 @@ describe("Vehicle handling", () => {
       expect(v.body.translation().y - spec.halfExtents[1], k).toBeGreaterThan(0.15);
     }
   });
+
+  it("a loaded rickshaw van is the slowest thing on the road and stays upright in a hard turn", async () => {
+    const phys = await createPhysics();
+    addGround(phys, 1000);
+    const spec = SPECS.rickshaw_van;
+    expect(spec.wheels!.filter((w) => w.front)).toHaveLength(1);
+    expect(spec.topSpeed).toBeLessThan(SPECS.rickshaw.topSpeed);
+    expect(spec.mass).toBeGreaterThan(SPECS.rickshaw.mass);
+    const v = new Vehicle(phys, spec, { x: 0, y: 2, z: 0 });
+    run(phys, v, IDLE, 1.5);
+    run(phys, v, { ...IDLE, throttle: 1 }, 5);
+    expect(v.speedKmh).toBeGreaterThan(spec.topSpeed - 6);
+    expect(v.speedKmh).toBeLessThanOrEqual(spec.topSpeed + 3);
+    let worst = 1;
+    for (let i = 0; i < 120; i++) {
+      run(phys, v, { ...IDLE, throttle: 1, steer: 1 }, DT);
+      const r = v.body.rotation();
+      worst = Math.min(worst, 1 - 2 * (r.x * r.x + r.z * r.z));
+    }
+    expect(worst).toBeGreaterThan(0.8);
+    run(phys, v, { ...IDLE, brake: true }, 3);
+    const r = v.body.rotation();
+    expect(1 - 2 * (r.x * r.x + r.z * r.z)).toBeGreaterThan(0.98);
+  });
 });

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { SPECS, Vehicle, type VehicleKind, type VehicleSpec } from "../physics/vehicle";
+import { isPedal, SPECS, Vehicle, type VehicleKind, type VehicleSpec } from "../physics/vehicle";
 import type { PhysicsWorld } from "../physics/world";
 import { busLivery, plateTexture, rickshawArt, truckBack, BN_FONT } from "../world/textures";
 import { Character, randomLook, type NpcRole } from "./character";
@@ -13,6 +13,8 @@ const forGltf = (t: THREE.Texture): THREE.Texture => {
   c.needsUpdate = true;
   return c;
 };
+const VAN_FRAME_COLOURS = [0x1b3b6f, 0x2e7d32, 0x8e1b1b, 0x37474f, 0x00695c];
+const TARP_COLOURS = [0x1565c0, 0x2e7d32, 0xc62828, 0xef6c00, 0x455a64];
 const VINYL_COLOURS = [0x1a1a1a, 0xc62828, 0x1565c0, 0x2e7d32, 0x6a1b9a, 0xf9a825, 0xd81b60];
 
 export interface VehicleModel {
@@ -139,6 +141,8 @@ export function buildModel(kind: VehicleKind, seed = Math.random() * 1e6): Vehic
       rickshaw_art: new THREE.MeshStandardMaterial({ map: forGltf(rickshawArt(seed | 0)), roughness: 0.6, side: THREE.DoubleSide }),
       recolour: kind === "sedan"
         ? { paint: pick(BODY_COLORS) }
+        : kind === "rickshaw_van"
+        ? { frame_paint: pick(VAN_FRAME_COLOURS), tarp: pick(TARP_COLOURS) }
         : { hood_vinyl: pick(VINYL_COLOURS), seat_vinyl: pick(VINYL_COLOURS) },
     });
     // light-bar lenses (siren_red / siren_blue) get this vehicle's own flashing materials
@@ -206,6 +210,32 @@ export function buildModel(kind: VehicleKind, seed = Math.random() * 1e6): Vehic
       m.driverSeat = new THREE.Vector3(0, bottom + 0.35, -0.6);
       m.driverPose = "pedal";
       m.exitSide = new THREE.Vector3(-1.1, 0, -0.5);
+      break;
+    }
+    case "rickshaw_van": {
+      const frame = M(VAN_FRAME_COLOURS[(r() * VAN_FRAME_COLOURS.length) | 0], 0.45, 0.5);
+      const plank = M(0x8a6038, 0.85);
+      // cycle front: fork, saddle, handlebar
+      root.add(box(0.05, 0.05, 0.75, frame, 0, bottom + 0.45, -0.75));
+      root.add(box(0.05, 0.6, 0.05, frame, 0, bottom + 0.75, -1.05));
+      root.add(box(0.62, 0.04, 0.04, CHROME(), 0, bottom + 1.08, -0.98)); // handlebar
+      root.add(rbox(0.22, 0.08, 0.3, 0.03, M(0x111111), 0, bottom + 0.65, -0.6)); // saddle
+      // flat plank bed with low rails, open at the front
+      root.add(rbox(1.2, 0.05, 1.62, 0.01, plank, 0, bottom + 0.2, 0.51));
+      for (const s of [-1, 1]) {
+        root.add(box(0.04, 0.04, 1.6, frame, s * 0.58, bottom + 0.46, 0.51));
+        for (const z of [-0.28, 0.5, 1.3]) root.add(box(0.03, 0.24, 0.03, frame, s * 0.58, bottom + 0.34, z));
+      }
+      root.add(box(1.2, 0.04, 0.04, frame, 0, bottom + 0.46, 1.3));
+      // load: sacks, a crate and a tarp bundle
+      for (const [x, z] of [[-0.28, 0.02], [0.27, 0], [-0.27, 0.38], [0.28, 0.37]]) root.add(rbox(0.5, 0.22, 0.34, 0.08, M(0xe6dcc2, 0.95), x, bottom + 0.34, z));
+      root.add(box(0.42, 0.3, 0.36, M(0xb48a55, 0.85), -0.3, bottom + 0.38, 0.86));
+      root.add(rbox(0.48, 0.34, 0.5, 0.08, M(TARP_COLOURS[(r() * TARP_COLOURS.length) | 0], 0.6), 0.27, bottom + 0.4, 0.95));
+      root.add(box(0.12, 0.08, 0.02, m.brakelights!, -0.45, bottom + 0.09, 1.33));
+      root.add(box(0.12, 0.08, 0.02, m.brakelights!, 0.45, bottom + 0.09, 1.33));
+      m.driverSeat = new THREE.Vector3(0, bottom + 0.35, -0.6);
+      m.driverPose = "pedal";
+      m.exitSide = new THREE.Vector3(-1.15, 0, -0.55);
       break;
     }
     case "bus": {
@@ -324,7 +354,7 @@ export function buildModel(kind: VehicleKind, seed = Math.random() * 1e6): Vehic
   ];
   const wy = -hy + 0.1 - spec.suspensionRest;
   for (const w of wheelsDef) {
-    const wh = tpl ? instantiateWheel(tpl) : wheel(spec.wheelRadius, kind === "rickshaw" ? 0.05 : kind === "cng" ? 0.16 : 0.24, kind === "rickshaw");
+    const wh = tpl ? instantiateWheel(tpl) : wheel(spec.wheelRadius, isPedal(kind) ? 0.05 : kind === "cng" ? 0.16 : 0.24, isPedal(kind));
     wh.position.set(w.x, wy, w.z);
     root.add(wh);
     m.wheels!.push(wh);

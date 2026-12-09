@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type RAPIER from "@dimforge/rapier3d-compat";
 import type { PhysicsWorld } from "../physics/world";
-import { SPECS, yawQuat, type VehicleKind } from "../physics/vehicle";
+import { isPedal, SPECS, yawQuat, type VehicleKind } from "../physics/vehicle";
 import type { City, Signal } from "../world/city";
 import { MAJOR_TYPES, type GEdge } from "../world/roadgraph";
 import { VehicleEntity } from "../entities/vehicles";
@@ -33,14 +33,14 @@ export interface Obstacle {
 }
 
 const DAY_MIX: [VehicleKind, number][] = [
-  ["rickshaw", 30], ["cng", 24], ["sedan", 16], ["bus", 12], ["microbus", 10], ["police", 3], ["truck", 1],
+  ["rickshaw", 30], ["cng", 24], ["sedan", 16], ["bus", 12], ["microbus", 10], ["rickshaw_van", 6], ["police", 3], ["truck", 1],
 ];
 const NIGHT_MIX: [VehicleKind, number][] = [
-  ["rickshaw", 18], ["cng", 20], ["sedan", 14], ["bus", 8], ["microbus", 8], ["police", 4], ["truck", 22],
+  ["rickshaw", 18], ["cng", 20], ["sedan", 14], ["bus", 8], ["microbus", 8], ["rickshaw_van", 8], ["police", 4], ["truck", 22],
 ];
 /** Lanes and gullies are rickshaw country, with a few CNGs and cars squeezing through. */
-const LANE_MIX: [VehicleKind, number][] = [["rickshaw", 62], ["cng", 22], ["sedan", 8], ["microbus", 6], ["police", 2]];
-const CRUISE: Partial<Record<VehicleKind, number>> = { rickshaw: 4.2, cng: 10, bus: 11, truck: 12 };
+const LANE_MIX: [VehicleKind, number][] = [["rickshaw", 56], ["cng", 22], ["rickshaw_van", 8], ["sedan", 8], ["microbus", 6], ["police", 2]];
+const CRUISE: Partial<Record<VehicleKind, number>> = { rickshaw: 4.2, rickshaw_van: 3.6, cng: 10, bus: 11, truck: 12 };
 const NO_RICKSHAW = new Set(["trunk", "motorway", "trunk_link", "motorway_link", "primary"]);
 
 export class Traffic {
@@ -64,7 +64,7 @@ export class Traffic {
     const roads = this.city.data.roads;
     return (e: GEdge) => {
       const t = roads[e.road].t;
-      if (kind === "rickshaw") return !NO_RICKSHAW.has(t);
+      if (isPedal(kind)) return !NO_RICKSHAW.has(t);
       if (kind === "bus" || kind === "truck") return t !== "service" && t !== "living_street" && t !== "residential";
       return t !== "service" || kind === "cng";
     };
@@ -101,7 +101,7 @@ export class Traffic {
     if (this.cars.some((c) => Math.abs(c.ent.position.x - hit.x) < 9 && Math.abs(c.ent.position.z - hit.z) < 9)) return null;
     const spec = SPECS[kind];
     const ent = new VehicleEntity(spec, this.scene);
-    ent.setDriver(kind === "rickshaw" ? "rickshawalla" : kind === "police" ? "police" : "driver");
+    ent.setDriver(isPedal(kind) ? "rickshawalla" : kind === "police" ? "police" : "driver");
     this.addPassengers(ent, kind);
     const [hx, hy, hz] = spec.halfExtents;
     const ride = hy - 0.1 + spec.suspensionRest + spec.wheelRadius;
@@ -112,7 +112,7 @@ export class Traffic {
     // Bangladesh drives on the LEFT; one-ways use the whole carriageway
     const offset = road.o
       ? (this.rnd() - 0.5) * Math.max(0, hit.edge.width - hx * 2 - 0.6)
-      : Math.max(0.3, kind === "rickshaw" ? half - hx - 0.2 : Math.min(half - hx - 0.4, half / 2 + 0.3));
+      : Math.max(0.3, isPedal(kind) ? half - hx - 0.2 : Math.min(half - hx - 0.4, half / 2 + 0.3));
     const car: TrafficCar = {
       ent, body, edge: hit.edge, t: hit.t, speed: 0,
       cruise: Math.min(hit.edge.speed, CRUISE[kind] ?? 99) * (0.8 + this.rnd() * 0.4),

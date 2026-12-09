@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { createPhysics, type PhysicsWorld } from "../physics/world";
-import { SPECS, type VehicleKind } from "../physics/vehicle";
+import { isPedal, SPECS, type VehicleKind } from "../physics/vehicle";
 import { City, type Quality } from "../world/city";
 import { Sky } from "../world/sky";
 import { loadLandmarks } from "../world/landmarks";
@@ -385,7 +385,7 @@ export class Game implements MissionHost {
     const lx = e.dz, lz = -e.dx;
     const yaw = Math.atan2(-e.dx, -e.dz);
     const side = e.width / 2 + 0.2;
-    const kinds: VehicleKind[] = ["cng", "sedan", "rickshaw"];
+    const kinds: VehicleKind[] = ["cng", "sedan", "rickshaw", "rickshaw_van"];
     kinds.forEach((k, i) => {
       const d = 5 + i * 7;
       this.spawnVehicle(k, hit.x + e.dx * d + lx * side, hit.z + e.dz * d + lz * side, yaw);
@@ -565,7 +565,8 @@ export class Game implements MissionHost {
     this.scene.remove(c.root);
     c.root.removeFromParent();
     const seat = v.model.driverSeat.clone();
-    if (v.spec.kind === "rickshaw" || v.spec.kind === "cng") seat.set(0, seat.y + (v.spec.kind === "rickshaw" ? 0.25 : 0), seat.z + (v.spec.kind === "rickshaw" ? 1.1 : 0.85));
+    if (v.spec.kind === "rickshaw_van") seat.set(0, -v.spec.halfExtents[1] + 0.16, 0.22); // up on the sacks
+    else if (v.spec.kind === "rickshaw" || v.spec.kind === "cng") seat.set(0, seat.y + (v.spec.kind === "rickshaw" ? 0.25 : 0), seat.z + (v.spec.kind === "rickshaw" ? 1.1 : 0.85));
     else seat.x = -seat.x;
     c.pose = "sit";
     c.root.position.copy(seat);
@@ -907,7 +908,7 @@ export class Game implements MissionHost {
     this.audio.crash(Math.min(1, dv / 14));
     this.rig.addShake(Math.min(1, dv / 10));
     this.particles.sparks(v.position.clone().add(v.forward().multiplyScalar(v.spec.halfExtents[2])), Math.min(24, Math.round(dv * 2)));
-    if (v.spec.kind === "rickshaw" || v.spec.kind === "cng") {
+    if (isPedal(v.spec.kind) || v.spec.kind === "cng") {
       this.player.damage((dv - 3.2) * 2.5);
       this.hud.damageFlash(0.3);
     } else if (dv > 9) this.player.damage((dv - 9) * 2);
@@ -1297,7 +1298,7 @@ export class Game implements MissionHost {
         const driver = ent.driver;
         const out = ent.model.root.localToWorld(ent.model.exitSide.clone());
         ent.setDriver(null);
-        if (driver) this.peds.addEjected(driver, out, ent.isPolice ? "police" : ent.spec.kind === "rickshaw" ? "rickshawalla" : "driver");
+        if (driver) this.peds.addEjected(driver, out, ent.isPolice ? "police" : isPedal(ent.spec.kind) ? "rickshawalla" : "driver");
         ent.model.root.position.y += 0.15;
         ent.enablePhysics(this.phys);
         this.vehicles.push(ent);
