@@ -188,7 +188,8 @@ export class CityMap {
     const seen = new Set<string>();
     this.data.roads.forEach((r) => {
       const rk = rank(r.t);
-      if (!r.n || rk < 2 || r.p.length < 4) return;
+      const text = r.n || r.bn;
+      if (!text || rk < 2 || r.p.length < 4) return;
       let best = 0, bi = 0;
       for (let i = 0; i + 3 < r.p.length; i += 2) {
         const l = Math.hypot(r.p[i + 2] - r.p[i], r.p[i + 3] - r.p[i + 1]);
@@ -197,10 +198,10 @@ export class CityMap {
       if (best < 45) return;
       // one label per name per ~600 m neighbourhood is plenty
       const mx = (r.p[bi] + r.p[bi + 2]) / 2, mz = (r.p[bi + 1] + r.p[bi + 3]) / 2;
-      const key = `${r.n}|${Math.round(mx / 600)}|${Math.round(mz / 600)}`;
+      const key = `${text}|${Math.round(mx / 600)}|${Math.round(mz / 600)}`;
       if (seen.has(key)) return;
       seen.add(key);
-      this.roadLabels.push({ box: bbox(r.p), text: r.n, rank: rk, x0: r.p[bi], z0: r.p[bi + 1], x1: r.p[bi + 2], z1: r.p[bi + 3] });
+      this.roadLabels.push({ box: bbox(r.p), text, rank: rk, x0: r.p[bi], z0: r.p[bi + 1], x1: r.p[bi + 2], z1: r.p[bi + 3] });
     });
     this.roadLabels.sort((a, b) => b.rank - a.rank);
   }

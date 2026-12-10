@@ -162,7 +162,7 @@ export class RoadGraph {
   }
 
   roadNameAt(x: number, z: number, maxDist = 30): { en: string; bn: string } | null {
-    const hit = this.nearestEdge(x, z, (e) => !!this.roads[e.road].n, 1);
+    const hit = this.nearestEdge(x, z, (e) => !!(this.roads[e.road].n || this.roads[e.road].bn), 1);
     if (!hit || hit.dist > maxDist) return null;
     const r = this.roads[hit.edge.road];
     return { en: r.n, bn: r.bn };

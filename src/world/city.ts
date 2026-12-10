@@ -7,6 +7,7 @@ import * as T from "./textures";
 import { RoadGraph, MAJOR_TYPES, type GEdge, type GNode, type RoadIn } from "./roadgraph";
 import { registerPlaces } from "./places";
 import { clearLandmarkGrounds, landmarkOfFootprint, PLACED } from "./landmarks";
+import { tidyRoadNames } from "./roadnames";
 import { fillerFor, type Filler } from "./filler";
 import { bbox, ringDist, splitRuns, tileKey, tileOf, tileSeed, tilesAround, type Box } from "./tiles";
 
@@ -194,6 +195,7 @@ export class City {
   ): Promise<City> {
     progress(0.02, "Loading the map of Dhaka");
     const data = clearLandmarkGrounds((await (await fetch(url)).json()) as MapIndex);
+    tidyRoadNames(data.roads);
     progress(0.12, `Linking ${data.roads.length.toLocaleString()} roads`);
     await yieldFrame();
     const city = new City(data, url, phys, quality);
