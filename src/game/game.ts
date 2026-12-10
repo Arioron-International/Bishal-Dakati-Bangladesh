@@ -1235,13 +1235,13 @@ export class Game implements MissionHost {
     if (d.en !== this.lastDistrict) {
       this.lastDistrict = d.en;
       const road = this.city.graph.roadNameAt(ppos.x, ppos.z);
-      this.hud.area(d.en, d.bn, road ? `${road.en}${road.bn ? " · " + road.bn : ""}` : "");
+      this.hud.area(d.en, d.bn, road ? [road.en, road.bn].filter(Boolean).join(" · ") : "");
     }
     this.streetTimer -= dt;
     if (this.streetTimer <= 0) {
       this.streetTimer = 1;
       const road = this.city.graph.roadNameAt(ppos.x, ppos.z);
-      const s = road ? `${road.en}${road.bn ? " · " + road.bn : ""}` : "";
+      const s = road ? [road.en, road.bn].filter(Boolean).join(" · ") : "";
       if (s && s !== this.lastStreet) {
         this.lastStreet = s;
         this.hud.street(s);
