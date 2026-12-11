@@ -129,8 +129,11 @@ export class Player {
     }
     this.char.pose = "walk";
     this.char.speed = speed;
-    this.char.update(dt);
+    // the head follows where the camera looks (up to what a neck allows), which is what makes strafing and idling read as alive
+    this.char.setLookTarget(this.pos.x + fx * 12, this.pos.y + 1.5, this.pos.z + fz * 12);
+    // place the body first: Character reads the root's yaw to lean into turns and step on the spot
     this.syncVisual();
+    this.char.update(dt);
   }
 
   private syncVisual(): void {
@@ -145,6 +148,7 @@ export class Player {
 
   enterVehicle(v: VehicleEntity): void {
     this.vehicle = v;
+    this.char.clearLookTarget();
     this.collider.setEnabled(false);
     this.scene.remove(this.char.root);
     v.setDriver(null, this.char);
@@ -174,6 +178,7 @@ export class Player {
     const a = Math.min(this.armor, n * 0.7);
     this.armor -= a;
     this.health = Math.max(0, this.health - (n - a));
+    if (!this.vehicle && n > 0) this.char.hit(Math.min(1, 0.4 + n / 30));
   }
 }
 
