@@ -361,7 +361,7 @@ export class VehicleEntity {
   /** Lateral slip speed in m/s (sideways sliding), refreshed every sync. */
   slip = 0;
   private dmgShown = 0;
-  private dmgTints: { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; base: THREE.Color }[] | null = null;
+  private dmgTints: { mat: THREE.MeshStandardMaterial; base: THREE.Color }[] | null = null;
   private hood: THREE.Group | null = null;
 
   constructor(readonly spec: VehicleSpec, scene: THREE.Scene, seed?: number) {
@@ -393,6 +393,7 @@ export class VehicleEntity {
     if (this.physics) return this.physics;
     const p = this.model.root.position;
     this.physics = new Vehicle(phys, this.spec, { x: p.x, y: p.y + 0.3, z: p.z, yaw: this.yaw });
+    this.dmgShown = -1; // re-apply damage / lost wheel to the fresh body on the next sync
     return this.physics;
   }
 
@@ -476,17 +477,20 @@ export class VehicleEntity {
     // charring: clone paint materials once (the originals are shared across the fleet)
     if (dmg > 0.05 && !this.dmgTints) {
       this.dmgTints = [];
-      const seen = new Set<THREE.Material>();
+      const clones = new Map<THREE.Material, THREE.MeshStandardMaterial>();
       this.model.root.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh || mesh.userData.noDamage) return;
         const mat = mesh.material as THREE.MeshStandardMaterial;
-        if (Array.isArray(mat) || !mat.color || mat === this.model.headlights || mat === this.model.brakelights || mat.emissiveIntensity > 0.5 || seen.has(mat)) return;
+        if (Array.isArray(mat) || !mat.color || mat === this.model.headlights || mat === this.model.brakelights || mat.emissiveIntensity > 0.5) return;
         if (mat.metalness > 0.5 && mat.roughness < 0.2) return; // glass / chrome stays clean
-        seen.add(mat);
-        const own = mat.clone();
-        mesh.material = own;
-        this.dmgTints!.push({ mesh, mat: own, base: own.color.clone() });
+        let own = clones.get(mat);
+        if (!own) {
+          own = mat.clone();
+          clones.set(mat, own);
+          this.dmgTints!.push({ mat: own, base: own.color.clone() });
+        }
+        mesh.material = own; // every mesh sharing the original shares the clone
       });
     }
     if (this.dmgTints) for (const t of this.dmgTints) t.mat.color.copy(t.base).lerp(CHAR, 0.7 * dmg);
@@ -528,6 +532,14 @@ export class VehicleEntity {
 
   dispose(scene: THREE.Scene): void {
     scene.remove(this.model.root);
+    if (this.dmgTints) for (const t of this.dmgTints) t.mat.dispose();
+    this.dmgTints = null;
+    if (this.hood) {
+      const plate = this.hood.children[0] as THREE.Mesh;
+      plate.geometry.dispose();
+      (plate.material as THREE.Material).dispose();
+      this.hood = null;
+    }
     this.physics?.dispose();
     this.physics = null;
   }

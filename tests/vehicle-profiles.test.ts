@@ -60,6 +60,25 @@ describe("per-vehicle handling profiles", () => {
     }
   }, 120000);
 
+  it("braking distance is stable across step rates (slow-mo / 30 Hz / 120 Hz)", async () => {
+    const dists: number[] = [];
+    for (const dt of [1 / 30, 1 / 60, 1 / 120]) {
+      const phys = await createPhysics();
+      addGround(phys, 4000);
+      phys.world.timestep = dt;
+      const car = new Vehicle(phys, SPECS.sedan, { x: 0, y: 1.5, z: 0 });
+      const step = (input: DriveInput): void => { car.update(dt, input); phys.world.step(); };
+      for (let i = 0; i < 2 / dt; i++) step(IDLE);
+      while (car.speedKmh < 80) step({ ...IDLE, throttle: 1 });
+      const z0 = car.body.translation().z;
+      for (let i = 0; i < 6 / dt && car.speedKmh > 2; i++) step({ ...IDLE, throttle: -1 });
+      dists.push(Math.abs(car.body.translation().z - z0));
+      car.dispose();
+    }
+    const [lo, hi] = [Math.min(...dists), Math.max(...dists)];
+    expect(hi / lo, dists.map((d) => d.toFixed(1)).join(" / ")).toBeLessThan(1.35);
+  }, 60000);
+
   it("no vehicle rolls over on a violent left-right sweep at top speed", async () => {
     for (const kind of KINDS) {
       const phys = await world();

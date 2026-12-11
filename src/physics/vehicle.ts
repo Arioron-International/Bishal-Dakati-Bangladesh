@@ -133,7 +133,7 @@ export const SPECS: Record<VehicleKind, VehicleSpec> = {
 };
 
 const G = 9.81;
-/** Rapier wheel-brake units per (m/s^2 * kg): empirically ~1 per 44 for a stiff ray-cast chassis. */
+/** Rapier wheel-brake units per (m/s^2 * kg) at 60 Hz: empirically ~1/44. The brake is a per-step impulse cap, so it is also scaled by dt*60. */
 const BRAKE_K = 1 / 44;
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 
@@ -273,7 +273,7 @@ export class Vehicle {
       this.slipAngle = this.lateralSpeed = this.drift = 0;
       this.boosting = false;
       this.prevHandbrake = true;
-      this.holdParked();
+      this.holdParked(dt);
       controller.updateVehicle(dt);
       return;
     }
@@ -370,7 +370,7 @@ export class Vehicle {
     const rearSlip = base * h.rearGrip * (1 + lt) * (1 - (1 - h.driftGrip) * this.drift);
 
     // ---- brakes in Newtons, sized from the target deceleration
-    const brakeTotal = h.brakeDecel * spec.mass * BRAKE_K;
+    const brakeTotal = h.brakeDecel * spec.mass * BRAKE_K * (dt * 60);
     const frontShare = 0.62 / this.nFront;
     const rearShare = 0.38 / this.nRear;
     const rolling = input.throttle === 0 ? 0.05 * brakeTotal : 0;
@@ -446,8 +446,8 @@ export class Vehicle {
     }
   }
 
-  private holdParked(): void {
-    const b = Math.round((this.handling.brakeDecel * this.spec.mass * BRAKE_K) / this.nWheels);
+  private holdParked(dt: number): void {
+    const b = Math.round((this.handling.brakeDecel * this.spec.mass * BRAKE_K * dt * 60) / this.nWheels);
     for (let i = 0; i < this.nWheels; i++) {
       this.controller.setWheelEngineForce(i, 0);
       this.controller.setWheelSteering(i, 0);
