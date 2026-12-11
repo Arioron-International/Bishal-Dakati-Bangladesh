@@ -332,6 +332,8 @@ export function buildModel(kind: VehicleKind, seed = Math.random() * 1e6): Vehic
   return m as VehicleModel;
 }
 
+const CHAR = new THREE.Color(0x1a1a1a);
+
 /** A vehicle in the world: either physics-driven (player / parked) or kinematic (traffic). */
 const LEAN = new THREE.Euler();
 const LEAN_Q = new THREE.Quaternion();
@@ -346,12 +348,21 @@ export class VehicleEntity {
   sirenOn = false;
   isPolice: boolean;
   wanted = false; // stolen and seen
+  /** Slip angle in radians (+ = sliding right). */
+  slipAngle = 0;
+  /** 0..1 handbrake-drift engagement (tyre smoke / skid intensity). */
+  drift = 0;
+  /** True once health is low enough that the engine should smoke. */
+  smoking = false;
   private sirenT = 0;
   private leanRoll = 0;
   private leanPitch = 0;
   private prevFwd = 0;
   /** Lateral slip speed in m/s (sideways sliding), refreshed every sync. */
   slip = 0;
+  private dmgShown = 0;
+  private dmgTints: { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; base: THREE.Color }[] | null = null;
+  private hood: THREE.Group | null = null;
 
   constructor(readonly spec: VehicleSpec, scene: THREE.Scene, seed?: number) {
     this.model = buildModel(spec.kind, seed);
@@ -406,6 +417,9 @@ export class VehicleEntity {
       model.root.quaternion.set(r.x, r.y, r.z, r.w);
       this.applyLean(dt);
       const wy = -this.spec.halfExtents[1] + 0.1;
+      this.slipAngle = this.physics.slipAngle;
+      this.drift = this.physics.drift;
+      this.updateDamage();
       model.wheels.forEach((w, i) => {
         const s = this.physics!.wheelState(i);
         w.position.y = wy - s.suspensionLength;
@@ -450,6 +464,58 @@ export class VehicleEntity {
     this.leanPitch += (pitchT - this.leanPitch) * k;
     LEAN.set(this.leanPitch, 0, this.leanRoll);
     q.multiply(LEAN_Q.setFromEuler(LEAN));
+  }
+
+  /** Visible wreckage tied to health: charring, popped hood, smoke flag, a wheel torn off near death. */
+  private updateDamage(): void {
+    const dmg = Math.min(1, Math.max(0, 1 - this.health / 1000));
+    if (Math.abs(dmg - this.dmgShown) < 0.02 && !(dmg === 0 && this.dmgShown !== 0)) return;
+    this.dmgShown = dmg;
+    this.smoking = dmg > 0.65;
+    if (this.physics) this.physics.damage = dmg;
+    // charring: clone paint materials once (the originals are shared across the fleet)
+    if (dmg > 0.05 && !this.dmgTints) {
+      this.dmgTints = [];
+      const seen = new Set<THREE.Material>();
+      this.model.root.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh || mesh.userData.noDamage) return;
+        const mat = mesh.material as THREE.MeshStandardMaterial;
+        if (Array.isArray(mat) || !mat.color || mat === this.model.headlights || mat === this.model.brakelights || mat.emissiveIntensity > 0.5 || seen.has(mat)) return;
+        if (mat.metalness > 0.5 && mat.roughness < 0.2) return; // glass / chrome stays clean
+        seen.add(mat);
+        const own = mat.clone();
+        mesh.material = own;
+        this.dmgTints!.push({ mesh, mat: own, base: own.color.clone() });
+      });
+    }
+    if (this.dmgTints) for (const t of this.dmgTints) t.mat.color.copy(t.base).lerp(CHAR, 0.7 * dmg);
+    const kind = this.spec.kind;
+    if (dmg > 0.45 && (kind === "sedan" || kind === "police" || kind === "microbus")) {
+      if (!this.hood) {
+        const [hx, hy, hz] = this.spec.halfExtents;
+        const g = new THREE.Group();
+        g.position.set(0, hy * (kind === "microbus" ? 0.55 : 0.78), -hz * 0.28);
+        const len = hz * 0.62;
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(hx * 1.7, 0.05, len), new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.7, metalness: 0.4 }));
+        plate.position.z = -len / 2;
+        plate.userData.noDamage = true;
+        plate.castShadow = true;
+        g.add(plate);
+        this.model.root.add(g);
+        this.hood = g;
+      }
+      this.hood.visible = true;
+      this.hood.rotation.x = ((dmg - 0.45) / 0.55) * 0.85;
+    } else if (this.hood) this.hood.visible = false;
+    // a front wheel flies off at death's door
+    const first = this.model.wheels[0];
+    const gone = dmg > 0.92 && this.model.wheels.length >= 4;
+    if (first) first.visible = !gone;
+    if (this.physics) {
+      if (gone) this.physics.loseWheel(0);
+      else if (this.physics.isWheelLost(0)) this.physics.restoreWheel(0);
+    }
   }
 
   /** Spin wheels for kinematic traffic. */
