@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { RigBody, buildRigTemplate, rigKindFor } from "../src/entities/rig";
+import { BONE_COUNT, LodProbe, RigBody, buildRigTemplate, rigKindFor, skinWeightsFor } from "../src/entities/rig";
 
 /** A crude humanoid in a unit-height box: torso, head, two legs, two arms. */
 function dummyHuman(): THREE.Object3D {
@@ -58,9 +58,9 @@ describe("character rig", () => {
     const idx = tpl.geometry.getAttribute("skinIndex");
     for (let i = 0; i < w.count; i++) {
       expect(w.getX(i) + w.getY(i) + w.getZ(i) + w.getW(i)).toBeCloseTo(1, 4);
-      expect(idx.getX(i)).toBeLessThan(11);
+      expect(idx.getX(i)).toBeLessThan(BONE_COUNT);
     }
-    expect(tpl.inverses).toHaveLength(11);
+    expect(tpl.inverses).toHaveLength(BONE_COUNT);
   });
 
   it("moves the legs with the procedural joint angles", () => {
@@ -75,5 +75,65 @@ describe("character rig", () => {
     expect(right.rotation.x).toBeLessThan(-0.5);
     body.apply({ ...pose, pose: "sit", hipsDy: -0.4 }, 0.016);
     expect(body.bones[0].position.y).toBeLessThan(0.75);
+  });
+
+  it("blends skin weights across joints instead of snapping between bones", () => {
+    const body = new RigBody(buildRigTemplate("civ_casual", dummyHuman()), null);
+    const at = (name: string): number => body.bones.findIndex((b) => b.name === name);
+    const w = new Float32Array(BONE_COUNT);
+    const weights = (x: number, y: number): Float32Array => {
+      skinWeightsFor(x, y, w);
+      const sum = w.reduce((a, v) => a + v, 0);
+      return w.map((v) => v / sum);
+    };
+    // mid-thigh is rigid to the thigh, mid-shin to the shin, and the knee shares itself between the two
+    expect(weights(0.055, 0.3)[at("thighR")]).toBeGreaterThan(0.85);
+    expect(weights(0.055, 0.1)[at("shinR")]).toBeGreaterThan(0.85);
+    const knee = weights(0.055, 0.19);
+    expect(knee[at("thighR")]).toBeGreaterThan(0.25);
+    expect(knee[at("shinR")]).toBeGreaterThan(0.25);
+    // a vertex on the left side never follows the right leg, so the legs cannot web together
+    const left = weights(-0.05, 0.3);
+    expect(left[at("thighL")]).toBeGreaterThan(left[at("thighR")] * 4);
+    // elbows and the neck blend too
+    const elbow = weights(0.17, 0.61);
+    expect(elbow[at("armUR")]).toBeGreaterThan(0.25);
+    expect(elbow[at("armLR")]).toBeGreaterThan(0.25);
+    const neck = weights(0, 0.82);
+    expect(neck[at("neck")]).toBeGreaterThan(0.3);
+  });
+
+  it("plants the feet: they counter-rotate the legs so a stance foot stays level", () => {
+    const body = new RigBody(buildRigTemplate("civ_casual", dummyHuman()), null);
+    const pose = { legL: 0, legR: 0, armLx: 0, armRx: 0, armLz: 0, armRz: 0, hipsDy: 0, speed: 3, pose: "walk" };
+    body.apply({ ...pose, legL: 0.3, legR: -0.3 }, 0.016);
+    const rot = (n: string): number => body.bones.find((b) => b.name === n)!.rotation.x;
+    // leg L swings back (procedural +) so its foot is lifted: thigh + shin + foot nets close to a small toe-down
+    const sumL = rot("thighL") + rot("shinL") + rot("footL");
+    expect(Math.abs(sumL)).toBeLessThan(0.5);
+    const sumR = rot("thighR") + rot("shinR") + rot("footR");
+    expect(Math.abs(sumR)).toBeLessThan(0.5);
+  });
+
+  it("applies the new torso, head and punch controls without producing NaN", () => {
+    const body = new RigBody(buildRigTemplate("civ_casual", dummyHuman()), null);
+    body.apply({
+      legL: 0.2, legR: -0.2, armLx: 0.3, armRx: -0.3, armLz: 0, armRz: 0, hipsDy: 0, speed: 4, pose: "walk",
+      lean: 0.15, roll: 0.1, twist: 0.2, shift: 0.5, breath: 1, headYaw: 0.8, headPitch: 0.2, punch: 1, punchExt: 1, flinch: 0.5,
+    }, 0.016);
+    for (const b of body.bones) {
+      expect(Number.isFinite(b.matrix.elements.reduce((a, v) => a + v, 0))).toBe(true);
+    }
+    const head = body.bones.find((b) => b.name === "head")!;
+    expect(head.rotation.y).toBeGreaterThan(0.3); // looking left
+  });
+
+  it("only reports a mesh as unseen once a renderer has drawn it and then stopped", () => {
+    const probe = new LodProbe();
+    expect(probe.seen(1e9)).toBe(true); // never drawn: do not skip (first frame, headless)
+    probe.rendered = true;
+    probe.seenAt = 1000;
+    expect(probe.seen(1100)).toBe(true);
+    expect(probe.seen(1500)).toBe(false);
   });
 });
