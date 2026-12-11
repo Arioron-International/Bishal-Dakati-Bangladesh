@@ -977,7 +977,7 @@ export class Game implements MissionHost {
     const pv = this.player.vehicle;
     this.audio.update(rawDt, {
       engine: this.state === "playing" && pv ? pv.spec.kind : null,
-      rpm: pv?.physics ? Math.min(1, pv.physics.speedKmh / pv.spec.topSpeed) : 0,
+      rpm: pv?.physics ? pv.physics.rpm : 0,
       throttle: Math.abs(this.drive.throttle),
       rain: this.sky.rain,
       siren: this.police.units.length ? Math.max(0, 1 - Math.min(...this.police.units.map((u) => u.ent.position.distanceTo(this.playerPos))) / 160) : 0,
@@ -1406,7 +1406,13 @@ export class Game implements MissionHost {
         w = { ent: v, burn: 0, dead: false };
         this.wrecks.set(v, w);
       }
-      if (!w) continue;
+      if (!w) {
+        // badly damaged but not yet burning: a trail of engine smoke
+        if (v.smoking && Math.random() < dt * 6) {
+          this.particles.smoke(v.position.clone().add(v.forward().multiplyScalar(v.spec.halfExtents[2] * 0.8)).setY(v.position.y + v.spec.halfExtents[1]), 0.5);
+        }
+        continue;
+      }
       const hood = v.position.clone().add(v.forward().multiplyScalar(v.spec.halfExtents[2] * 0.8)).setY(v.position.y + v.spec.halfExtents[1]);
       if (!w.dead) {
         if (Math.random() < dt * (v.health < 150 ? 25 : 10)) this.particles.smoke(hood, v.health < 150 ? 0.9 : 0.3);
@@ -1429,6 +1435,7 @@ export class Game implements MissionHost {
     let strength = 0;
     if (kmh > 14 && slide > 3.2) strength = Math.min(1, (slide - 2.4) / 5);
     if (handbrake && kmh > 14) strength = Math.max(strength, 0.85);
+    if (v.drift > 0.3 && kmh > 14) strength = Math.max(strength, v.drift);
     const wheels = v.model.wheels;
     phys.wheels.forEach((def, i) => {
       if (def.front) return;
