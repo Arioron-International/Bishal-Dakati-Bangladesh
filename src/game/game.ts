@@ -168,7 +168,7 @@ export class Game implements MissionHost {
     r.setSize(innerWidth, innerHeight);
     r.shadowMap.enabled = q.shadows;
     r.shadowMap.type = THREE.PCFShadowMap;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMapping = THREE.NeutralToneMapping; // keeps albedo hues (ACES washed the noon haze out); the grade pass adds the warmth
     r.toneMappingExposure = 1.1;
     r.outputColorSpace = THREE.SRGBColorSpace;
     document.body.appendChild(r.domElement);
@@ -187,10 +187,10 @@ export class Game implements MissionHost {
     this.cityMap = new CityMap(this.city.data, `${import.meta.env.BASE_URL}world/dhaka/`);
     this.loading.progress(0.93, "Waking up the city");
     await frame();
-    this.sky = new Sky(this.scene, this.settings.quality);
+    this.sky = new Sky(this.scene, this.settings.quality, r);
     this.headlight = new THREE.SpotLight(0xfff4d6, 0, 85, 0.56, 0.65, 1.25);
     this.scene.add(this.headlight, this.headlight.target);
-    this.post = new Post(r, this.scene, this.camera, q.post);
+    this.post = new Post(r, this.scene, this.camera, q.post, this.settings.quality, this.sky);
     this.rig = new CameraRig(this.camera, this.phys);
     this.player = new Player(this.scene, this.phys, SPOTS.start);
     this.traffic = new Traffic(this.scene, this.phys, this.city, this.audio);
@@ -1217,6 +1217,7 @@ export class Game implements MissionHost {
 
     // ---------------------------------------------------------------- camera / world / hud
     const lookBack = input.down("KeyC");
+    this.sky.shadowRadius = pv ? 90 : 48; // tighter shadow frustum on foot = crisper contact shadows
     if (pv) this.rig.updateVehicle(rawDt, pv, lookBack);
     else this.rig.updateOnFoot(rawDt, player.pos, input.sprint());
     this.sky.update(dt, this.camera.position, true);
