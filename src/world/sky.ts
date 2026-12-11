@@ -282,7 +282,7 @@ export class Sky {
     this.sun.target.position.copy(this.snapped);
     this.sun.color.copy(sunCol);
     this.sun.intensity = sunI;
-    this.hemi.intensity = hemiI;
+    this.hemi.intensity = hemiI * (1 + 0.25 * (1 - this.night));
     // Keep broad surfaces cool under moonlight; individual lamps and windows provide the warmth.
     // by day the dust haze bounces warm light; at night the sky fill turns cool
     this.hemi.color.copy(this.top).lerp(new THREE.Color(0xf0e2c6), 0.45 * (1 - this.night)).lerp(new THREE.Color(0xc8dcff), this.night * 0.7);
