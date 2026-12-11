@@ -23,6 +23,8 @@ export class CameraRig {
   private hoodView = false;
   private readonly ray: InstanceType<PhysicsWorld["rapier"]["Ray"]>;
   private first = true;
+  private aheadFwd = 0;
+  private aheadSide = 0;
 
   constructor(readonly camera: THREE.PerspectiveCamera, private readonly phys: PhysicsWorld) {
     this.ray = new phys.rapier.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
@@ -117,7 +119,16 @@ export class CameraRig {
     let desired = target.clone().add(off);
     desired.y = Math.max(0.5, desired.y);
     desired = this.collide(target, desired, v.physics?.body.collider(0));
-    this.apply(dt, desired, target, 62 + Math.min(speed, 140) * 0.12, 10);
+    // look where the car is going: further ahead with speed, and into the bend while turning
+    const yawRate = v.physics ? v.physics.body.angvel().y : 0;
+    const fwd = v.forward();
+    const k = Math.min(1, dt * 2.5);
+    this.aheadFwd += (Math.min(speed, 120) * 0.045 - this.aheadFwd) * k;
+    this.aheadSide += (THREE.MathUtils.clamp(-yawRate * 2.2, -3, 3) - this.aheadSide) * k;
+    const aim = target.clone().addScaledVector(fwd, this.aheadFwd);
+    aim.x += -fwd.z * this.aheadSide;
+    aim.z += fwd.x * this.aheadSide;
+    this.apply(dt, desired, aim, 62 + Math.min(speed, 140) * 0.12, 10);
   }
 
   /** Free cinematic camera (menu flyover, cutscenes). */

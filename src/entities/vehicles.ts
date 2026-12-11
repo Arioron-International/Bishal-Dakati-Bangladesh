@@ -333,6 +333,9 @@ export function buildModel(kind: VehicleKind, seed = Math.random() * 1e6): Vehic
 }
 
 /** A vehicle in the world: either physics-driven (player / parked) or kinematic (traffic). */
+const LEAN = new THREE.Euler();
+const LEAN_Q = new THREE.Quaternion();
+
 export class VehicleEntity {
   readonly model: VehicleModel;
   physics: Vehicle | null = null;
@@ -344,6 +347,11 @@ export class VehicleEntity {
   isPolice: boolean;
   wanted = false; // stolen and seen
   private sirenT = 0;
+  private leanRoll = 0;
+  private leanPitch = 0;
+  private prevFwd = 0;
+  /** Lateral slip speed in m/s (sideways sliding), refreshed every sync. */
+  slip = 0;
 
   constructor(readonly spec: VehicleSpec, scene: THREE.Scene, seed?: number) {
     this.model = buildModel(spec.kind, seed);
@@ -396,6 +404,7 @@ export class VehicleEntity {
       const r = this.physics.body.rotation();
       model.root.position.set(t.x, t.y, t.z);
       model.root.quaternion.set(r.x, r.y, r.z, r.w);
+      this.applyLean(dt);
       const wy = -this.spec.halfExtents[1] + 0.1;
       model.wheels.forEach((w, i) => {
         const s = this.physics!.wheelState(i);
@@ -418,6 +427,29 @@ export class VehicleEntity {
       this.driver.speed = this.physics ? this.physics.speedKmh / 3.6 : 3;
       this.driver.update(dt);
     }
+  }
+
+  /** Arcade weight transfer on top of the physics pose: roll out of corners, dive under braking, squat on launch. */
+  private applyLean(dt: number): void {
+    const phys = this.physics!;
+    const av = phys.body.angvel();
+    const lv = phys.body.linvel();
+    const q = this.model.root.quaternion;
+    // local lateral velocity (slip) and forward speed
+    const rx = 1 - 2 * (q.y * q.y + q.z * q.z), rz = 2 * (q.x * q.z - q.y * q.w);
+    this.slip = lv.x * rx + lv.z * rz;
+    const fwd = phys.forwardSpeed; // negative = forward
+    const accel = dt > 1e-4 ? (fwd - this.prevFwd) / dt : 0;
+    this.prevFwd = fwd;
+    const speed = Math.abs(fwd);
+    const size = this.spec.kind === "bus" || this.spec.kind === "truck" ? 1.35 : this.spec.kind === "rickshaw" ? 1.6 : 1;
+    const rollT = -THREE.MathUtils.clamp(av.y * speed * 0.0042, -0.05, 0.05) * size;
+    const pitchT = -THREE.MathUtils.clamp(accel * 0.0032, -0.035, 0.03) * size;
+    const k = Math.min(1, dt * 6);
+    this.leanRoll += (rollT - this.leanRoll) * k;
+    this.leanPitch += (pitchT - this.leanPitch) * k;
+    LEAN.set(this.leanPitch, 0, this.leanRoll);
+    q.multiply(LEAN_Q.setFromEuler(LEAN));
   }
 
   /** Spin wheels for kinematic traffic. */

@@ -35,14 +35,22 @@ export class Sky {
   private readonly rainPos: Float32Array;
   private flash = 0;
   private weatherTimer = 120;
+  private readonly envScene = new THREE.Scene();
+  private envDome: THREE.Mesh | null = null;
+  private pmrem: THREE.PMREMGenerator | null = null;
+  private envTarget: THREE.WebGLRenderTarget | null = null;
+  private envHours = -99;
+  private envRain = -1;
+  private readonly shadowSize: number;
   readonly top = new THREE.Color();
   readonly horizon = new THREE.Color();
   night = 0;
 
-  constructor(private readonly scene: THREE.Scene, quality: Quality) {
+  constructor(private readonly scene: THREE.Scene, quality: Quality, renderer?: THREE.WebGLRenderer) {
     scene.fog = new THREE.Fog(0xe0dcd0, 120, 850);
     this.sun.castShadow = quality !== "low";
     const size = { low: 1024, medium: 2048, high: 2048, ultra: 4096 }[quality];
+    this.shadowSize = size;
     this.sun.shadow.mapSize.set(size, size);
     const sc = this.sun.shadow.camera;
     sc.left = sc.bottom = -90;
@@ -103,6 +111,14 @@ export class Sky {
     this.dome.renderOrder = -10;
     this.dome.frustumCulled = false;
     scene.add(this.dome);
+    if (renderer && quality !== "low") {
+      // the same sky, baked into a reflection map: glossy paint, glass and wet roads reflect the real sky
+      this.pmrem = new THREE.PMREMGenerator(renderer);
+      this.envDome = new THREE.Mesh(this.dome.geometry, this.domeMat);
+      this.envDome.frustumCulled = false;
+      this.envScene.add(this.envDome);
+      scene.environmentIntensity = 0.32;
+    }
 
     const sp: number[] = [];
     for (let i = 0; i < 1200; i++) {
@@ -123,6 +139,20 @@ export class Sky {
     this.rainLines = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xaab4c0, transparent: true, opacity: 0, depthWrite: false }));
     this.rainLines.frustumCulled = false;
     scene.add(this.rainLines);
+  }
+
+  /** Re-bake the reflection map when the sky has changed enough to notice (a few game minutes, or the weather). */
+  private refreshEnvironment(): void {
+    if (!this.pmrem || !this.envDome) return;
+    const hourGap = Math.min(Math.abs(this.hours - this.envHours), 24 - Math.abs(this.hours - this.envHours));
+    if (hourGap < 0.3 && Math.abs(this.rain - this.envRain) < 0.1 && this.flash < 0.2) return;
+    this.envHours = this.hours;
+    this.envRain = this.rain;
+    const old = this.envTarget;
+    this.envDome.position.set(0, 0, 0);
+    this.envTarget = this.pmrem.fromScene(this.envScene, 0.02, 1, 2000);
+    this.scene.environment = this.envTarget.texture;
+    old?.dispose();
   }
 
   private resetDrop(i: number, y: number): void {
@@ -183,11 +213,19 @@ export class Sky {
     const ang = ((this.hours - 6) / 12) * Math.PI;
     const dir = new THREE.Vector3(Math.cos(ang) * 0.8, Math.sin(ang), 0.35).normalize();
     if (dir.y < 0.08) dir.set(-dir.x, Math.max(0.35, -dir.y), dir.z).normalize(); // moon
-    this.sun.position.copy(center).addScaledVector(dir, 200);
-    this.sun.target.position.copy(center);
+    // snap the shadow frustum to whole shadow texels in light space so shadow edges don't crawl as you move
+    const texel = (this.sun.shadow.camera.right * 2) / this.shadowSize;
+    const lr = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize();
+    const lu = new THREE.Vector3().crossVectors(dir, lr);
+    const cx = center.dot(lr), cy = center.dot(lu);
+    const snapped = center.clone()
+      .addScaledVector(lr, Math.round(cx / texel) * texel - cx)
+      .addScaledVector(lu, Math.round(cy / texel) * texel - cy);
+    this.sun.position.copy(snapped).addScaledVector(dir, 200);
+    this.sun.target.position.copy(snapped);
     this.sun.color.copy(sunCol);
     this.sun.intensity = sunI;
-    this.hemi.intensity = hemiI;
+    this.hemi.intensity = hemiI * (this.pmrem ? 0.85 + 0.15 * this.night : 1);
     // Keep broad surfaces cool under moonlight; individual lamps and windows provide the warmth.
     // by day the dust haze bounces warm light; at night the sky fill turns cool
     this.hemi.color.copy(this.top).lerp(new THREE.Color(0xf0e2c6), 0.45 * (1 - this.night)).lerp(new THREE.Color(0xc8dcff), this.night * 0.7);
@@ -203,6 +241,7 @@ export class Sky {
     u.cover.value = 0.42 + this.rain * 0.45;
     this.dome.position.copy(center);
     this.stars.position.copy(center);
+    this.refreshEnvironment();
     (this.stars.material as THREE.PointsMaterial).opacity = this.night * (1 - this.rain);
 
     const fog = this.scene.fog as THREE.Fog;

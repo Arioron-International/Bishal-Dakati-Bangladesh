@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { checkPattern, printPattern } from "../world/textures";
+import { RigBody, rigKindFor, rigTemplate, type RigKind } from "./rig";
 
 export type Bottom = "pants" | "lungi" | "salwar" | "saree" | "burqa" | "panjabi";
 
@@ -45,7 +46,14 @@ function part(geo: THREE.BufferGeometry, m: THREE.Material, sx: number, sy: numb
   return mesh;
 }
 
-/** Procedural low-poly human with simple joint animation. Faces -z. */
+function tintFor(look: Look, kind: RigKind): number | null {
+  if (look.bottom === "burqa") return 0x5a5a5a;
+  if (kind === "police_npc" || typeof look.top !== "number") return null;
+  // let the clothing colour nudge the model's baked texture so a crowd isn't a row of clones
+  return new THREE.Color(0xffffff).lerp(new THREE.Color(look.top), 0.28).getHex();
+}
+
+/** Human with simple joint animation: a skinned 3D model when its GLB is loaded, otherwise a procedural low-poly body. Faces -z. */
 export class Character {
   readonly root = new THREE.Group();
   private readonly body = new THREE.Group();
@@ -57,6 +65,7 @@ export class Character {
   private readonly head = new THREE.Group();
   private phase = Math.random() * 10;
   private punchT = 0;
+  private readonly rig: RigBody | null = null;
   pose: Pose = "walk";
   speed = 0;
 
@@ -71,6 +80,13 @@ export class Character {
     this.body.scale.setScalar(h);
     this.hips.position.y = 0.95;
     this.body.add(this.hips);
+
+    const tpl = rigTemplate(rigKindFor(look));
+    if (tpl) {
+      this.rig = new RigBody(tpl, tintFor(look, tpl.kind));
+      this.body.add(this.rig.root);
+      return;
+    }
 
     for (const [leg, side] of [[this.legL, -1], [this.legR, 1]] as const) {
       leg.position.set(side * 0.1, 0, 0);
@@ -161,6 +177,21 @@ export class Character {
   }
 
   update(dt: number): void {
+    this.animate(dt);
+    if (this.rig) {
+      this.rig.apply(
+        {
+          legL: this.legL.rotation.x, legR: this.legR.rotation.x,
+          armLx: this.armL.rotation.x, armRx: this.armR.rotation.x,
+          armLz: this.armL.rotation.z, armRz: this.armR.rotation.z,
+          hipsDy: this.hips.position.y - 0.95, speed: this.speed, pose: this.pose,
+        },
+        dt,
+      );
+    }
+  }
+
+  private animate(dt: number): void {
     const { legL, legR, armL, armR, hips } = this;
     this.body.rotation.set(0, 0, 0);
     this.body.position.set(0, 0, 0);
@@ -201,8 +232,10 @@ export class Character {
         return;
       default: {
         const s = Math.min(this.speed, 7);
-        this.phase += dt * (1.5 + s * 1.9);
-        const amp = Math.min(1, s / 2.5) * (s > 4 ? 0.85 : 0.55);
+        // cadence follows speed so strides match the ground covered; swing widens smoothly into a run
+        this.phase += dt * (s < 0.15 ? 1.5 : 2.2 + s * 1.55);
+        const ease = Math.min(1, s / 1.2);
+        const amp = ease * (0.42 + 0.5 * THREE.MathUtils.smoothstep(s, 1.5, 6));
         legL.rotation.x = Math.sin(this.phase) * amp;
         legR.rotation.x = -Math.sin(this.phase) * amp;
         armL.rotation.x = -Math.sin(this.phase) * amp * 0.8;

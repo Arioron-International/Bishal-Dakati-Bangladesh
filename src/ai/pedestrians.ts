@@ -5,7 +5,6 @@ import { MAJOR_TYPES, walkable } from "../world/roadgraph";
 import { Character, randomLook, type NpcRole } from "../entities/character";
 import type { VehicleEntity } from "../entities/vehicles";
 import type { BarkKind } from "../content/barks";
-import { CIVILIAN_MODEL_KINDS, instantiateNpc, instantiateRickshawala, loadNpcModel, loadRickshawalaModel, type CivilianModelKind, type NpcModelKind } from "../world/models";
 
 export type PedState = "walk" | "cross" | "flee" | "knocked" | "chase" | "traffic" | "idle";
 
@@ -25,8 +24,6 @@ export interface Ped {
   cross?: THREE.Vector3;
   barkCD: number;
   down: boolean; // stays down (badly hurt)
-  glbMesh?: THREE.Object3D;
-  bobPhase?: number;
 }
 
 export interface PedEvent {
@@ -43,32 +40,7 @@ export class Pedestrians {
   private readonly rnd = Math.random;
   private readonly trafficPosts = new Set<number>();
 
-  constructor(private readonly scene: THREE.Scene, private readonly city: City) {
-    void loadRickshawalaModel();
-    void loadNpcModel("police_npc");
-    for (const k of CIVILIAN_MODEL_KINDS) void loadNpcModel(k);
-  }
-
-  private applyGlbMesh(ped: Ped, kind: NpcModelKind): void {
-    const clone = kind === "rickshawala" ? instantiateRickshawala() : instantiateNpc(kind);
-    if (!clone) return;
-    for (const child of ped.char.root.children) child.visible = false;
-    ped.char.root.add(clone);
-    ped.glbMesh = clone;
-    ped.bobPhase = this.rnd() * Math.PI * 2;
-  }
-
-  private attachRoleGlb(ped: Ped, kind: NpcModelKind): void {
-    const existing = kind === "rickshawala" ? instantiateRickshawala() : instantiateNpc(kind);
-    if (existing) {
-      this.applyGlbMesh(ped, kind);
-      return;
-    }
-    const loader = kind === "rickshawala" ? () => loadRickshawalaModel() : () => loadNpcModel(kind);
-    void loader().then(() => {
-      if (!ped.glbMesh && this.peds.includes(ped)) this.applyGlbMesh(ped, kind);
-    });
-  }
+  constructor(private readonly scene: THREE.Scene, private readonly city: City) {}
 
   private make(role: NpcRole, edge: GEdge, t: number, side: 1 | -1, state: PedState = "walk"): Ped {
     const char = new Character(randomLook(role));
@@ -78,27 +50,9 @@ export class Pedestrians {
       speed: role === "police" ? 5.5 : 1.1 + this.rnd() * 0.7,
       state, timer: 0, vel: new THREE.Vector3(), role, barkCD: 0, down: false,
     };
-    if (role === "rickshawalla" || role === "police") {
-      this.attachRoleGlb(ped, role === "rickshawalla" ? "rickshawala" : "police_npc");
-    } else if (role === "civilian") {
-      this.attachRoleGlb(ped, this.pickCivilianKind());
-    }
     this.placeOnEdge(ped);
     this.peds.push(ped);
     return ped;
-  }
-
-  private pickCivilianKind(): CivilianModelKind {
-    if (this.rnd() < 0.4) {
-      const k = this.rnd();
-      if (k < 0.35) return "civ_saree";
-      if (k < 0.55) return "civ_burqa";
-      return "civ_salwar";
-    }
-    const k = this.rnd();
-    if (k < 0.25) return "civ_panjabi";
-    if (k < 0.45) return "civ_lungi";
-    return "civ_casual";
   }
 
   private placeOnEdge(p: Ped): void {
@@ -305,18 +259,6 @@ export class Pedestrians {
       p.char.root.visible = vis;
       if (vis) {
         p.char.update(dt);
-        if (p.glbMesh) {
-          if (p.state === "knocked") {
-            p.glbMesh.position.set(0, 0.35, 0);
-            p.glbMesh.rotation.set(Math.PI / 2, 0, 0);
-          } else {
-            const moving = p.char.speed > 0.1;
-            if (moving) p.bobPhase = (p.bobPhase ?? 0) + dt * p.char.speed * 6.5;
-            const phase = p.bobPhase ?? 0;
-            p.glbMesh.position.set(0, moving ? Math.abs(Math.sin(phase)) * 0.06 : 0, 0);
-            p.glbMesh.rotation.set(moving ? 0.06 : 0, 0, moving ? Math.sin(phase) * 0.04 : 0);
-          }
-        }
       }
     }
   }
