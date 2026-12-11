@@ -9,13 +9,14 @@ import { resolve } from "node:path";
 // everything else is a landmark in public/models/landmarks/<name>.glb.
 const root = resolve(import.meta.dirname, "..");
 const VEHICLES = new Set(["sedan", "cng", "rickshaw", "bus", "microbus", "truck", "police"]);
+const PROPS = new Set(["motorbike", "tea_stall", "dumpster", "bench"]);
 const HELPERS = new Set(["lib", "preview", "heritage_lib"]);
 const MODELS = readdirSync(resolve(root, "tools/blender"))
   .filter((f) => f.endsWith(".py"))
   .map((f) => f.slice(0, -3))
   .filter((n) => !HELPERS.has(n))
   .sort();
-const OUT = Object.fromEntries(MODELS.map((n) => [n, VEHICLES.has(n) ? `${n}.glb` : `landmarks/${n}.glb`]));
+const OUT = Object.fromEntries(MODELS.map((n) => [n, VEHICLES.has(n) ? `${n}.glb` : PROPS.has(n) ? `props/${n}.glb` : `landmarks/${n}.glb`]));
 const want = process.argv.slice(2).length ? process.argv.slice(2) : MODELS;
 
 function blender() {
@@ -27,6 +28,7 @@ function blender() {
 
 const [cmd, ...pre] = blender();
 mkdirSync(resolve(root, "public/models/landmarks"), { recursive: true });
+mkdirSync(resolve(root, "public/models/props"), { recursive: true });
 for (const name of want) {
   if (!MODELS.includes(name)) throw new Error(`unknown model ${name} (have: ${MODELS.join(", ")})`);
   const out = execFileSync(cmd, [...pre, "-b", "--factory-startup", "--python", resolve(root, `tools/blender/${name}.py`), "--", resolve(root, `public/models/${OUT[name]}`)], { encoding: "utf8" });

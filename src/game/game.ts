@@ -6,6 +6,7 @@ import { Sky } from "../world/sky";
 import { loadLandmarks } from "../world/landmarks";
 import { loadVehicleModels } from "../world/models";
 import { loadRigModels } from "../entities/rig";
+import { loadPropModels } from "../world/props";
 import { SPOTS, districtAt } from "../world/places";
 import { Post } from "../core/post";
 import { Input, type DriveInput } from "../core/input";
@@ -182,6 +183,7 @@ export class Game implements MissionHost {
     this.loading.show();
     this.loading.progress(0.01, "Starting physics");
     this.phys = await createPhysics();
+    await loadPropModels(import.meta.env.BASE_URL); // before the city, whose first tiles place them
     this.city = await City.load(`${import.meta.env.BASE_URL}world/dhaka/index.json`, this.scene, this.phys, this.settings.quality, SPOTS.start, (f, l) => this.loading.progress(0.05 + f * 0.8, l));
     this.loading.progress(0.86, "Painting the rickshaws");
     await loadVehicleModels(import.meta.env.BASE_URL, (f) => this.loading.progress(0.86 + f * 0.01, "Painting the rickshaws"));
