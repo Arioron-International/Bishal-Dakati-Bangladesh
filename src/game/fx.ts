@@ -243,3 +243,68 @@ export class Tracers {
     }
   }
 }
+
+
+/** Rubber left on the road: a ring of ribbon segments, one trail per wheel, oldest overwritten first. */
+export class SkidMarks {
+  private readonly pos: Float32Array;
+  private readonly alpha: Float32Array;
+  private readonly geo = new THREE.BufferGeometry();
+  private readonly mesh: THREE.Mesh;
+  private head = 0;
+  private readonly last = new Map<string, { x: number; y: number; z: number }>();
+
+  constructor(scene: THREE.Scene, private readonly max = 900) {
+    this.pos = new Float32Array(max * 4 * 3);
+    this.alpha = new Float32Array(max * 4);
+    const idx: number[] = [];
+    for (let i = 0; i < max; i++) idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3);
+    this.geo.setIndex(idx);
+    this.geo.setAttribute("position", new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    this.geo.setAttribute("alpha", new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+      vertexShader: "attribute float alpha; varying float vA; void main(){ vA = alpha; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
+      fragmentShader: "varying float vA; void main(){ gl_FragColor = vec4(0.03, 0.03, 0.03, vA * 0.55); }",
+    });
+    this.mesh = new THREE.Mesh(this.geo, mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 2;
+    scene.add(this.mesh);
+  }
+
+  /** Extend the trail for `key` (e.g. "carId:wheel") to a new contact point, or end it when not skidding. */
+  mark(key: string, x: number, y: number, z: number, strength: number, halfWidth: number): void {
+    if (strength <= 0) {
+      this.last.delete(key);
+      return;
+    }
+    const prev = this.last.get(key);
+    this.last.set(key, { x, y, z });
+    if (!prev) return;
+    const dx = x - prev.x, dz = z - prev.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.25 || len > 6) return;
+    const nx = (-dz / len) * halfWidth, nz = (dx / len) * halfWidth;
+    const o = this.head * 12, a = this.head * 4;
+    const yy = y + 0.03, py = prev.y + 0.03;
+    this.pos.set([prev.x - nx, py, prev.z - nz, prev.x + nx, py, prev.z + nz, x - nx, yy, z - nz, x + nx, yy, z + nz], o);
+    const al = Math.min(1, strength);
+    this.alpha.set([al, al, al, al], a);
+    this.head = (this.head + 1) % this.max;
+    (this.geo.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
+    (this.geo.getAttribute("alpha") as THREE.BufferAttribute).needsUpdate = true;
+  }
+
+  clear(): void {
+    this.pos.fill(0);
+    this.alpha.fill(0);
+    this.last.clear();
+    (this.geo.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
+    (this.geo.getAttribute("alpha") as THREE.BufferAttribute).needsUpdate = true;
+  }
+}
