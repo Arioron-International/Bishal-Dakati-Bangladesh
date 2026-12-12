@@ -7,7 +7,7 @@ import * as T from "./textures";
 import { RoadGraph, MAJOR_TYPES, type GEdge, type GNode, type RoadIn } from "./roadgraph";
 import { registerPlaces } from "./places";
 import { clearLandmarkGrounds, landmarkOfFootprint, PLACED } from "./landmarks";
-import { propParts, type PropKind } from "./props";
+import { propParts, PROP_RULES, type PropKind } from "./props";
 import { fillerFor, type Filler } from "./filler";
 import { bbox, ringDist, splitRuns, tileKey, tileOf, tileSeed, tilesAround, type Box } from "./tiles";
 
@@ -172,6 +172,13 @@ export class City {
     this.graph = new RoadGraph(data.roads);
     this.fixed = phys.world.createRigidBody(phys.rapier.RigidBodyDesc.fixed());
     this.M = makeMaterials();
+    if (quality !== "low") {
+      // the albedo doubles as a height map: cracks, patches and grout read as relief under the sun
+      for (const [m, k] of [[this.M.asphalt, 1.4], [this.M.lane, 1.4], [this.M.paver, 3.2]] as const) {
+        m.bumpMap = m.map;
+        m.bumpScale = k;
+      }
+    }
     this.G = makeSharedGeometry();
     this.nightMats.push(...this.M.night);
     data.roads.forEach((r, road) => {
@@ -357,6 +364,11 @@ export class City {
       // pushed back in depth so roads, pavements and parks a few cm above never lose a depth tie to it
       new THREE.MeshStandardMaterial({ map: tex, roughness: 1, color: 0xbcc0c2, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }),
     );
+    if (this.quality !== "low") {
+      const gm = ground.material as THREE.MeshStandardMaterial;
+      gm.bumpMap = tex;
+      gm.bumpScale = 1.8;
+    }
     ground.rotation.x = -Math.PI / 2;
     ground.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
     ground.receiveShadow = true;
@@ -1051,28 +1063,26 @@ export class City {
   }
 
   /**
-   * Parked motorbikes, tea stalls, skips and benches along the footpaths of every road, minor lanes
-   * included. Uses its own seeded generator so the rest of the tile's layout (potholes, carts) is unchanged.
+   * Parked motorbikes and bicycles, tea stalls, skips, benches, bus shelters, hand pumps, cargo vans and
+   * transformers along the footpaths of every road, minor lanes included (rules in PROP_RULES). Uses its
+   * own seeded generator so the rest of the tile's layout (potholes, carts) is unchanged. The bulky ones
+   * add a box to the tile's collision mesh.
    */
   private buildProps(t: Tile, runs: Run[], inst: InstFn): void {
     if (!runs.length) return;
     const r = rng(tileSeed(t.i, t.j) ^ 0x5bd1e995);
     const low = this.quality === "low";
-    const mats: Record<PropKind, THREE.Matrix4[]> = { motorbike: [], tea_stall: [], dumpster: [], bench: [] };
-    // [kind, mean spacing on minor roads, on major roads, needs a footpath of its own]
-    const rules: [PropKind, number, number][] = [
-      ["motorbike", low ? 40 : 18, low ? 70 : 30],
-      ["tea_stall", low ? 0 : 95, low ? 0 : 140],
-      ["dumpster", low ? 0 : 80, low ? 0 : 110],
-      ["bench", low ? 0 : 0, low ? 0 : 75],
-    ];
+    const kinds = (Object.keys(PROP_RULES) as PropKind[]).filter((k) => !(low && PROP_RULES[k].skipLow) && propParts(k).length);
+    const mats = new Map<PropKind, THREE.Matrix4[]>(kinds.map((k) => [k, []]));
+    const solid: number[] = [], solidIdx: number[] = [];
     const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
     for (const run of runs) {
       const rd = this.data.roads[run.road];
       if (rd.t === "motorway" || rd.t.endsWith("_link")) continue;
       const major = MAJOR_TYPES.has(rd.t);
       const half = rd.w / 2;
-      const acc: number[] = rules.map(([, a, b]) => (major ? b : a) * r());
+      const gaps = kinds.map((k) => (major ? PROP_RULES[k].major : PROP_RULES[k].minor) * (low && k === "motorbike" ? 2.2 : 1));
+      const acc = gaps.map((g) => g * r());
       const p = run.p;
       for (let i = 0; i + 3 < p.length; i += 2) {
         const x1 = p[i], z1 = p[i + 1], x2 = p[i + 2], z2 = p[i + 3];
@@ -1082,35 +1092,46 @@ export class City {
         const lx = dz, lz = -dx;
         for (let dd = 0; dd < len; dd += 3) {
           const x = x1 + dx * dd, z = z1 + dz * dd;
-          for (let k = 0; k < rules.length; k++) {
-            const [kind, minor, maj] = rules[k];
-            const gap = major ? maj : minor;
-            if (!gap) continue;
+          for (let k = 0; k < kinds.length; k++) {
+            if (!gaps[k]) continue;
             acc[k] -= 3;
             if (acc[k] > 0) continue;
-            acc[k] = gap * (0.5 + r());
+            acc[k] = gaps[k] * (0.5 + r());
+            const kind = kinds[k], rule = PROP_RULES[kind];
             const side = r() < 0.5 ? 1 : -1;
-            const off = half + (kind === "tea_stall" ? 2.6 : kind === "dumpster" ? 1.8 : kind === "bench" ? 2.4 : 1.1 + r() * 0.5);
+            const off = half + rule.off + (kind === "motorbike" ? r() * 0.4 : 0);
             const px = x + lx * side * off, pz = z + lz * side * off;
             const near = this.graph.nearestEdge(px, pz, (e) => e.road !== run.road && !e.elev, 1);
-            if (near && near.dist < near.edge.width / 2 + 1.8) continue;
-            // face the road (-z is the front); bikes park along the kerb instead
-            const yaw = kind === "motorbike"
+            if (near && near.dist < near.edge.width / 2 + (rule.box ? 3 : 1.8)) continue;
+            const yaw = rule.face === "along"
               ? Math.atan2(-dx, -dz) + (r() < 0.5 ? 0 : Math.PI) + (r() - 0.5) * 0.4
               : Math.atan2(lx * side, lz * side);
             q.setFromAxisAngle(up, yaw);
-            const n = kind === "motorbike" ? 1 + ((r() * 3) | 0) : 1; // bikes are parked in clusters
+            const n = kind === "motorbike" || kind === "bicycle" ? 1 + ((r() * 3) | 0) : 1; // parked in clusters
             for (let c = 0; c < n; c++) {
               const o = c * 0.75;
-              mats[kind].push(new THREE.Matrix4().compose(v.set(px + dx * o, 0, pz + dz * o), q, s));
+              mats.get(kind)!.push(new THREE.Matrix4().compose(v.set(px + dx * o, 0, pz + dz * o), q, s));
+            }
+            if (rule.box) {
+              const [hx, hy, hz] = rule.box, c = Math.cos(yaw), sn = Math.sin(yaw), base = solid.length / 3;
+              for (const [ox, oy, oz] of [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1], [-1, 2, -1], [1, 2, -1], [1, 2, 1], [-1, 2, 1]]) {
+                const lxp = ox * hx, lzp = oz * hz;
+                solid.push(px + lxp * c + lzp * sn, oy * hy / 2, pz - lxp * sn + lzp * c);
+              }
+              for (const [a, b, d] of [[0, 1, 2], [0, 2, 3], [4, 6, 5], [4, 7, 6], [0, 4, 5], [0, 5, 1], [1, 5, 6], [1, 6, 2], [2, 6, 7], [2, 7, 3], [3, 7, 4], [3, 4, 0]]) solidIdx.push(base + a, base + b, base + d);
             }
           }
         }
       }
     }
-    for (const kind of Object.keys(mats) as PropKind[]) {
-      if (!mats[kind].length) continue;
-      for (const part of propParts(kind)) inst(part.geo, part.mat, mats[kind], true);
+    for (const [kind, ms] of mats) {
+      if (!ms.length) continue;
+      for (const part of propParts(kind)) inst(part.geo, part.mat, ms, true);
+    }
+    if (solid.length) {
+      const n = t.wallPos ? t.wallPos.length / 3 : 0;
+      t.wallPos = new Float32Array([...(t.wallPos ?? []), ...solid]);
+      t.wallIdx = new Uint32Array([...(t.wallIdx ?? []), ...solidIdx.map((i) => i + n)]);
     }
   }
 
