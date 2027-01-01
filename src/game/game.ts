@@ -1440,11 +1440,9 @@ export class Game implements MissionHost {
     if (kmh > 14 && slide > 3.2) strength = Math.min(1, (slide - 2.4) / 5);
     if (handbrake && kmh > 14) strength = Math.max(strength, 0.85);
     if (v.drift > 0.3 && kmh > 14) strength = Math.max(strength, v.drift);
-    const wheels = v.model.wheels;
-    phys.wheels.forEach((def, i) => {
-      if (def.front) return;
-      const w = wheels[i];
-      if (!w) return;
+    // by drawn wheel: a bike draws one for each pair of physics wheels
+    v.model.wheels.forEach((w, i) => {
+      if (phys.wheels[v.model.wheelOf?.[i] ?? i]?.front) return;
       w.getWorldPosition(WHEEL_POS);
       this.skids.mark(`${v.model.root.uuid}:${i}`, WHEEL_POS.x, WHEEL_POS.y - v.spec.wheelRadius, WHEEL_POS.z, strength, 0.14);
       if (strength > 0 && Math.random() < dt * 28 * strength) this.particles.smoke(WHEEL_POS.clone().setY(WHEEL_POS.y - v.spec.wheelRadius + 0.15), 0);
