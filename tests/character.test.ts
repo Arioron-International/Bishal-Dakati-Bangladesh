@@ -63,6 +63,17 @@ describe("character animation", () => {
     expect(inner(c).hips.position.y).toBeCloseTo(0.55, 2);
   });
 
+  it("puts legs and hands in front of the body when seated, pedalling or riding", () => {
+    for (const pose of ["sit", "pedal", "ride"] as const) {
+      const c = new Character(look);
+      c.pose = pose;
+      c.update(1 / 60);
+      // it faces -z, and a hanging limb turned by x points to -sin(x) along z
+      expect(-Math.sin(inner(c).legL.rotation.x), `${pose} leg`).toBeLessThan(-0.3);
+      expect(-Math.sin(inner(c).armR.rotation.x), `${pose} arm`).toBeLessThan(-0.7);
+    }
+  });
+
   it("topples with a bounce when knocked and gets back up", () => {
     const c = new Character(look);
     run(c, 0.2);
@@ -91,12 +102,12 @@ describe("character animation", () => {
     run(c, 0.3);
     const rest = inner(c).armR.rotation.x;
     c.punch();
-    let reach = 0;
+    let reach = 0; // how far in front (-z) a straight arm's hand gets: a hanging limb turned by x points to -sin(x)
     for (let i = 0; i < 12; i++) {
       c.update(1 / 60);
-      reach = Math.min(reach, inner(c).armR.rotation.x);
+      reach = Math.min(reach, -Math.sin(inner(c).armR.rotation.x));
     }
-    expect(reach).toBeLessThan(-1.2); // swung well forward
+    expect(reach).toBeLessThan(-0.9); // swung well forward
     run(c, 0.8);
     expect(Math.abs(inner(c).armR.rotation.x - rest)).toBeLessThan(0.3);
     expect(inner(c).hips.rotation.y).toBeCloseTo(0, 1);

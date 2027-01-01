@@ -35,7 +35,7 @@ export interface FreeRoamSaveData {
 type StoredFreeRoamSaveData = Omit<FreeRoamSaveData, "streetRaceWins" | "streetRaceBestSeconds" | "vehicle">
   & Partial<Pick<FreeRoamSaveData, "streetRaceWins" | "streetRaceBestSeconds" | "vehicle">>;
 
-const VEHICLE_KINDS: readonly VehicleKind[] = ["sedan", "cng", "rickshaw", "bus", "microbus", "truck", "police"];
+const VEHICLE_KINDS: readonly VehicleKind[] = ["sedan", "cng", "rickshaw", "bus", "microbus", "truck", "police", "motorbike", "easy_bike"];
 
 const SKEY = "bd-settings";
 const GKEY = "bd-save";

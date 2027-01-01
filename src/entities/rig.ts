@@ -251,6 +251,7 @@ export interface RigPose {
   speed: number;
   pose: string;
   seat?: number; // 0..1 blend toward sitting legs
+  splay?: number; // thighs opened outward, radians (astride a bike)
   raise?: number; // 0..1 blend toward arms overhead
   lean?: number; // torso pitch forward, radians (negative leans back)
   roll?: number; // torso lean into a turn, radians (positive = left)
@@ -318,10 +319,11 @@ export class RigBody {
   apply(j: RigPose, dt: number, detail = 2): void {
     const { b } = this;
     const sk = this.skirt ? 0.35 : 1;
-    const seat = j.seat ?? (j.pose === "sit" || j.pose === "pedal" ? 1 : 0);
+    const seat = j.seat ?? (j.pose === "sit" || j.pose === "pedal" || j.pose === "ride" ? 1 : 0);
     const raise = j.raise ?? (j.pose === "wave" || j.pose === "hands-up" ? 1 : 0);
     const run = clamp((j.speed - 2.5) / 3.5, 0, 1);
     const shift = j.shift ?? 0;
+    const splay = j.splay ?? 0;
     const punch = j.punch ?? 0;
     const punchExt = j.punchExt ?? 0;
     const flinch = j.flinch ?? 0;
@@ -344,8 +346,8 @@ export class RigBody {
     const flexR = Math.max(0, -shift) * 0.14 * stand;
     const kneeL = lerp(Math.max(0, -fwdL) * 1.15 + Math.max(0, fwdL) * 0.2, Math.max(0, fwdL) * 0.9, seat) + flexL;
     const kneeR = lerp(Math.max(0, -fwdR) * 1.15 + Math.max(0, fwdR) * 0.2, Math.max(0, fwdR) * 0.9, seat) + flexR;
-    b.thighL.rotation.set(fwdL + flexL * 0.4, 0, 0);
-    b.thighR.rotation.set(fwdR + flexR * 0.4, 0, 0);
+    b.thighL.rotation.set(fwdL + flexL * 0.4, 0, -splay);
+    b.thighR.rotation.set(fwdR + flexR * 0.4, 0, splay);
     b.shinL.rotation.set(-kneeL, 0, 0);
     b.shinR.rotation.set(-kneeR, 0, 0);
 

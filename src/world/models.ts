@@ -6,7 +6,7 @@ import type { VehicleKind } from "../physics/vehicle";
  * Detailed vehicle models authored in Blender (tools/blender/*.py -> public/models/*.glb).
  *
  * Each GLB holds two objects in chassis-local metres, facing -z:
- *   body  - everything that doesn't spin; extras: seat [x,y,z], exit [x,y,z], pose "sit" | "pedal"
+ *   body  - everything that doesn't spin; extras: seat [x,y,z], exit [x,y,z], pose "sit" | "pedal" | "ride"
  *   wheel - one wheel with its hub at the origin and its axle along x
  * Some materials are swapped per vehicle at runtime (see MaterialSlots).
  * When a GLB is missing, vehicles fall back to the procedural models in entities/vehicles.ts.
@@ -16,7 +16,7 @@ export interface VehicleTemplate {
   wheel: THREE.Object3D;
   seat: THREE.Vector3 | null;
   exit: THREE.Vector3 | null;
-  pose: "sit" | "pedal" | null;
+  pose: "sit" | "pedal" | "ride" | null;
 }
 
 /** Per-vehicle materials that replace the template's placeholder materials by name. */
@@ -30,7 +30,7 @@ export interface MaterialSlots {
 }
 
 /** Kinds tried for a GLB; any without one keeps its procedural model. */
-export const MODEL_KINDS: VehicleKind[] = ["sedan", "cng", "rickshaw", "bus", "microbus", "truck", "police"];
+export const MODEL_KINDS: VehicleKind[] = ["sedan", "cng", "rickshaw", "bus", "microbus", "truck", "police", "motorbike", "easy_bike"];
 const templates = new Map<VehicleKind, VehicleTemplate>();
 
 const vec = (v: unknown): THREE.Vector3 | null =>
@@ -62,7 +62,7 @@ export async function loadVehicleModels(base: string, onProgress?: (f: number) =
           wheel,
           seat: vec(u.seat),
           exit: vec(u.exit),
-          pose: u.pose === "sit" || u.pose === "pedal" ? u.pose : null,
+          pose: u.pose === "sit" || u.pose === "pedal" || u.pose === "ride" ? u.pose : null,
         });
       } catch (err) {
         console.warn(`[models] ${kind}: using procedural model`, err);
