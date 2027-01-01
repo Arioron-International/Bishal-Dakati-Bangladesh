@@ -27,7 +27,7 @@ describe("Blender vehicle models", () => {
       expect(body).toBeDefined();
       expect(j.nodes.some((n) => n.name === "wheel")).toBe(true);
       expect(body!.extras?.seat).toHaveLength(3);
-      expect(["sit", "pedal"]).toContain(body!.extras?.pose);
+      expect(["sit", "pedal", "ride"]).toContain(body!.extras?.pose);
     });
   }
 

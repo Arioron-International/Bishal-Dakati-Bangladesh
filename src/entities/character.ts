@@ -16,9 +16,9 @@ export interface Look {
   extraColor?: number;
 }
 
-export type Pose = "walk" | "sit" | "pedal" | "wave" | "knocked" | "hands-up";
+export type Pose = "walk" | "sit" | "pedal" | "ride" | "wave" | "knocked" | "hands-up";
 
-const POSES: readonly Pose[] = ["walk", "sit", "pedal", "wave", "knocked", "hands-up"];
+const POSES: readonly Pose[] = ["walk", "sit", "pedal", "ride", "wave", "knocked", "hands-up"];
 
 /** Distances (metres from the camera) where animation gets cheaper: full rate, every 2nd, 4th, 6th frame. */
 const LOD_NEAR = 24, LOD_MID = 48, LOD_FAR = 90;
@@ -26,6 +26,8 @@ const LOD_PERIOD = [1, 2, 4, 6] as const;
 /** Shadows switch off past SHADOW_OFF metres and back on inside SHADOW_ON (hysteresis stops flicker). */
 const SHADOW_OFF = 44, SHADOW_ON = 36;
 const PUNCH_TIME = 0.44;
+/** Astride a bike: how far the torso leans to the bars and each thigh opens round the tank, radians. */
+const RIDE_LEAN = 0.3, RIDE_SPLAY = 0.18;
 /** Length of a leg from hip to floor, in body-height units. */
 const LEG = 0.78;
 
@@ -39,6 +41,7 @@ export function stride(speed: number, height = 1): { amp: number; omega: number 
   return { amp, omega: s < 0.15 ? 0 : Math.max(3, Math.min(16, s / (Math.max(amp, 0.05) * LEG * height))) };
 }
 
+/** Limb angles about x: negative swings forward, in front of the body (the rig and the fallback body both flip them). */
 interface Joints { legL: number; legR: number; armLx: number; armRx: number; armLz: number; armRz: number; hipsY: number }
 const joints = (): Joints => ({ legL: 0, legR: 0, armLx: 0, armRx: 0, armLz: 0, armRz: 0, hipsY: 0.95 });
 
@@ -84,6 +87,9 @@ export class Character {
   private readonly hips = new THREE.Group();
   private readonly legL = new THREE.Group();
   private readonly legR = new THREE.Group();
+  /** Shins hang from the knees; straight (0) except where a pose bends them. */
+  private readonly kneeL = new THREE.Group();
+  private readonly kneeR = new THREE.Group();
   private readonly armL = new THREE.Group();
   private readonly armR = new THREE.Group();
   private readonly head = new THREE.Group();
@@ -95,7 +101,7 @@ export class Character {
   private readonly rig: RigBody | null = null;
   private readonly probe: LodProbe;
   // animation state: eased values, so every transition is a blend rather than a snap
-  private readonly w: Record<Pose, number> = { walk: 1, sit: 0, pedal: 0, wave: 0, knocked: 0, "hands-up": 0 };
+  private readonly w: Record<Pose, number> = { walk: 1, sit: 0, pedal: 0, ride: 0, wave: 0, knocked: 0, "hands-up": 0 };
   private readonly joints = joints();
   private readonly tmp = joints();
   private spd = -1; // smoothed speed (-1: not seeded yet)
@@ -145,11 +151,14 @@ export class Character {
     }
     this.probe = new LodProbe();
 
-    for (const [leg, side] of [[this.legL, -1], [this.legR, 1]] as const) {
+    for (const [leg, knee, side] of [[this.legL, this.kneeL, -1], [this.legR, this.kneeR, 1]] as const) {
       leg.position.set(side * 0.1, 0, 0);
       const legMat = look.bottom === "pants" || look.bottom === "salwar" ? bottom : skin;
-      leg.add(part(G.limb, legMat, 0.075, 0.38, 0.075, 0, -0.45, 0));
-      leg.add(part(G.box, mat(0x2a2420), 0.1, 0.06, 0.24, 0, -0.92, -0.05));
+      leg.add(part(G.limb, legMat, 0.075, 0.17, 0.075, 0, -0.24, 0)); // thigh
+      knee.position.y = -0.47;
+      knee.add(part(G.limb, legMat, 0.07, 0.17, 0.07, 0, -0.24, 0)); // shin
+      knee.add(part(G.box, mat(0x2a2420), 0.1, 0.06, 0.24, 0, -0.45, -0.05));
+      leg.add(knee);
       this.hips.add(leg);
     }
 
@@ -391,11 +400,12 @@ export class Character {
 
     // standing-body extras fade out as the body goes down or sits
     const upright = (1 - this.fall) * this.w.walk;
+    const riding = this.w.ride / wsum;
     const idle = (1 - ease) * (1 - Math.min(1, turnStep * 3));
     const run = Math.min(1, Math.max(0, (this.spd - 2.5) / 3.5));
     const k1 = (rate: number): number => 1 - Math.exp(-dt * rate);
 
-    const leanGoal = upright * (0.02 + run * 0.2 + Math.max(-0.14, Math.min(0.16, this.accel * 0.016)));
+    const leanGoal = upright * (0.02 + run * 0.2 + Math.max(-0.14, Math.min(0.16, this.accel * 0.016))) + riding * RIDE_LEAN;
     this.lean += (leanGoal - this.lean) * k1(9);
     const rollGoal = upright * Math.max(-0.22, Math.min(0.22, this.yawRate * this.spd * 0.011));
     this.roll += (rollGoal - this.roll) * k1(10);
@@ -453,7 +463,7 @@ export class Character {
         {
           legL: J.legL, legR: J.legR, armLx: J.armLx, armRx: J.armRx, armLz: J.armLz, armRz: J.armRz,
           hipsDy: J.hipsY - 0.95 + breath * 0.004 * idle, speed: this.spd, pose: this.pose,
-          seat: this.w.sit + this.w.pedal, lean: this.lean, roll: this.roll, twist, shift: this.shift,
+          seat: this.w.sit + this.w.pedal + this.w.ride, splay: riding * RIDE_SPLAY, lean: this.lean, roll: this.roll, twist, shift: this.shift,
           breath: breath * (1 - this.fall), headYaw: this.headYaw, headPitch: this.headPitch,
           punch, punchExt: ext, flinch,
         },
@@ -461,9 +471,13 @@ export class Character {
         detail,
       );
     } else {
-      this.legL.rotation.x = J.legL; this.legR.rotation.x = J.legR;
-      this.armL.rotation.set(J.armLx, 0, J.armLz);
-      this.armR.rotation.set(J.armRx, 0, J.armRz);
+      const splay = riding * RIDE_SPLAY;
+      this.legL.rotation.set(-J.legL, 0, -splay); this.legR.rotation.set(-J.legR, 0, splay);
+      // knees fold when seated: shins hang back down toward the floor or the pegs
+      const seat = this.w.sit + this.w.pedal + this.w.ride;
+      this.kneeL.rotation.x = Math.min(0, J.legL) * seat; this.kneeR.rotation.x = Math.min(0, J.legR) * seat;
+      this.armL.rotation.set(-J.armLx, 0, J.armLz);
+      this.armR.rotation.set(-J.armRx, 0, J.armRz);
       this.hips.position.y = J.hipsY + breath * 0.004 * idle;
       this.hips.rotation.set(0, punch * ext * 0.45, 0);
       this.head.rotation.set(this.headPitch + flinch * 0.3, this.headYaw, 0);
@@ -488,6 +502,14 @@ export class Character {
         j.legL = -1.0 + Math.sin(this.pedalPhase) * 0.45;
         j.legR = -1.0 - Math.sin(this.pedalPhase) * 0.45;
         j.armLx = j.armRx = -1.2;
+        break;
+      case "ride":
+        // astride a motorbike: thighs forward along the tank, hands out to the handlebar
+        j.hipsY = 0.62;
+        j.legL = j.legR = -1.4;
+        j.armLx = j.armRx = -1.05;
+        j.armLz = -0.12;
+        j.armRz = 0.12;
         break;
       case "wave":
         j.armRz = 2.6 + Math.sin(this.wavePhase) * 0.4;
