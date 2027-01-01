@@ -26,14 +26,14 @@ function buildTorch(): THREE.Group {
   barrel.rotation.x = Math.PI / 2;
   lens.position.z = -0.105;
   g.add(barrel, lens);
-  g.position.set(0.22, 1.18, -0.58);
+  g.position.set(0.22, 1.1, -0.5);
   g.rotation.x = -0.35; // tipped down at the ground
   return g;
 }
 
-/** Private security: light khaki shirt, dark trousers, cap. No badge, no force. */
+/** Private security: light blue shirt, dark trousers, cap. No badge, no force. */
 export function guardLook(): Look {
-  return { skin: 0x7a4b30, hair: 0x15110e, top: 0xc9b98a, bottom: "pants", bottomColor: 0x3a3f48, extras: ["policeCap", "watch"], height: 1.04 };
+  return { skin: 0x7a4b30, hair: 0x15110e, top: 0x7fa6c9, bottom: "pants", bottomColor: 0x3a3f48, extras: ["guardCap", "watch"], height: 1.04 };
 }
 
 /** What a guard can see, as their torch beam on the ground: bright near them and fading out to nothing. */

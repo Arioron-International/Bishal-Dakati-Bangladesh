@@ -12,7 +12,7 @@ export interface Look {
   bottomColor: number | THREE.Texture;
   female?: boolean;
   height?: number;
-  extras?: ("gamchha" | "cap" | "orna" | "braid" | "backpack" | "sunglasses" | "beard" | "policeCap" | "watch" | "bun" | "nosepin")[];
+  extras?: ("gamchha" | "cap" | "orna" | "braid" | "backpack" | "sunglasses" | "beard" | "policeCap" | "guardCap" | "watch" | "bun" | "nosepin")[];
   extraColor?: number;
 }
 
@@ -68,6 +68,16 @@ function part(geo: THREE.BufferGeometry, m: THREE.Material, sx: number, sy: numb
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
   return mesh;
+}
+
+/** A private guard's plain navy peaked cap: no badge, and nothing like a police one. `r` is the head's radius. */
+function guardCap(r: number): THREE.Group {
+  const g = new THREE.Group();
+  const crown = part(G.cylClosed, mat(0x1b2a49), r * 0.86, 0.085, r, 0, 0, 0);
+  const peak = part(G.cylClosed, mat(0x101318, 0.4), r * 0.72, 0.012, r * 0.75, 0, -0.036, -r * 0.62);
+  peak.rotation.x = 0.16;
+  g.add(crown, peak);
+  return g;
 }
 
 function tintFor(look: Look, kind: RigKind): number | null {
@@ -147,6 +157,11 @@ export class Character {
       this.rig = new RigBody(tpl, tintFor(look, tpl.kind));
       this.probe = this.rig.probe;
       this.body.add(this.rig.root);
+      if (look.extras?.includes("guardCap")) {
+        const cap = guardCap(0.16);
+        cap.position.set(0, 0.235, 0.005);
+        this.rig.bones.find((b) => b.name === "head")!.add(cap);
+      }
       return;
     }
     this.probe = new LodProbe();
@@ -221,6 +236,11 @@ export class Character {
     if (ex.has("policeCap")) {
       this.head.add(part(G.cylClosed, mat(0x1a237e), 0.12, 0.07, 0.12, 0, 0.3, 0));
       this.head.add(part(G.box, mat(0x111111), 0.16, 0.01, 0.1, 0, 0.27, -0.1));
+    }
+    if (ex.has("guardCap")) {
+      const cap = guardCap(0.125);
+      cap.position.y = 0.28;
+      this.head.add(cap);
     }
     if (ex.has("gamchha")) this.head.add(part(G.cylClosed, mat(gamchhaTex()), 0.12, 0.05, 0.12, 0, 0.27, 0));
     if (ex.has("braid")) {
