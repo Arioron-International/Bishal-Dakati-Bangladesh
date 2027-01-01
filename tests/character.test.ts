@@ -70,8 +70,20 @@ describe("character animation", () => {
       c.update(1 / 60);
       // it faces -z, and a hanging limb turned by x points to -sin(x) along z
       expect(-Math.sin(inner(c).legL.rotation.x), `${pose} leg`).toBeLessThan(-0.3);
-      expect(-Math.sin(inner(c).armR.rotation.x), `${pose} arm`).toBeLessThan(-0.7);
+      expect(-Math.sin(inner(c).armR.rotation.x), `${pose} arm`).toBeLessThan(-0.5);
     }
+  });
+
+  it("keeps a passenger's hands in the lap while a driver reaches for the wheel", () => {
+    const arm = (passenger: boolean) => {
+      const c = new Character(look);
+      c.pose = "sit";
+      c.passenger = passenger;
+      c.update(1 / 60);
+      return Math.sin(inner(c).armR.rotation.x);
+    };
+    expect(arm(true)).toBeLessThan(0.4);
+    expect(arm(false)).toBeGreaterThan(0.8);
   });
 
   it("topples with a bounce when knocked and gets back up", () => {

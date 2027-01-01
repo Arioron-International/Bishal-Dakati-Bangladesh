@@ -318,8 +318,9 @@ export class RigBody {
    */
   apply(j: RigPose, dt: number, detail = 2): void {
     const { b } = this;
-    const sk = this.skirt ? 0.35 : 1;
     const seat = j.seat ?? (j.pose === "sit" || j.pose === "pedal" || j.pose === "ride" ? 1 : 0);
+    // a skirt keeps a walking stride short, but sitting down it folds over the knees like anything else
+    const sk = this.skirt ? lerp(0.35, 0.85, seat) : 1;
     const raise = j.raise ?? (j.pose === "wave" || j.pose === "hands-up" ? 1 : 0);
     const run = clamp((j.speed - 2.5) / 3.5, 0, 1);
     const shift = j.shift ?? 0;

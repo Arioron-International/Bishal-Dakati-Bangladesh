@@ -27,6 +27,7 @@ const LOD_PERIOD = [1, 2, 4, 6] as const;
 const SHADOW_OFF = 44, SHADOW_ON = 36;
 const PUNCH_TIME = 0.44;
 /** Astride a bike: how far the torso leans to the bars and each thigh opens round the tank, radians. */
+const PEDAL_LEAN = 0.28;
 const RIDE_LEAN = 0.3, RIDE_SPLAY = 0.18;
 /** Length of a leg from hip to floor, in body-height units. */
 const LEG = 0.78;
@@ -127,6 +128,8 @@ export class Character {
   private dtAcc = 0;
   private skipN = Math.floor(Math.random() * 6);
   private fresh = true;
+  /** Seated but not driving: hands in the lap rather than on a wheel. */
+  passenger = false;
   pose: Pose = "walk";
   speed = 0;
 
@@ -405,7 +408,7 @@ export class Character {
     const run = Math.min(1, Math.max(0, (this.spd - 2.5) / 3.5));
     const k1 = (rate: number): number => 1 - Math.exp(-dt * rate);
 
-    const leanGoal = upright * (0.02 + run * 0.2 + Math.max(-0.14, Math.min(0.16, this.accel * 0.016))) + riding * RIDE_LEAN;
+    const leanGoal = upright * (0.02 + run * 0.2 + Math.max(-0.14, Math.min(0.16, this.accel * 0.016))) + riding * RIDE_LEAN + this.w.pedal / wsum * PEDAL_LEAN;
     this.lean += (leanGoal - this.lean) * k1(9);
     const rollGoal = upright * Math.max(-0.22, Math.min(0.22, this.yawRate * this.spd * 0.011));
     this.roll += (rollGoal - this.roll) * k1(10);
@@ -495,13 +498,13 @@ export class Character {
       case "sit":
         j.legL = j.legR = -1.45;
         j.hipsY = 0.55;
-        j.armLx = j.armRx = -1.0;
+        j.armLx = j.armRx = this.passenger ? -0.12 : -1.0;
         break;
       case "pedal":
         j.hipsY = 0.75;
         j.legL = -1.0 + Math.sin(this.pedalPhase) * 0.45;
         j.legR = -1.0 - Math.sin(this.pedalPhase) * 0.45;
-        j.armLx = j.armRx = -1.2;
+        j.armLx = j.armRx = -0.55; // down to the handlebar, leaning over it
         break;
       case "ride":
         // astride a motorbike: thighs forward along the tank, hands out to the handlebar

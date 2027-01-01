@@ -525,6 +525,7 @@ export class VehicleEntity {
     this.driver = character ?? (role ? new Character(randomLook(role)) : null);
     if (this.driver) {
       this.driver.pose = this.model.driverPose;
+      this.driver.passenger = false;
       this.driver.root.position.copy(this.model.driverSeat);
       this.driver.root.rotation.set(0, 0, 0);
       this.model.root.add(this.driver.root);

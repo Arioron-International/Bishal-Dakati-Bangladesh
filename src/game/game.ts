@@ -580,6 +580,7 @@ export class Game implements MissionHost {
     else if (v.spec.kind === "rickshaw" || v.spec.kind === "cng") seat.set(0, seat.y + (v.spec.kind === "rickshaw" ? 0.25 : 0), seat.z + (v.spec.kind === "rickshaw" ? 1.1 : 0.85));
     else seat.x = -seat.x;
     c.pose = v.spec.bike ? "ride" : "sit";
+    c.passenger = true;
     c.root.position.copy(seat);
     c.root.rotation.set(0, 0, 0);
     v.model.root.add(c.root);

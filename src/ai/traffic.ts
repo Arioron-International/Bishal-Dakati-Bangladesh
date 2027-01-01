@@ -129,6 +129,7 @@ export class Traffic {
     const add = (role: "civilian" | "busHelper", x: number, y: number, z: number, pose: "sit" | "wave") => {
       const c = new Character(randomLook(role));
       c.pose = pose;
+      c.passenger = true;
       c.root.position.set(x, y, z);
       if (pose === "wave") c.root.rotation.y = Math.PI / 2;
       ent.model.root.add(c.root);
