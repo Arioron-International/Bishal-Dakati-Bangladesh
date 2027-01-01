@@ -134,10 +134,12 @@ export class Marker {
   private t = 0;
   private readonly chevron: THREE.Mesh;
 
-  constructor(scene: THREE.Scene, public x: number, public z: number, readonly radius: number, color = 0xffd23f, private readonly scene_ = scene) {
-    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
-    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1.6, 40, 1, true), mat);
-    cyl.position.y = 0.8;
+  constructor(scene: THREE.Scene, public x: number, public z: number, readonly radius: number, readonly color = 0xffd23f, private readonly scene_ = scene) {
+    // a small marker points at a person or a thing, so it stays low and faint enough to see them through it
+    const small = radius < 2.5;
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: small ? 0.14 : 0.32, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, small ? 0.5 : 1.6, 40, 1, true), mat);
+    cyl.position.y = small ? 0.25 : 0.8;
     const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending });
     const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 0.92, radius, 48), ringMat);
     ring.rotation.x = -Math.PI / 2;
@@ -152,6 +154,7 @@ export class Marker {
     shape.closePath();
     this.chevron = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.15, bevelEnabled: false }), new THREE.MeshBasicMaterial({ color }));
     this.chevron.position.y = 3.2;
+    if (small) this.chevron.scale.setScalar(0.55);
     this.group.add(cyl, ring, this.chevron);
     this.group.position.set(x, 0, z);
     scene.add(this.group);

@@ -52,6 +52,12 @@ button { font: inherit; }
 #hud .stars.cool span.on { animation: starcool 1s infinite alternate; }
 #hud .timer { margin-top: 4px; padding: 1px 10px; background: var(--panel); font-size: 20px; font-weight: 700; text-shadow: none; }
 #hud .timer.low { background: var(--danger); color: #fff; }
+#hud .gauge { width: 148px; margin-top: 4px; padding: 4px 10px 7px; background: var(--panel); text-align: left; text-shadow: none; transition: opacity .3s; }
+#hud .gauge span { display: block; font-size: 12px; font-weight: 600; }
+#hud .gauge div { height: 6px; margin-top: 3px; background: rgba(255,255,255,.14); }
+#hud .gauge i { display: block; height: 100%; background: var(--health); transform-origin: left; transition: background .3s; }
+#hud .gauge.warn i { background: var(--yellow); }
+#hud .gauge.low i { background: var(--danger); animation: pulse .6s infinite alternate; }
 
 #hud .area { position: absolute; right: 24px; bottom: 112px; text-align: right; transition: opacity 1s; }
 #hud .area .bn { display: inline-block; padding: 2px 10px; background: var(--yellow); color: var(--ink); font-size: 18px; font-weight: 700; text-shadow: none; }
@@ -74,12 +80,23 @@ button { font: inherit; }
 #hud .help.fade { transform: translateX(-10px); }
 kbd, .key { display: inline-block; min-width: 20px; padding: 0 6px; margin: 0 2px; border: 1px solid var(--ink); border-radius: 3px; background: var(--cream); color: var(--ink); font: 700 12px var(--body); text-align: center; box-shadow: 0 2px 0 var(--ink); text-shadow: none; }
 
-#hud .objective { position: absolute; left: 50%; bottom: 104px; transform: translateX(-50%); max-width: min(760px, 76vw); padding: 6px 14px; background: var(--panel); text-align: center; font-size: 17px; font-weight: 600; text-shadow: none; transition: opacity .4s; }
+#hud .objective { position: absolute; left: 50%; bottom: 104px; transform: translateX(-50%); max-width: min(760px, 76vw); padding: 6px 14px; background: var(--panel); text-align: center; font-size: 17px; font-weight: 600; text-shadow: none; transition: opacity .4s, bottom .25s; }
 #hud .objective em { font-style: normal; color: var(--yellow); }
 #hud .objective .y { color: var(--yellow); }
 #hud .objective .b { color: #6fb8ff; }
 #hud .objective .p { color: var(--pink); }
-#hud .subs { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); width: min(900px, 84vw); text-align: center; transition: opacity .25s; }
+/* the subtitles keep clear of the minimap (left) and the speedometer (right) */
+#hud .subs { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); width: min(900px, 100vw - 528px); text-align: center; transition: opacity .25s; }
+/* too narrow for a line between them: subtitles and the objective go above the minimap */
+@media (max-width: 1007px) {
+  #hud .subs { bottom: 206px; width: 90vw; }
+  #hud .objective { bottom: 206px; max-width: 90vw; }
+}
+@media (max-width: 1007px) and (max-height: 480px) {
+  #hud .subs, #hud .objective { bottom: 146px; }
+  /* between the minimap and the district name on the right */
+  #hud .objective { max-width: calc(100vw - 380px); }
+}
 #hud .subs .bn { font-size: 19px; font-weight: 600; }
 #hud .subs .en { font-size: 14px; color: var(--dim); margin-top: 2px; }
 #hud .subs .who { color: var(--yellow); }
@@ -126,6 +143,10 @@ kbd, .key { display: inline-block; min-width: 20px; padding: 0 6px; margin: 0 2p
 #letterbox::before { top: 0; }
 #letterbox::after { bottom: 0; }
 #letterbox.on::before, #letterbox.on::after { height: 9vh; }
+
+/* Fade to black between scenes, under the title card */
+#fade { position: fixed; inset: 0; z-index: 14; display: flex; align-items: center; justify-content: center; background: #000; color: var(--cream); font: 600 22px var(--body); opacity: 0; pointer-events: none; transition: opacity .6s; }
+#fade.on { opacity: 1; }
 
 /* ================= MENUS ================= */
 .screen { position: fixed; inset: 0; z-index: 30; color: var(--text); font-family: var(--body); display: none; }
@@ -266,6 +287,16 @@ kbd, .key { display: inline-block; min-width: 20px; padding: 0 6px; margin: 0 2p
 #titlecard .t1 { display: inline-block; padding: 1px 8px; background: var(--red); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: 1px; }
 #titlecard .t3 { margin-top: 4px; padding: 4px 12px; background: var(--cream); color: var(--ink); border: 2px solid var(--ink); box-shadow: 4px 4px 0 rgba(0,0,0,.5); font-family: var(--bn); font-size: 26px; font-weight: 700; }
 #titlecard .t2 { margin-top: 6px; color: #fff; font-size: 15px; font-weight: 600; text-shadow: var(--shadow); }
+/* a short window: up top in the middle, clear of the minimap */
+@media (max-height: 480px) {
+  #titlecard { top: 10px; left: auto; right: 196px; text-align: right; }
+  #hud .help { max-width: min(360px, 44vw); }
+  #titlecard .t3 { font-size: 20px; }
+  #hud .mini-wrap, #hud .mini { width: 150px; }
+  #hud .mini { height: 102px; }
+  /* no room for both: the objective waits for the mission title to fade */
+  body:has(#titlecard.on) #hud .objective { opacity: 0; }
+}
 
 /* Age gate */
 #age-gate { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: #111114; color: var(--text); font-family: var(--body); }

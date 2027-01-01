@@ -12,7 +12,7 @@ export interface Look {
   bottomColor: number | THREE.Texture;
   female?: boolean;
   height?: number;
-  extras?: ("gamchha" | "cap" | "orna" | "braid" | "backpack" | "sunglasses" | "beard" | "policeCap" | "watch" | "bun" | "nosepin")[];
+  extras?: ("gamchha" | "cap" | "orna" | "braid" | "backpack" | "sunglasses" | "beard" | "policeCap" | "guardCap" | "watch" | "bun" | "nosepin")[];
   extraColor?: number;
 }
 
@@ -70,6 +70,16 @@ function part(geo: THREE.BufferGeometry, m: THREE.Material, sx: number, sy: numb
   return mesh;
 }
 
+/** A private guard's plain navy peaked cap: no badge, and nothing like a police one. `r` is the head's radius. */
+function guardCap(r: number): THREE.Group {
+  const g = new THREE.Group();
+  const crown = part(G.cylClosed, mat(0x1b2a49), r * 0.86, 0.085, r, 0, 0, 0);
+  const peak = part(G.cylClosed, mat(0x101318, 0.4), r * 0.72, 0.012, r * 0.75, 0, -0.036, -r * 0.62);
+  peak.rotation.x = 0.16;
+  g.add(crown, peak);
+  return g;
+}
+
 function tintFor(look: Look, kind: RigKind): number | null {
   if (look.bottom === "burqa") return 0x5a5a5a;
   if (kind === "police_npc" || typeof look.top !== "number") return null;
@@ -119,10 +129,16 @@ export class Character {
   private hasLook = false;
   private readonly lookTarget = new THREE.Vector3();
   private dtAcc = 0;
+  private carryW = 0;
+  private torchW = 0;
   private skipN = Math.floor(Math.random() * 6);
   private fresh = true;
   pose: Pose = "walk";
   speed = 0;
+  /** Both arms out in front, holding something, while on foot. */
+  carrying = false;
+  /** Right arm forward, pointing a torch. */
+  torch = false;
 
   constructor(readonly look: Look) {
     const h = look.height ?? 1.0;
@@ -141,6 +157,11 @@ export class Character {
       this.rig = new RigBody(tpl, tintFor(look, tpl.kind));
       this.probe = this.rig.probe;
       this.body.add(this.rig.root);
+      if (look.extras?.includes("guardCap")) {
+        const cap = guardCap(0.148);
+        cap.position.set(0, 0.235, 0.005);
+        this.rig.bones.find((b) => b.name === "head")!.add(cap);
+      }
       return;
     }
     this.probe = new LodProbe();
@@ -215,6 +236,11 @@ export class Character {
     if (ex.has("policeCap")) {
       this.head.add(part(G.cylClosed, mat(0x1a237e), 0.12, 0.07, 0.12, 0, 0.3, 0));
       this.head.add(part(G.box, mat(0x111111), 0.16, 0.01, 0.1, 0, 0.27, -0.1));
+    }
+    if (ex.has("guardCap")) {
+      const cap = guardCap(0.125);
+      cap.position.y = 0.28;
+      this.head.add(cap);
     }
     if (ex.has("gamchha")) this.head.add(part(G.cylClosed, mat(gamchhaTex()), 0.12, 0.05, 0.12, 0, 0.27, 0));
     if (ex.has("braid")) {
@@ -424,6 +450,16 @@ export class Character {
     const fresh = 1 - this.fall;
     this.headYaw += (yawGoal * fresh - this.headYaw) * k1(7);
     this.headPitch += (pitchGoal * fresh - this.headPitch) * k1(7);
+
+    // things in the hands: both forearms level in front for a load, the right arm out for a torch
+    const hands = (1 - this.fall) * (1 - this.w["hands-up"]);
+    this.carryW += ((this.carrying ? hands : 0) - this.carryW) * k1(10);
+    this.torchW += ((this.torch ? hands : 0) - this.torchW) * k1(10);
+    if (this.carryW > 0.003) {
+      J.armLx = THREE.MathUtils.lerp(J.armLx, -0.8, this.carryW);
+      J.armRx = THREE.MathUtils.lerp(J.armRx, -0.8, this.carryW);
+    }
+    if (this.torchW > 0.003) J.armRx = THREE.MathUtils.lerp(J.armRx, -0.7, this.torchW);
 
     // punch envelope
     let punch = 0, ext = 0;
