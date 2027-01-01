@@ -1,14 +1,8 @@
 import * as THREE from "three";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { RoadGraph, type RoadIn } from "../src/world/roadgraph";
 import type { City } from "../src/world/city";
-
-vi.mock("../src/world/models", async (real) => ({
-  ...(await real<typeof import("../src/world/models")>()),
-  loadNpcModel: () => Promise.resolve(null),
-  loadRickshawalaModel: () => Promise.resolve(null),
-}));
-const { Pedestrians } = await import("../src/ai/pedestrians");
+import { Pedestrians } from "../src/ai/pedestrians";
 
 // one straight two-way street along x
 const roads: RoadIn[] = [{ t: "secondary", w: 9, n: "", bn: "", o: 0, p: [-200, 0, 200, 0] }];

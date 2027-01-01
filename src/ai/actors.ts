@@ -2,7 +2,6 @@ import * as THREE from "three";
 import { Character, randomLook, type Look } from "../entities/character";
 import { lerpAngle } from "../entities/player";
 import type { VehicleEntity } from "../entities/vehicles";
-import { CIVILIAN_MODEL_KINDS, instantiateNpc } from "../world/models";
 import type { ActorOptions, MissionActor, Spot } from "../game/mission-kit";
 
 type Mode = "idle" | "walk" | "patrol" | "fight" | "leave" | "down";
@@ -97,9 +96,8 @@ export class Actor implements MissionActor {
   private walked = 0;
   private via: Spot | null = null;
   private readonly cone: SightCone | null;
-  private readonly model: THREE.Object3D | null = null;
 
-  constructor(readonly char: Character, at: Spot & { yaw: number }, private readonly open: Clear, private readonly o: Partial<ActorOptions> = {}, civilian = false) {
+  constructor(readonly char: Character, at: Spot & { yaw: number }, private readonly open: Clear, private readonly o: Partial<ActorOptions> = {}) {
     this.pos.set(at.x, 0, at.z);
     this.yaw = this.homeYaw = at.yaw;
     this.hp = o.hp ?? 1;
@@ -111,16 +109,6 @@ export class Actor implements MissionActor {
       char.root.add(this.cone.mesh);
       char.torch = true;
       char.root.add(buildTorch());
-    }
-    if (civilian) {
-      // the same detailed models the pavement crowds use
-      const kinds = CIVILIAN_MODEL_KINDS;
-      const glb = instantiateNpc(kinds[Math.floor(Math.random() * kinds.length)]);
-      if (glb) {
-        for (const c of char.root.children) c.visible = false;
-        char.root.add(glb);
-        this.model = glb;
-      }
     }
     this.sync();
   }
@@ -164,6 +152,7 @@ export class Actor implements MissionActor {
   hit(dir: THREE.Vector3, force: number, damage = 1): void {
     if (this.down) return;
     this.hp -= damage;
+    this.char.hit();
     this.windup = 0;
     this.stagger = 0.45;
     this.vel.copy(dir).multiplyScalar(force);
@@ -308,16 +297,6 @@ export class Actor implements MissionActor {
 
     this.cone?.tint(this.alert, this.t);
     this.char.update(dt);
-    if (this.model) {
-      const moving = this.char.speed > 0.1;
-      if (this.down) {
-        this.model.position.y = 0.35;
-        this.model.rotation.set(Math.PI / 2, 0, 0);
-      } else {
-        this.model.position.y = moving ? Math.abs(Math.sin(this.t * 7)) * 0.05 : 0;
-        this.model.rotation.set(moving ? 0.05 : 0, 0, moving ? Math.sin(this.t * 7) * 0.035 : Math.sin(this.t * 0.9) * 0.008);
-      }
-    }
     this.sync();
     return dealt;
   }
@@ -363,9 +342,8 @@ export class Actors {
   constructor(private readonly scene: THREE.Scene, private readonly open: Clear) {}
 
   spawn(o: ActorOptions): Actor {
-    const civilian = o.as === "civilian";
     const look = typeof o.as === "object" ? o.as : o.as === "guard" ? guardLook() : randomLook(o.as);
-    return this.add(new Actor(new Character(look), o.at, this.open, o, civilian));
+    return this.add(new Actor(new Character(look), o.at, this.open, o));
   }
 
   /** Take over a character who was riding with the player, so they can walk away. */
