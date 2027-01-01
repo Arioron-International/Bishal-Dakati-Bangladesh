@@ -397,7 +397,7 @@ export function tipFor(smooth: boolean, timeLeft: number, limit: number): number
   return timeLeft > limit / 2 ? 500 : 300;
 }
 
-const TAXI_KINDS: readonly string[] = ["rickshaw", "cng", "sedan", "microbus"];
+const TAXI_KINDS: readonly string[] = ["rickshaw", "cng", "easy_bike", "sedan", "microbus"];
 const ROUGH_DAMAGE = 120; // health lost during one ride before the passenger complains
 const ROUGH_SPEED = 45; // km/h, for anything that is not a cycle rickshaw
 

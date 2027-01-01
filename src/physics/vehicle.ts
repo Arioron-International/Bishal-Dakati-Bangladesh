@@ -2,7 +2,12 @@ import type RAPIER from "@dimforge/rapier3d-compat";
 import type { PhysicsWorld } from "./world";
 import type { DriveInput } from "../core/input";
 
-export type VehicleKind = "sedan" | "cng" | "rickshaw" | "bus" | "microbus" | "truck" | "police";
+export type VehicleKind = "sedan" | "cng" | "rickshaw" | "rickshaw_van" | "bus" | "microbus" | "truck" | "police" | "motorbike" | "easy_bike";
+
+/** Pedal-powered: no engine, lighter grip, ridden by a rickshawalla. */
+export function isPedal(kind: VehicleKind): boolean {
+  return kind === "rickshaw" || kind === "rickshaw_van";
+}
 
 export interface WheelDef {
   x: number;
@@ -51,12 +56,22 @@ export interface VehicleSpec {
   mass: number;
   topSpeed: number; // km/h
   wheels?: WheelDef[];
+  /** Two wheels: the physics rides on a narrow pair of rays at each axle, drawn as one wheel, and leans into turns. */
+  bike?: boolean;
   /** Per-vehicle handling character; omitted fields use DEFAULT_HANDLING. */
   handling?: Partial<HandlingProfile>;
   /** Forward gears (default 5) and the power cut while shifting, seconds. */
   gears?: number;
   shiftTime?: number;
 }
+
+/** A motorbike's physics wheels sit this far either side of the centre line: narrow, but never tips over. */
+export const BIKE_TRACK = 0.16;
+/** Height of a ridden bike's centre of mass above the road, metres. */
+export const BIKE_COM_HEIGHT = 0.6;
+/** How hard (N·m per rad, per kg) a bike is turned back upright, and how much (N·m·s per kg) its tumbling is damped. */
+export const BIKE_UPRIGHT = 15;
+export const BIKE_UPRIGHT_DAMPING = 2.5;
 
 function quad(hx: number, hz: number, inset = 0.1, zInset = 0.5): WheelDef[] {
   const x = hx - inset, z = hz - zInset;
@@ -100,6 +115,18 @@ export const SPECS: Record<VehicleKind, VehicleSpec> = {
       { x: 0.58, z: 0.75, front: false, drive: false },
     ],
   },
+  rickshaw_van: {
+    kind: "rickshaw_van", name: { en: "Rickshaw Van", bn: "রিকশা ভ্যান" },
+    halfExtents: [0.64, 0.35, 1.35], wheelRadius: 0.34, suspensionRest: 0.3,
+    maxEngineForce: 700, maxBrake: 40, maxSteer: 0.66, mass: 230, topSpeed: 22,
+    handling: { rearGrip: 0.95, driftGrip: 0.7, brakeDecel: 3.2, steerRef: 28, yawGrip: 0.8, driftKick: 0.3 },
+    gears: 3,
+    wheels: [
+      { x: 0, z: -1.15, front: true, drive: true },
+      { x: -0.62, z: 0.85, front: false, drive: false },
+      { x: 0.62, z: 0.85, front: false, drive: false },
+    ],
+  },
   bus: {
     kind: "bus", name: { en: "Local Bus", bn: "লোকাল বাস" },
     halfExtents: [1.25, 1.1, 5.1], wheelRadius: 0.5, suspensionRest: 0.4,
@@ -130,12 +157,46 @@ export const SPECS: Record<VehicleKind, VehicleSpec> = {
     handling: { rearGrip: 0.98, driftGrip: 0.45, brakeDecel: 9.5, steerRef: 90, yawGrip: 1.8, driftKick: 1.0 },
     wheels: quad(0.95, 2.6, 0.1, 0.65),
   },
+  motorbike: {
+    kind: "motorbike", name: { en: "Commuter Motorbike", bn: "মোটরসাইকেল" },
+    halfExtents: [0.36, 0.42, 1.0], wheelRadius: 0.3, suspensionRest: 0.28,
+    maxEngineForce: 620, maxBrake: 48, maxSteer: 0.55, mass: 210, topSpeed: 100, bike: true,
+    handling: { rearGrip: 1, driftGrip: 0.7, brakeDecel: 7.5, steerRef: 55, counterSteer: 0.95, maxSlipDeg: 28, lateralGrip: 3.2, weightTransfer: 0.1, yawGrip: 1.25, driftKick: 0.35 },
+    wheels: [
+      { x: -BIKE_TRACK, z: -0.68, front: true, drive: false },
+      { x: BIKE_TRACK, z: -0.68, front: true, drive: false },
+      { x: -BIKE_TRACK, z: 0.66, front: false, drive: true },
+      { x: BIKE_TRACK, z: 0.66, front: false, drive: true },
+    ],
+  },
+  easy_bike: {
+    // battery three-wheeler: one wheel in front, a hub motor on the back axle, slow and quiet
+    kind: "easy_bike", name: { en: "Battery Easy-Bike", bn: "ইজিবাইক" },
+    halfExtents: [0.56, 0.45, 1.4], wheelRadius: 0.25, suspensionRest: 0.25,
+    maxEngineForce: 760, maxBrake: 60, maxSteer: 0.65, mass: 380, topSpeed: 32,
+    handling: { rearGrip: 0.95, driftGrip: 0.6, brakeDecel: 5, steerRef: 40, maxSlipDeg: 40, weightTransfer: 0.12, yawGrip: 0.95, driftKick: 0.4 },
+    gears: 1,
+    wheels: [
+      { x: 0, z: -1.12, front: true, drive: false },
+      { x: -0.5, z: 0.95, front: false, drive: true },
+      { x: 0.5, z: 0.95, front: false, drive: true },
+    ],
+  },
 };
 
 const G = 9.81;
 /** Rapier wheel-brake units per (m/s^2 * kg) at 60 Hz: empirically ~1/44. The brake is a per-step impulse cap, so it is also scaled by dt*60. */
 const BRAKE_K = 1 / 44;
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
+/**
+ * How far a bike leans into a turn, radians about its own back-pointing axis (negative = over to its right).
+ * A real bike leans by atan(v²/(r·g)) = atan(v·ω/g) for speed v and turning rate ω (radians per second,
+ * positive turning left), capped so the rider's knee never scrapes the road.
+ */
+export function bikeLean(speedMs: number, yawRate: number): number {
+  const lean = Math.atan((speedMs * yawRate) / 9.81);
+  return Math.max(-0.6, Math.min(0.6, lean));
+}
 
 export class Vehicle {
   readonly body: RAPIER.RigidBody;
@@ -196,12 +257,14 @@ export class Vehicle {
     );
     // Low centre of mass (engine and axles sit under the roof line) so cars resist rolling, with
     // the old box inertia. Low-friction shell: cars slide along walls instead of grabbing them.
+    // A bike carries engine and rider between the wheels, or the first twist of the throttle lifts the front.
     const m = spec.mass;
+    const comY = spec.bike ? -hy + BIKE_COM_HEIGHT - (spec.suspensionRest + spec.wheelRadius - 0.1) : -hy * 0.45;
     world.createCollider(
       rapier.ColliderDesc.cuboid(hx, hy, hz)
         .setMassProperties(
           m,
-          { x: 0, y: -hy * 0.45, z: 0 },
+          { x: 0, y: comY, z: 0 },
           { x: (m / 3) * (hy * hy + hz * hz), y: (m / 3) * (hx * hx + hz * hz), z: (m / 3) * (hx * hx + hy * hy) },
           { x: 0, y: 0, z: 0, w: 1 },
         )
@@ -228,7 +291,7 @@ export class Vehicle {
     this.wheels.forEach((w, i) => {
       this.controller.addWheel({ x: w.x, y: wy, z: w.z }, dir, axle, spec.suspensionRest, spec.wheelRadius);
       this.controller.setWheelSuspensionStiffness(i, 30);
-      this.controller.setWheelFrictionSlip(i, spec.kind === "rickshaw" ? 2.2 : 3.5);
+      this.controller.setWheelFrictionSlip(i, isPedal(spec.kind) ? 2.2 : 3.5);
       this.controller.setWheelMaxSuspensionTravel(i, 0.3);
       this.controller.setWheelSuspensionCompression(i, 2.5);
       this.controller.setWheelSuspensionRelaxation(i, 3.5);
@@ -364,7 +427,7 @@ export class Vehicle {
     if (footBrake) force = 0;
 
     // ---- tyres: front/rear balance, weight transfer, drift, damage
-    const base = spec.kind === "rickshaw" ? 2.2 : 2.9;
+    const base = isPedal(spec.kind) ? 2.2 : 2.9;
     const lt = clamp(this.longAccel / G, -1, 1) * h.weightTransfer; // + accelerating: load moves rearward
     const frontSlip = base * (1 - lt);
     const rearSlip = base * h.rearGrip * (1 + lt) * (1 - (1 - h.driftGrip) * this.drift);
@@ -435,6 +498,14 @@ export class Vehicle {
       }
       // restore upright roll & pitch (with angular velocity damping so it never oscillates)
       const av = this.body.angvel();
+      if (spec.bike) {
+        // a bike is too light and narrow for the car's rule: a spring turning its up axis back to vertical,
+        // damped on every spin but yaw, so it shrugs off kerbs and landings and still turns freely
+        const ux = 2 * (r.x * r.y - r.w * r.z), uz = 2 * (r.y * r.z + r.w * r.x);
+        const k = BIKE_UPRIGHT * spec.mass * dt, c = BIKE_UPRIGHT_DAMPING * spec.mass * dt;
+        this.body.applyTorqueImpulse({ x: -uz * k - av.x * c, y: 0, z: ux * k - av.z * c }, true);
+        return;
+      }
       const rollVel = av.x * -fx + av.z * -fz;
       const pitchVel = av.x * rx + av.z * rz;
       const rollCorr = (ry * 4.5 - rollVel * 0.8) * spec.mass * dt;

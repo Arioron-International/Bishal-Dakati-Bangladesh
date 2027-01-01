@@ -6,9 +6,11 @@ import { mkdirSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
 // Every tools/blender/<name>.py except the helpers is a model. Vehicle kinds go to public/models/<kind>.glb,
-// everything else is a landmark in public/models/landmarks/<name>.glb.
+// props to public/models/props/<name>.glb, and everything else is a landmark in public/models/landmarks/<name>.glb.
 const root = resolve(import.meta.dirname, "..");
-const VEHICLES = new Set(["sedan", "cng", "rickshaw", "bus", "microbus", "truck", "police"]);
+const VEHICLES = new Set(["sedan", "cng", "rickshaw", "bus", "microbus", "truck", "police", "easy_bike"]);
+// a vehicle that shares its name with a street prop is built by vehicle_<kind>.py
+const RIDE = "vehicle_";
 const PROPS = new Set(["motorbike", "tea_stall", "dumpster", "bench", "bicycle", "rickshaw_van", "bus_shelter", "hand_pump", "transformer"]);
 const HELPERS = new Set(["lib", "preview", "heritage_lib"]);
 const MODELS = readdirSync(resolve(root, "tools/blender"))
@@ -16,7 +18,7 @@ const MODELS = readdirSync(resolve(root, "tools/blender"))
   .map((f) => f.slice(0, -3))
   .filter((n) => !HELPERS.has(n))
   .sort();
-const OUT = Object.fromEntries(MODELS.map((n) => [n, VEHICLES.has(n) ? `${n}.glb` : PROPS.has(n) ? `props/${n}.glb` : `landmarks/${n}.glb`]));
+const OUT = Object.fromEntries(MODELS.map((n) => [n, n.startsWith(RIDE) ? `${n.slice(RIDE.length)}.glb` : VEHICLES.has(n) ? `${n}.glb` : PROPS.has(n) ? `props/${n}.glb` : `landmarks/${n}.glb`]));
 const want = process.argv.slice(2).length ? process.argv.slice(2) : MODELS;
 
 function blender() {
