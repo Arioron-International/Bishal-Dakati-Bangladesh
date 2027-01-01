@@ -5,6 +5,8 @@ import { City, type Quality } from "../world/city";
 import { Sky } from "../world/sky";
 import { loadLandmarks } from "../world/landmarks";
 import { loadVehicleModels } from "../world/models";
+import { loadRigModels } from "../entities/rig";
+import { loadPropModels } from "../world/props";
 import { SPOTS, districtAt } from "../world/places";
 import { Post } from "../core/post";
 import { Input, type DriveInput } from "../core/input";
@@ -28,7 +30,7 @@ import {
 import { combinedWitnessChance } from "./crime";
 import { updateNitro } from "./nitro";
 import { CameraRig } from "./camera";
-import { Marker, Particles, Pickups, Tracers } from "./fx";
+import { Marker, Particles, Pickups, SkidMarks, Tracers } from "./fx";
 import { RouteTrail, WaypointBeacon } from "./waypoint";
 import { formatDistance, formatEta, remainingLength } from "./navigation";
 import { walkable } from "../world/roadgraph";
@@ -64,6 +66,8 @@ interface Wreck {
   dead: boolean;
 }
 
+const WHEEL_POS = new THREE.Vector3();
+
 export class Game implements MissionHost {
   private state: State = "menu";
   private mode: "story" | "free" = "story";
@@ -85,6 +89,7 @@ export class Game implements MissionHost {
   private peds!: Pedestrians;
   private police!: Police;
   private particles!: Particles;
+  private skids!: SkidMarks;
   private pickups!: Pickups;
   private tracers!: Tracers;
   private cityMap!: CityMap;
@@ -168,7 +173,7 @@ export class Game implements MissionHost {
     r.setSize(innerWidth, innerHeight);
     r.shadowMap.enabled = q.shadows;
     r.shadowMap.type = THREE.PCFShadowMap;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMapping = THREE.NeutralToneMapping; // keeps albedo hues (ACES washed the noon haze out); the grade pass adds the warmth
     r.toneMappingExposure = 1.1;
     r.outputColorSpace = THREE.SRGBColorSpace;
     document.body.appendChild(r.domElement);
@@ -178,19 +183,21 @@ export class Game implements MissionHost {
     this.loading.show();
     this.loading.progress(0.01, "Starting physics");
     this.phys = await createPhysics();
+    await loadPropModels(import.meta.env.BASE_URL); // before the city, whose first tiles place them
     this.city = await City.load(`${import.meta.env.BASE_URL}world/dhaka/index.json`, this.scene, this.phys, this.settings.quality, SPOTS.start, (f, l) => this.loading.progress(0.05 + f * 0.8, l));
     this.loading.progress(0.86, "Painting the rickshaws");
     await loadVehicleModels(import.meta.env.BASE_URL, (f) => this.loading.progress(0.86 + f * 0.01, "Painting the rickshaws"));
+    await loadRigModels(import.meta.env.BASE_URL);
     await loadLandmarks(import.meta.env.BASE_URL, this.city.group, (f) => this.loading.progress(0.87 + f * 0.01, "Raising the landmarks"));
     this.loading.progress(0.88, "Drawing the map");
     await frame();
     this.cityMap = new CityMap(this.city.data, `${import.meta.env.BASE_URL}world/dhaka/`);
     this.loading.progress(0.93, "Waking up the city");
     await frame();
-    this.sky = new Sky(this.scene, this.settings.quality);
+    this.sky = new Sky(this.scene, this.settings.quality, r);
     this.headlight = new THREE.SpotLight(0xfff4d6, 0, 85, 0.56, 0.65, 1.25);
     this.scene.add(this.headlight, this.headlight.target);
-    this.post = new Post(r, this.scene, this.camera, q.post);
+    this.post = new Post(r, this.scene, this.camera, q.post, this.settings.quality, this.sky);
     this.rig = new CameraRig(this.camera, this.phys);
     this.player = new Player(this.scene, this.phys, SPOTS.start);
     this.traffic = new Traffic(this.scene, this.phys, this.city, this.audio);
@@ -199,6 +206,7 @@ export class Game implements MissionHost {
     this.peds.target = q.peds;
     this.police = new Police(this.scene, this.phys, this.city, this.peds, this.audio);
     this.particles = new Particles(this.scene, this.settings.quality === "low" ? 120 : 280);
+    this.skids = new SkidMarks(this.scene, this.settings.quality === "low" ? 300 : 900);
     this.pickups = new Pickups(this.scene);
     this.tracers = new Tracers(this.scene);
     this.traffic.onBark = (k, p) => this.bark(k, p);
@@ -301,6 +309,7 @@ export class Game implements MissionHost {
     this.objective(null);
     this.timers.length = 0;
     this.police.clear();
+    this.skids.clear();
     this.wanted.clear();
     this.pickups.clear();
     for (const c of [...this.companions]) this.removeCompanion(c);
@@ -385,7 +394,7 @@ export class Game implements MissionHost {
     const lx = e.dz, lz = -e.dx;
     const yaw = Math.atan2(-e.dx, -e.dz);
     const side = e.width / 2 + 0.2;
-    const kinds: VehicleKind[] = ["cng", "sedan", "rickshaw", "rickshaw_van"];
+    const kinds: VehicleKind[] = ["cng", "sedan", "rickshaw", "motorbike", "easy_bike", "rickshaw_van"];
     kinds.forEach((k, i) => {
       const d = 5 + i * 7;
       this.spawnVehicle(k, hit.x + e.dx * d + lx * side, hit.z + e.dz * d + lz * side, yaw);
@@ -565,10 +574,12 @@ export class Game implements MissionHost {
     this.scene.remove(c.root);
     c.root.removeFromParent();
     const seat = v.model.driverSeat.clone();
-    if (v.spec.kind === "rickshaw_van") seat.set(0, -v.spec.halfExtents[1] + 0.16, 0.22); // up on the sacks
+    if (v.spec.bike) seat.set(0, seat.y + 0.04, seat.z + 0.42); // pillion
+    else if (v.spec.kind === "easy_bike") seat.set(0, -v.spec.halfExtents[1] - 0.01, 1.12); // the back bench
+    else if (v.spec.kind === "rickshaw_van") seat.set(0, -v.spec.halfExtents[1] + 0.16, 0.22); // up on the sacks
     else if (v.spec.kind === "rickshaw" || v.spec.kind === "cng") seat.set(0, seat.y + (v.spec.kind === "rickshaw" ? 0.25 : 0), seat.z + (v.spec.kind === "rickshaw" ? 1.1 : 0.85));
     else seat.x = -seat.x;
-    c.pose = "sit";
+    c.pose = v.spec.bike ? "ride" : "sit";
     c.root.position.copy(seat);
     c.root.rotation.set(0, 0, 0);
     v.model.root.add(c.root);
@@ -908,8 +919,9 @@ export class Game implements MissionHost {
     this.audio.crash(Math.min(1, dv / 14));
     this.rig.addShake(Math.min(1, dv / 10));
     this.particles.sparks(v.position.clone().add(v.forward().multiplyScalar(v.spec.halfExtents[2])), Math.min(24, Math.round(dv * 2)));
-    if (isPedal(v.spec.kind) || v.spec.kind === "cng") {
-      this.player.damage((dv - 3.2) * 2.5);
+    if (isPedal(v.spec.kind) || v.spec.kind === "cng" || v.spec.kind === "easy_bike" || v.spec.bike) {
+      // nothing between you and what you hit: a bike hurts most
+      this.player.damage((dv - 3.2) * (v.spec.bike ? 3.5 : 2.5));
       this.hud.damageFlash(0.3);
     } else if (dv > 9) this.player.damage((dv - 9) * 2);
     // who did we hit?
@@ -971,7 +983,7 @@ export class Game implements MissionHost {
     const pv = this.player.vehicle;
     this.audio.update(rawDt, {
       engine: this.state === "playing" && pv ? pv.spec.kind : null,
-      rpm: pv?.physics ? Math.min(1, pv.physics.speedKmh / pv.spec.topSpeed) : 0,
+      rpm: pv?.physics ? pv.physics.rpm : 0,
       throttle: Math.abs(this.drive.throttle),
       rain: this.sky.rain,
       siren: this.police.units.length ? Math.max(0, 1 - Math.min(...this.police.units.map((u) => u.ent.position.distanceTo(this.playerPos))) / 160) : 0,
@@ -1218,6 +1230,7 @@ export class Game implements MissionHost {
 
     // ---------------------------------------------------------------- camera / world / hud
     const lookBack = input.down("KeyC");
+    this.sky.shadowRadius = pv ? 90 : 48; // tighter shadow frustum on foot = crisper contact shadows
     if (pv) this.rig.updateVehicle(rawDt, pv, lookBack);
     else this.rig.updateOnFoot(rawDt, player.pos, input.sprint());
     this.sky.update(dt, this.camera.position, true);
@@ -1393,12 +1406,20 @@ export class Game implements MissionHost {
     for (const v of this.vehicles) {
       v.sync(dt, v === pv ? this.drive.brake || (this.drive.throttle < 0 && (v.physics?.forwardSpeed ?? 0) < -1) : false, this.sky.night);
       for (const c of v.passengers) c.update(dt);
+      this.tyreMarks(v, dt, v === pv && this.drive.brake);
+      if (isPedal(v.spec.kind)) continue; // no engine: nothing to smoke, burn or blow up
       let w = this.wrecks.get(v);
       if (v.health < 380 && !w) {
         w = { ent: v, burn: 0, dead: false };
         this.wrecks.set(v, w);
       }
-      if (!w) continue;
+      if (!w) {
+        // badly damaged but not yet burning: a trail of engine smoke
+        if (v.smoking && Math.random() < dt * 6) {
+          this.particles.smoke(v.position.clone().add(v.forward().multiplyScalar(v.spec.halfExtents[2] * 0.8)).setY(v.position.y + v.spec.halfExtents[1]), 0.5);
+        }
+        continue;
+      }
       const hood = v.position.clone().add(v.forward().multiplyScalar(v.spec.halfExtents[2] * 0.8)).setY(v.position.y + v.spec.halfExtents[1]);
       if (!w.dead) {
         if (Math.random() < dt * (v.health < 150 ? 25 : 10)) this.particles.smoke(hood, v.health < 150 ? 0.9 : 0.3);
@@ -1410,6 +1431,27 @@ export class Game implements MissionHost {
       } else if (Math.random() < dt * 6) this.particles.smoke(hood, 1);
     }
     for (const u of this.police.units) u.ent.health = Math.min(u.ent.health, 1000);
+  }
+
+  /** Skid marks and tyre smoke while a car slides sideways or the handbrake is held at speed. */
+  private tyreMarks(v: VehicleEntity, dt: number, handbrake: boolean): void {
+    const phys = v.physics;
+    if (!phys || isPedal(v.spec.kind)) return;
+    const kmh = phys.speedKmh;
+    const slide = Math.abs(v.slip);
+    let strength = 0;
+    if (kmh > 14 && slide > 3.2) strength = Math.min(1, (slide - 2.4) / 5);
+    if (handbrake && kmh > 14) strength = Math.max(strength, 0.85);
+    if (v.drift > 0.3 && kmh > 14) strength = Math.max(strength, v.drift);
+    const wheels = v.model.wheels;
+    phys.wheels.forEach((def, i) => {
+      if (def.front) return;
+      const w = wheels[i];
+      if (!w) return;
+      w.getWorldPosition(WHEEL_POS);
+      this.skids.mark(`${v.model.root.uuid}:${i}`, WHEEL_POS.x, WHEEL_POS.y - v.spec.wheelRadius, WHEEL_POS.z, strength, 0.14);
+      if (strength > 0 && Math.random() < dt * 28 * strength) this.particles.smoke(WHEEL_POS.clone().setY(WHEEL_POS.y - v.spec.wheelRadius + 0.15), 0);
+    });
   }
 
   private explode(v: VehicleEntity, w: Wreck): void {
