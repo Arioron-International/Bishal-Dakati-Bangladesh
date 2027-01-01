@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { checkPattern, printPattern } from "../world/textures";
+import { LodProbe, RigBody, rigKindFor, rigTemplate, type RigKind } from "./rig";
 
 export type Bottom = "pants" | "lungi" | "salwar" | "saree" | "burqa" | "panjabi";
 
@@ -16,6 +17,30 @@ export interface Look {
 }
 
 export type Pose = "walk" | "sit" | "pedal" | "wave" | "knocked" | "hands-up";
+
+const POSES: readonly Pose[] = ["walk", "sit", "pedal", "wave", "knocked", "hands-up"];
+
+/** Distances (metres from the camera) where animation gets cheaper: full rate, every 2nd, 4th, 6th frame. */
+const LOD_NEAR = 24, LOD_MID = 48, LOD_FAR = 90;
+const LOD_PERIOD = [1, 2, 4, 6] as const;
+/** Shadows switch off past SHADOW_OFF metres and back on inside SHADOW_ON (hysteresis stops flicker). */
+const SHADOW_OFF = 44, SHADOW_ON = 36;
+const PUNCH_TIME = 0.44;
+/** Length of a leg from hip to floor, in body-height units. */
+const LEG = 0.78;
+
+/**
+ * Walk-cycle swing and cadence for a speed. The cadence is chosen so a planted foot moves backward under the hip
+ * at the speed the body moves forward (amp * omega * leg length = speed), which is what stops feet from skating.
+ */
+export function stride(speed: number, height = 1): { amp: number; omega: number } {
+  const s = Math.min(speed, 7);
+  const amp = Math.min(1, s / 1.2) * (0.42 + 0.5 * THREE.MathUtils.smoothstep(s, 1.5, 6));
+  return { amp, omega: s < 0.15 ? 0 : Math.max(3, Math.min(16, s / (Math.max(amp, 0.05) * LEG * height))) };
+}
+
+interface Joints { legL: number; legR: number; armLx: number; armRx: number; armLz: number; armRz: number; hipsY: number }
+const joints = (): Joints => ({ legL: 0, legR: 0, armLx: 0, armRx: 0, armLz: 0, armRz: 0, hipsY: 0.95 });
 
 const matCache = new Map<string, THREE.MeshStandardMaterial>();
 function mat(c: number | THREE.Texture, rough = 0.85): THREE.MeshStandardMaterial {
@@ -45,7 +70,14 @@ function part(geo: THREE.BufferGeometry, m: THREE.Material, sx: number, sy: numb
   return mesh;
 }
 
-/** Procedural low-poly human with simple joint animation. Faces -z. */
+function tintFor(look: Look, kind: RigKind): number | null {
+  if (look.bottom === "burqa") return 0x5a5a5a;
+  if (kind === "police_npc" || typeof look.top !== "number") return null;
+  // let the clothing colour nudge the model's baked texture so a crowd isn't a row of clones
+  return new THREE.Color(0xffffff).lerp(new THREE.Color(look.top), 0.28).getHex();
+}
+
+/** Human with simple joint animation: a skinned 3D model when its GLB is loaded, otherwise a procedural low-poly body. Faces -z. */
 export class Character {
   readonly root = new THREE.Group();
   private readonly body = new THREE.Group();
@@ -56,7 +88,39 @@ export class Character {
   private readonly armR = new THREE.Group();
   private readonly head = new THREE.Group();
   private phase = Math.random() * 10;
+  private pedalPhase = 0;
+  private wavePhase = 0;
+  private time = 0;
+  private readonly seed = Math.random() * 10;
+  private readonly rig: RigBody | null = null;
+  private readonly probe: LodProbe;
+  // animation state: eased values, so every transition is a blend rather than a snap
+  private readonly w: Record<Pose, number> = { walk: 1, sit: 0, pedal: 0, wave: 0, knocked: 0, "hands-up": 0 };
+  private readonly joints = joints();
+  private readonly tmp = joints();
+  private spd = -1; // smoothed speed (-1: not seeded yet)
+  private lastSpd = 0;
+  private accel = 0;
+  private lastYaw = 0;
+  private yawRate = 0;
+  private lean = 0;
+  private roll = 0;
+  private shift = 0;
+  private headYaw = 0;
+  private headPitch = 0;
+  private fall = 0;
+  private fallVel = 0;
+  private wasKnocked = false;
+  private flopT = 9;
   private punchT = 0;
+  private punching = false;
+  private flinchT = 9;
+  private flinchAmp = 0;
+  private hasLook = false;
+  private readonly lookTarget = new THREE.Vector3();
+  private dtAcc = 0;
+  private skipN = Math.floor(Math.random() * 6);
+  private fresh = true;
   pose: Pose = "walk";
   speed = 0;
 
@@ -72,6 +136,15 @@ export class Character {
     this.hips.position.y = 0.95;
     this.body.add(this.hips);
 
+    const tpl = rigTemplate(rigKindFor(look));
+    if (tpl) {
+      this.rig = new RigBody(tpl, tintFor(look, tpl.kind));
+      this.probe = this.rig.probe;
+      this.body.add(this.rig.root);
+      return;
+    }
+    this.probe = new LodProbe();
+
     for (const [leg, side] of [[this.legL, -1], [this.legR, 1]] as const) {
       leg.position.set(side * 0.1, 0, 0);
       const legMat = look.bottom === "pants" || look.bottom === "salwar" ? bottom : skin;
@@ -80,7 +153,9 @@ export class Character {
       this.hips.add(leg);
     }
 
-    this.hips.add(part(G.limb, top, 0.17, 0.2, 0.11, 0, 0.32, 0));
+    const torso = part(G.limb, top, 0.17, 0.2, 0.11, 0, 0.32, 0);
+    this.probe.attach(torso);
+    this.hips.add(torso);
     if (look.female) this.hips.add(part(G.sphere, top, 0.15, 0.1, 0.1, 0, 0.38, -0.05));
 
     switch (look.bottom) {
@@ -156,66 +231,295 @@ export class Character {
     if (ex.has("watch")) this.armL.add(part(G.box, mat(0x111111, 0.3), 0.055, 0.03, 0.055, 0, -0.5, 0));
   }
 
+  /** Throw a right-hand punch: cock back, snap out with the torso behind it, hold a beat, recover. */
   punch(): void {
-    this.punchT = 0.35;
+    this.punchT = 0;
+    this.punching = true;
+  }
+
+  /** Flinch from a hit (0..1 strength). A knocked-down pose triggers one of its own. */
+  hit(strength = 1): void {
+    this.flinchT = 0;
+    this.flinchAmp = Math.max(0, Math.min(1.5, strength));
+  }
+
+  /** Make the head (and a little of the torso) follow a world-space point, within what a neck can do. */
+  setLookTarget(x: number, y: number, z: number): void {
+    this.lookTarget.set(x, y, z);
+    this.hasLook = true;
+  }
+
+  clearLookTarget(): void {
+    this.hasLook = false;
   }
 
   update(dt: number): void {
-    const { legL, legR, armL, armR, hips } = this;
-    this.body.rotation.set(0, 0, 0);
-    this.body.position.set(0, 0, 0);
-    hips.position.y = 0.95;
-    armL.rotation.set(0, 0, 0);
-    armR.rotation.set(0, 0, 0);
-    legL.rotation.set(0, 0, 0);
-    legR.rotation.set(0, 0, 0);
-
-    switch (this.pose) {
-      case "sit":
-        legL.rotation.x = legR.rotation.x = -1.45;
-        hips.position.y = 0.55;
-        armL.rotation.x = armR.rotation.x = -1.0;
-        return;
-      case "pedal":
-        this.phase += dt * (2 + this.speed * 1.2);
-        hips.position.y = 0.75;
-        legL.rotation.x = -1.0 + Math.sin(this.phase) * 0.45;
-        legR.rotation.x = -1.0 - Math.sin(this.phase) * 0.45;
-        armL.rotation.x = armR.rotation.x = -1.2;
-        return;
-      case "wave":
-        this.phase += dt * 5;
-        armR.rotation.z = 2.6 + Math.sin(this.phase) * 0.4;
-        armL.rotation.x = Math.sin(this.phase * 0.5) * 0.2;
-        return;
-      case "hands-up":
-        armL.rotation.z = -2.8;
-        armR.rotation.z = 2.8;
-        return;
-      case "knocked":
-        this.body.rotation.x = -Math.PI / 2;
-        this.body.position.y = 0.15;
-        armL.rotation.z = -1.2;
-        armR.rotation.z = 0.8;
-        legL.rotation.x = 0.3;
-        return;
-      default: {
-        const s = Math.min(this.speed, 7);
-        this.phase += dt * (1.5 + s * 1.9);
-        const amp = Math.min(1, s / 2.5) * (s > 4 ? 0.85 : 0.55);
-        legL.rotation.x = Math.sin(this.phase) * amp;
-        legR.rotation.x = -Math.sin(this.phase) * amp;
-        armL.rotation.x = -Math.sin(this.phase) * amp * 0.8;
-        armR.rotation.x = Math.sin(this.phase) * amp * 0.8;
-        hips.position.y = s < 0.1 ? 0.95 + Math.sin(this.phase * 0.6) * 0.005 : 0.95 + Math.abs(Math.cos(this.phase)) * 0.03 * Math.min(1, s);
+    dt = Math.min(Math.max(dt, 0), 0.1);
+    const probe = this.probe;
+    if (!probe.seen(performance.now())) {
+      this.fastForward(dt);
+      return;
+    }
+    let tier = 0;
+    if (probe.rendered) {
+      const d = probe.distSq;
+      tier = d < LOD_NEAR * LOD_NEAR ? 0 : d < LOD_MID * LOD_MID ? 1 : d < LOD_FAR * LOD_FAR ? 2 : 3;
+      if (this.rig) {
+        // shadow draws are the other half of a far pedestrian's cost, and nobody can read them at that range
+        const cast = d < (this.rig.mesh.castShadow ? SHADOW_OFF : SHADOW_ON) ** 2;
+        if (cast !== this.rig.mesh.castShadow) this.rig.mesh.castShadow = cast;
       }
     }
-    if (this.punchT > 0) {
-      this.punchT -= dt;
-      armR.rotation.x = -1.6;
+    const period = LOD_PERIOD[tier];
+    this.dtAcc += dt;
+    if (period > 1 && ++this.skipN < period) return; // the pose holds; the next real step catches up
+    this.skipN = 0;
+    dt = this.dtAcc;
+    this.dtAcc = 0;
+    this.step(dt, tier === 0 ? 2 : 1);
+  }
+
+  /** Nobody can see this character: keep its clocks and state honest, skip every joint and bone. */
+  private fastForward(dt: number): void {
+    this.time += dt;
+    this.spd = this.speed;
+    this.lastSpd = this.spd;
+    this.lastYaw = this.root.rotation.y;
+    this.accel = 0;
+    this.yawRate = 0;
+    if (this.punching && (this.punchT += dt) > PUNCH_TIME) this.punching = false;
+    this.flinchT += dt;
+    this.flopT += dt;
+    const { amp, omega } = stride(this.spd, this.look.height ?? 1);
+    if (this.pose === "walk" && amp > 0) this.phase += dt * omega;
+    for (const p of POSES) this.w[p] = p === this.pose ? 1 : 0;
+    this.fall = this.pose === "knocked" ? 1 : 0;
+    this.fallVel = 0;
+    this.wasKnocked = this.pose === "knocked";
+  }
+
+  private step(dt: number, detail: number): void {
+    this.time += dt;
+    const root = this.root;
+    const live = dt > 1e-5;
+
+    // smoothed speed, so a pedestrian whose speed jumps still ramps its stride; acceleration drives the lean
+    if (this.spd < 0) this.spd = this.lastSpd = this.speed;
+    this.spd += (this.speed - this.spd) * (1 - Math.exp(-dt * 14));
+    if (live) this.accel += ((this.spd - this.lastSpd) / dt - this.accel) * (1 - Math.exp(-dt * 10));
+    this.lastSpd = this.spd;
+    const s = Math.min(this.spd, 7);
+
+    // yaw rate (from whoever turns the root) drives leaning into turns and stepping on the spot
+    const yaw = root.rotation.y;
+    if (live) {
+      let d = yaw - this.lastYaw;
+      d = ((d + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+      this.yawRate += (Math.max(-8, Math.min(8, d / dt)) - this.yawRate) * (1 - Math.exp(-dt * 12));
+    }
+    this.lastYaw = yaw;
+
+    // pose crossfade: each pose has a weight that eases toward 1 (active) or 0, joints are the weighted mix
+    const knockedNow = this.pose === "knocked";
+    if (knockedNow && !this.wasKnocked && !this.fresh) {
+      this.fallVel = 3.2;
+      this.flopT = 0;
+      this.hit(1.2);
+    }
+    this.wasKnocked = knockedNow;
+    let wsum = 0;
+    for (const p of POSES) {
+      const goal = p === this.pose ? 1 : 0;
+      const rate = goal === 1 && p === "knocked" ? 24 : goal === 1 ? 9 : 7;
+      let w = this.w[p] + (goal - this.w[p]) * (1 - Math.exp(-dt * rate));
+      if (Math.abs(goal - w) < 0.003) w = goal;
+      this.w[p] = w;
+      wsum += w;
+    }
+    if (this.fresh) {
+      // first frame: start in the pose we were given rather than easing in from standing
+      this.fresh = false;
+      for (const p of POSES) this.w[p] = p === this.pose ? 1 : 0;
+      wsum = 1;
+      if (knockedNow) this.fall = 1;
+    }
+    if (wsum < 1e-3) { this.w[this.pose] = 1; wsum = 1; }
+
+    // locomotion: cadence is tied to speed so a planted foot travels back as fast as the body moves forward
+    const { amp, omega } = stride(s, this.look.height ?? 1);
+    const ease = Math.min(1, s / 1.2);
+    const turnStep = (1 - ease) * Math.min(1, Math.max(0, (Math.abs(this.yawRate) - 0.5) / 1.5));
+    if (this.w.walk > 0.01) {
+      if (omega > 0) this.phase += dt * omega;
+      else if (turnStep > 0) this.phase += dt * (4 + Math.abs(this.yawRate) * 1.5) * turnStep;
+    }
+    if (this.w.pedal > 0.01) this.pedalPhase += dt * (2 + this.spd * 1.2);
+    if (this.w.wave > 0.01) this.wavePhase += dt * 5;
+
+    const J = this.joints, T = this.tmp;
+    J.legL = J.legR = J.armLx = J.armRx = J.armLz = J.armRz = J.hipsY = 0;
+    for (const p of POSES) {
+      const w = this.w[p];
+      if (w < 0.003) continue;
+      this.evalPose(p, T, s, amp, turnStep);
+      const k = w / wsum;
+      J.legL += T.legL * k; J.legR += T.legR * k;
+      J.armLx += T.armLx * k; J.armRx += T.armRx * k;
+      J.armLz += T.armLz * k; J.armRz += T.armRz * k;
+      J.hipsY += T.hipsY * k;
+    }
+
+    // ragdoll-lite fall: a bouncy spring toward lying down; a slower critically damped one to get back up
+    const down = this.pose === "knocked";
+    const kS = down ? 170 : 38, cS = down ? 15 : 12.3;
+    const sub = Math.max(1, Math.ceil(dt / (1 / 90)));
+    const h = dt / sub;
+    for (let i = 0; i < sub; i++) {
+      this.fallVel += ((down ? 1 : 0) - this.fall) * kS * h - this.fallVel * cS * h;
+      this.fall += this.fallVel * h;
+      if (down && this.fall > 1) {
+        this.fall = 1;
+        this.fallVel = this.fallVel > 0.5 ? -this.fallVel * 0.32 : 0; // hits the ground and bounces a little
+      } else if (this.fall < 0) {
+        this.fall = 0;
+        this.fallVel = 0;
+      }
+    }
+    this.flopT += dt;
+    const flop = down ? Math.sin(this.flopT * 17) * Math.exp(-this.flopT * 3.4) * 0.45 : 0;
+    J.armLz += flop; J.armRz -= flop * 0.8; J.legL += flop * 0.5; J.legR -= flop * 0.35;
+
+    // standing-body extras fade out as the body goes down or sits
+    const upright = (1 - this.fall) * this.w.walk;
+    const idle = (1 - ease) * (1 - Math.min(1, turnStep * 3));
+    const run = Math.min(1, Math.max(0, (this.spd - 2.5) / 3.5));
+    const k1 = (rate: number): number => 1 - Math.exp(-dt * rate);
+
+    const leanGoal = upright * (0.02 + run * 0.2 + Math.max(-0.14, Math.min(0.16, this.accel * 0.016)));
+    this.lean += (leanGoal - this.lean) * k1(9);
+    const rollGoal = upright * Math.max(-0.22, Math.min(0.22, this.yawRate * this.spd * 0.011));
+    this.roll += (rollGoal - this.roll) * k1(10);
+    const shiftGoal = upright * idle * Math.tanh(2 * Math.sin(this.time * 0.5 + this.seed));
+    this.shift += (shiftGoal - this.shift) * k1(3);
+    const breath = 0.5 + 0.5 * Math.sin(this.time * 1.9 + this.seed * 1.7);
+
+    // head: follow the look target if there is one, otherwise glance around while standing about
+    let yawGoal = 0, pitchGoal = 0;
+    if (this.hasLook) {
+      const dx = this.lookTarget.x - root.position.x, dz = this.lookTarget.z - root.position.z;
+      const flat = Math.hypot(dx, dz);
+      if (flat > 0.4) {
+        let rel = Math.atan2(-dx, -dz) - yaw;
+        rel = ((rel + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+        const reach = 1 - THREE.MathUtils.smoothstep(Math.abs(rel), 1.5, 2.5); // behind the shoulder: give up and face front
+        yawGoal = Math.max(-1.1, Math.min(1.1, rel)) * reach;
+        const headY = 1.55 * (this.look.height ?? 1);
+        pitchGoal = Math.max(-0.35, Math.min(0.45, Math.atan2(this.lookTarget.y - (root.position.y + headY), flat))) * reach;
+      }
+    } else {
+      const glance = 0.1 + 0.5 * idle;
+      yawGoal = (Math.sin(this.time * 0.37 + this.seed) * 0.5 + Math.sin(this.time * 0.93 + this.seed * 2.3) * 0.25) * glance;
+      pitchGoal = Math.sin(this.time * 0.51 + this.seed * 1.3) * 0.06 * glance;
+    }
+    const fresh = 1 - this.fall;
+    this.headYaw += (yawGoal * fresh - this.headYaw) * k1(7);
+    this.headPitch += (pitchGoal * fresh - this.headPitch) * k1(7);
+
+    // punch envelope
+    let punch = 0, ext = 0;
+    if (this.punching) {
+      this.punchT += dt;
+      if (this.punchT >= PUNCH_TIME) this.punching = false;
+      else {
+        const t = this.punchT;
+        ext = t < 0.06 ? -0.35 * smooth(t / 0.06)
+          : t < 0.12 ? THREE.MathUtils.lerp(-0.35, 1, 1 - (1 - (t - 0.06) / 0.06) ** 2)
+            : t < 0.18 ? 1 : 1 - smooth((t - 0.18) / 0.26);
+        punch = t < 0.05 ? t / 0.05 : t < 0.3 ? 1 : 1 - smooth((t - 0.3) / (PUNCH_TIME - 0.3));
+        J.armRx = THREE.MathUtils.lerp(J.armRx, -1.6 * ext, punch);
+      }
+    }
+
+    // hit flinch: snaps in, decays
+    this.flinchT += dt;
+    const ft = this.flinchT;
+    const flinch = (ft < 0.06 ? ft / 0.06 : Math.exp(-(ft - 0.06) * 6)) * this.flinchAmp * (ft < 1 ? 1 : 0);
+
+    const walkTwist = -J.legL * 0.22 * (this.rig?.skirt ? 0.35 : 1) * this.w.walk;
+    const twist = walkTwist + punch * ext * 0.5;
+
+    if (this.rig) {
+      this.rig.apply(
+        {
+          legL: J.legL, legR: J.legR, armLx: J.armLx, armRx: J.armRx, armLz: J.armLz, armRz: J.armRz,
+          hipsDy: J.hipsY - 0.95 + breath * 0.004 * idle, speed: this.spd, pose: this.pose,
+          seat: this.w.sit + this.w.pedal, lean: this.lean, roll: this.roll, twist, shift: this.shift,
+          breath: breath * (1 - this.fall), headYaw: this.headYaw, headPitch: this.headPitch,
+          punch, punchExt: ext, flinch,
+        },
+        dt,
+        detail,
+      );
+    } else {
+      this.legL.rotation.x = J.legL; this.legR.rotation.x = J.legR;
+      this.armL.rotation.set(J.armLx, 0, J.armLz);
+      this.armR.rotation.set(J.armRx, 0, J.armRz);
+      this.hips.position.y = J.hipsY + breath * 0.004 * idle;
+      this.hips.rotation.set(0, punch * ext * 0.45, 0);
+      this.head.rotation.set(this.headPitch + flinch * 0.3, this.headYaw, 0);
+    }
+    // the whole body topples about the feet, leans into speed and turns, and gets shoved back by a hit
+    this.body.rotation.set(-Math.PI / 2 * this.fall - this.lean * 0.5 * (1 - this.fall) + flinch * 0.12, 0, this.roll * 0.5);
+    this.body.position.set(0, 0.15 * this.fall, flinch * 0.05);
+  }
+
+  /** One pose's joint targets at the current phase. The crossfade in step() mixes these. */
+  private evalPose(p: Pose, j: Joints, s: number, amp: number, turnStep: number): void {
+    j.legL = j.legR = j.armLx = j.armRx = j.armLz = j.armRz = 0;
+    j.hipsY = 0.95;
+    switch (p) {
+      case "sit":
+        j.legL = j.legR = -1.45;
+        j.hipsY = 0.55;
+        j.armLx = j.armRx = -1.0;
+        break;
+      case "pedal":
+        j.hipsY = 0.75;
+        j.legL = -1.0 + Math.sin(this.pedalPhase) * 0.45;
+        j.legR = -1.0 - Math.sin(this.pedalPhase) * 0.45;
+        j.armLx = j.armRx = -1.2;
+        break;
+      case "wave":
+        j.armRz = 2.6 + Math.sin(this.wavePhase) * 0.4;
+        j.armLx = Math.sin(this.wavePhase * 0.5) * 0.2;
+        break;
+      case "hands-up":
+        j.armLz = -2.8;
+        j.armRz = 2.8;
+        break;
+      case "knocked":
+        j.armLz = -1.2;
+        j.armRz = 0.8;
+        j.legL = 0.3;
+        break;
+      default: {
+        const a = Math.max(amp, turnStep * 0.3);
+        const sn = Math.sin(this.phase);
+        j.legL = sn * a;
+        j.legR = -sn * a;
+        j.armLx = -sn * amp * 0.8;
+        j.armRx = sn * amp * 0.8;
+        if (s >= 0.1) j.hipsY = 0.95 + Math.abs(Math.cos(this.phase)) * 0.03 * Math.min(1, s);
+      }
     }
   }
 }
+
+const smooth = (x: number): number => {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+};
+
 
 let gamchha: THREE.Texture | null = null;
 function gamchhaTex(): THREE.Texture {

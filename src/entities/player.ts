@@ -22,6 +22,8 @@ export class Player {
   money = 0;
   vehicle: VehicleEntity | null = null;
   private velY = 0;
+  private runSpeed = 0;
+  private readonly heading = new THREE.Vector2(0, -1);
   grounded = true;
   private readonly body: RAPIER.RigidBody;
   readonly collider: RAPIER.Collider;
@@ -85,12 +87,24 @@ export class Player {
     let dx = fx * mv.y + rx * mv.x;
     let dz = fz * mv.y + rz * mv.x;
     const len = Math.hypot(dx, dz);
-    const speed = len > 0.01 ? (sprint ? 6.2 : 2.4) : 0;
+    // ramp speed up and down instead of snapping, so starting, stopping and sprinting have weight
+    const goal = len > 0.01 ? (sprint ? 6.6 : 3.1) : 0;
+    this.runSpeed += Math.sign(goal - this.runSpeed) * Math.min(Math.abs(goal - this.runSpeed), (goal > this.runSpeed ? 17 : 26) * dt);
+    const speed = this.runSpeed;
     if (len > 0.01) {
       dx /= len;
       dz /= len;
+      // momentum carries the stride through turns: the travel direction swings round over a few frames
+      this.heading.lerp(new THREE.Vector2(dx, dz), Math.min(1, dt * (speed > 4.5 ? 8 : 14)));
+      if (this.heading.lengthSq() < 1e-4) this.heading.set(dx, dz);
+      this.heading.normalize();
+      dx = this.heading.x;
+      dz = this.heading.y;
       const target = Math.atan2(-dx, -dz);
-      this.yaw = lerpAngle(this.yaw, target, Math.min(1, dt * 12));
+      this.yaw = lerpAngle(this.yaw, target, Math.min(1, dt * (speed > 4.5 ? 9 : 13)));
+    } else {
+      dx = this.heading.x;
+      dz = this.heading.y;
     }
     if (allowControl && input.hit("Space") && this.grounded) this.velY = 5.5;
     this.velY -= 18 * dt;
@@ -115,8 +129,11 @@ export class Player {
     }
     this.char.pose = "walk";
     this.char.speed = speed;
-    this.char.update(dt);
+    // the head follows where the camera looks (up to what a neck allows), which is what makes strafing and idling read as alive
+    this.char.setLookTarget(this.pos.x + fx * 12, this.pos.y + 1.5, this.pos.z + fz * 12);
+    // place the body first: Character reads the root's yaw to lean into turns and step on the spot
     this.syncVisual();
+    this.char.update(dt);
   }
 
   private syncVisual(): void {
@@ -131,6 +148,7 @@ export class Player {
 
   enterVehicle(v: VehicleEntity): void {
     this.vehicle = v;
+    this.char.clearLookTarget();
     this.collider.setEnabled(false);
     this.scene.remove(this.char.root);
     v.setDriver(null, this.char);
@@ -160,6 +178,7 @@ export class Player {
     const a = Math.min(this.armor, n * 0.7);
     this.armor -= a;
     this.health = Math.max(0, this.health - (n - a));
+    if (!this.vehicle && n > 0) this.char.hit(Math.min(1, 0.4 + n / 30));
   }
 }
 
