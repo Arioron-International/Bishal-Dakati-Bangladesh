@@ -158,7 +158,7 @@ export class Character {
       this.probe = this.rig.probe;
       this.body.add(this.rig.root);
       if (look.extras?.includes("guardCap")) {
-        const cap = guardCap(0.16);
+        const cap = guardCap(0.148);
         cap.position.set(0, 0.235, 0.005);
         this.rig.bones.find((b) => b.name === "head")!.add(cap);
       }
