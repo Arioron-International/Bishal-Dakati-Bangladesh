@@ -102,6 +102,11 @@ function surfaceBelow(v: VehicleEntity, x: number, y: number, z: number, fallbac
   return hit ? root.worldToLocal(hit.point.clone()).y : fallback;
 }
 
+/** Where a load sits on anything without a roof to rope it to: how far back, and its usual height off the floor. */
+const BENCHES: Partial<Record<string, [z: number, y: number]>> = {
+  rickshaw: [0.635, 0.64], cng: [0.83, 0.44], easy_bike: [1.12, 0.4], rickshaw_van: [0.22, 0.45], motorbike: [0.55, 0.45],
+};
+
 /** Puts a prop where it would ride: on the passenger bench of a rickshaw or CNG, roped to the roof of anything else. */
 export function loadProp(g: THREE.Object3D, v: VehicleEntity): void {
   if (g.parent === v.model.root) return;
@@ -109,8 +114,8 @@ export function loadProp(g: THREE.Object3D, v: VehicleEntity): void {
   const bottom = -v.spec.halfExtents[1];
   g.rotation.set(0, 0, 0);
   // the middle of the bench, found from below the hood or canopy; a roof is found from above everything
-  if (v.spec.kind === "rickshaw") g.position.set(0, surfaceBelow(v, 0, bottom + 1.1, 0.635, bottom + 0.64), 0.635);
-  else if (v.spec.kind === "cng") g.position.set(0, surfaceBelow(v, 0, bottom + 1.1, 0.83, bottom + 0.44), 0.83);
+  const bench = BENCHES[v.spec.kind];
+  if (bench) g.position.set(0, surfaceBelow(v, 0, bottom + 1.1, bench[0], bottom + bench[1]), bench[0]);
   else g.position.set(0, surfaceBelow(v, 0, 6, 0.2, v.spec.halfExtents[1] + 0.8), 0.2);
   v.model.root.add(g);
 }

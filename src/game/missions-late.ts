@@ -87,7 +87,7 @@ export function deliveryPay(drive: number, condition: number): number {
   return Math.round((base * condition + (condition >= 0.95 ? 1500 : 0)) / 10) * 10;
 }
 
-const COURIER_KINDS: readonly string[] = ["rickshaw", "cng", "sedan", "microbus"];
+const COURIER_KINDS: readonly string[] = ["rickshaw", "cng", "sedan", "microbus", "motorbike", "easy_bike", "rickshaw_van"];
 
 function handleWithCare(): MissionScript {
   const steps: Step[] = [
@@ -160,7 +160,7 @@ function handleWithCare(): MissionScript {
           if (customer!.down) return { fail: "You knocked out your own customer." };
           const v = h.playerVehicle;
           if (v && !COURIER_KINDS.includes(v.spec.kind)) {
-            h.objective("That won't do. Use a <em>rickshaw</em>, <em>CNG</em>, <em>car</em> or <em>microbus</em>.");
+            h.objective("That won't do. Use something light: a <em>rickshaw</em>, <em>CNG</em>, <em>bike</em>, <em>car</em> or <em>microbus</em>.");
             ride.update(null);
             return false;
           }
